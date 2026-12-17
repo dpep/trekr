@@ -225,7 +225,9 @@ pub(crate) fn includer_answer(
     let facts = files.facts(relative)?;
     let context = Context::new(tree, files);
     let helper = answer.status != crate::tree::Status::Residue;
+    let routed = answer.resolved_via.as_deref() == Some("route");
     if helper
+        && !routed
         && !answer
             .owner
             .as_deref()
@@ -266,7 +268,10 @@ pub(crate) fn includer_answer(
         agreement = format!(
             "{groups} of the groups that include the shared group define it; \
              {} answers for {unanswered} that do not",
-            answer.owner.as_deref().unwrap_or_default()
+            match routed {
+                true => "the route",
+                false => answer.owner.as_deref().unwrap_or_default(),
+            }
         );
     }
     let (owner, kind, defined_via) = match (found.first(), mixed.first()) {

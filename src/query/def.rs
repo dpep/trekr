@@ -41,8 +41,19 @@ fn route_answer(
     routes::route_name(&call.name)?;
     let drawn = routes::Routes::of(&files.calling("draw"), &|path| files.source(path));
     let on_self = matches!(call.recv, RecvShape::Implicit | RecvShape::SelfRecv);
-    let (set, sure) = if on_self {
-        let sure = has_route_helpers(tree, facts, call, answer, relative);
+    let (sets, sure) = if on_self {
+        // `include Billing::Engine.routes.url_helpers`.
+        let mut sets: Vec<Set> = given_url_helpers(facts)
+            .map(|u| url_helpers_of(facts, u))
+            .collect();
+        let on_class = on_class_itself(facts, call);
+        let given = !on_class && !sets.is_empty();
+        let by_rails = !on_class && rails_gives_helpers(tree, answer, relative);
+        let sure = given || by_rails;
+        // What a class includes is all it has, unless Rails gave it the app's.
+        if by_rails || !given {
+            sets.push(Set::Here);
+        }
         let rivals = match sure {
             true => answer
                 .candidates
@@ -53,11 +64,7 @@ fn route_answer(
         if rivals {
             return None;
         }
-        // `include Billing::Engine.routes.url_helpers`.
-        let given = given_url_helpers(facts)
-            .map(|u| url_helpers_of(facts, u))
-            .find(|set| drawn.meant(&call.name, *set, relative).is_some());
-        (given.unwrap_or(Set::Here), sure)
+        (sets, sure)
     } else {
         // `main_app.post_path`, an engine's `billing.invoice_path`.
         let receiver = received(facts, call)?;
@@ -67,9 +74,11 @@ fn route_answer(
             "helpers" | "view_context" | "h" if answer.candidates.is_empty() => Set::Here,
             name => Set::Engine(drawn.engine_mounted_as(name)?),
         };
-        (set, true)
+        (vec![set], true)
     };
-    let route = drawn.meant(&call.name, set, relative)?;
+    let route = sets
+        .into_iter()
+        .find_map(|set| drawn.meant(&call.name, set, relative))?;
     let drawn_at = crate::resolve::MethodSite::bare(crate::tree::Site {
         path: tree.site_path(&route.path),
         line: route.pos.line,
@@ -171,25 +180,21 @@ fn may_define_for(
     is_one || (mixed && beside)
 }
 
-/// Does what is written say that `self` at `call` has the route helpers? Rails
-/// gives them to controllers, views and their helpers, mailers, and the tests
-/// that make requests; any other class includes `url_helpers`.
-fn has_route_helpers(
-    tree: &Tree,
-    facts: &Facts,
-    call: &crate::core::Call,
-    answer: &crate::resolve::MethodAnswer,
-    relative: &str,
-) -> bool {
+/// Is `self` at `call` the class and not an instance? A block in a class's body
+/// is a callback's or a test's, which an instance runs; one in `def self.x` is
+/// the class's.
+fn on_class_itself(facts: &Facts, call: &crate::core::Call) -> bool {
+    call.singleton
+        && (call.block_owner.is_none()
+            || crate::resolve::enclosing_method(facts, call.pos.line).is_some())
+}
+
+/// Does Rails give the instance `self` is the route helpers? It does to
+/// controllers, views and their helpers, mailers, and the tests that make
+/// requests; any other class includes `url_helpers`.
+fn rails_gives_helpers(tree: &Tree, answer: &crate::resolve::MethodAnswer, relative: &str) -> bool {
     if crate::tree::views::ViewTemplate::of(relative).is_some() {
         return true;
-    }
-    // In a class's body, a block is a callback's or a test's, which an instance
-    // runs; in `def self.x` it is the class's.
-    let on_class = call.block_owner.is_none()
-        || crate::resolve::enclosing_method(facts, call.pos.line).is_some();
-    if call.singleton && on_class {
-        return false;
     }
     const APP: [&str; 4] = ["controllers", "helpers", "mailers", "views"];
     const TESTS: [&str; 8] = [
@@ -224,7 +229,7 @@ fn has_route_helpers(
         ancestry.chain.iter().any(|a| gives(a.as_str()))
             || ancestry.unresolved.iter().any(|a| gives(a))
     });
-    within || inherits || given_url_helpers(facts).next().is_some()
+    within || inherits
 }
 
 /// The method the call `call` in the file at `relative` runs (DEC-856): by
@@ -238,11 +243,11 @@ pub(crate) fn method_answer(
     relative: &str,
 ) -> crate::resolve::MethodAnswer {
     let answer = crate::resolve::method_at(tree, facts, call, relative);
-    let included = crate::resolve::members::includers_may_answer(call, &answer)
-        .then(|| super::members::includer_answer(tree, files, relative, call, &answer))
-        .flatten();
+    let included = crate::resolve::members::includers_may_answer(call, &answer);
+    let answer = route_answer(tree, files, facts, call, &answer, relative).unwrap_or(answer);
     included
-        .or_else(|| route_answer(tree, files, facts, call, &answer, relative))
+        .then(|| super::members::includer_answer(tree, files, relative, call, &answer))
+        .flatten()
         .unwrap_or(answer)
 }
 

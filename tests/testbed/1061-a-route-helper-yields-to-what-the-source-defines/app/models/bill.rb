@@ -3,5 +3,6 @@ class Bill
 
   def link
     invoices_path
+    login_path
   end
 end

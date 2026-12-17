@@ -24,6 +24,9 @@ def app/helpers/links_helper.rb:3:5 status=residue candidate1=ApplicationHelper
 def app/helpers/links_helper.rb:4:5 status=resolved via=route
 # An engine's helpers, included.
 def app/models/bill.rb:5:5 status=resolved via=route sites=engines/billing/config/routes.rb:3,engines/billing/app/controllers/billing/invoices_controller.rb:3
+def app/models/bill.rb:6:5 status=residue
 # A block in a test class's body is run by an instance; a class method's is not.
 def test/integration/login_test.rb:3:9 status=resolved via=route
 def test/integration/login_test.rb:7:15 status=residue
+# One that has no `let` by the name runs the route's.
+def spec/support/page.rb:6:14 status=ambiguous via=includer sites=spec/features/page_spec.rb:8,config/routes.rb:2
