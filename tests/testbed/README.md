@@ -77,7 +77,7 @@ it stands.
 `card Owner#name` asserts the card's `status`, `reason`, `owner` and `exit`, as
 `def` does. `dead FILE Owner#name=tier …`
 asserts each method's `--dead` tier — or a class's, module's or constant's, by
-its whole name (`Admin::Widget=unreferenced`), or an example group's `let`, `subject` or
+its whole name (`Admin::Widget=unreferenced`), a class method's as `Owner.name`, or an example group's `let`, `subject` or
 `def` by the line it is written on (`@3=unreferenced`) — `none` for one not reported; `tier~word`
 also asserts its caveat contains `word`, `tier!~word` that it does not, and `tier~` that it has none;
 `tier^Owner#name` asserts its `cascaded_from` names that candidate, and `tier^` that it has none. `ancestors NAME A,B,C`

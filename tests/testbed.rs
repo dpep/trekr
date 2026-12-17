@@ -999,7 +999,12 @@ fn check_dead(case: &str, line: &str, answer: &serde_json::Value, failures: &mut
         .filter_map(|token| token.rsplit_once('='))
         .map(|(k, v)| (k.to_string(), v.to_string()));
     for (method, want) in methods {
-        let (owner, name) = method.rsplit_once('#').unwrap_or(("", &method));
+        // `Owner.name` is a class method's row only; `Owner#name` either side's.
+        let singleton = !method.contains('#') && method.contains('.');
+        let (owner, name) = method
+            .rsplit_once('#')
+            .or_else(|| method.rsplit_once('.').filter(|_| singleton))
+            .unwrap_or(("", &method));
         // `tier~word`: the row's caveat must also contain `word`, `tier~` that
         // it has none, `tier!~word` that it does not contain `word`.
         let (want, caveat, absent) = match want.split_once('~') {
@@ -1020,7 +1025,7 @@ fn check_dead(case: &str, line: &str, answer: &serde_json::Value, failures: &mut
         let at_line = method.strip_prefix('@').and_then(|n| n.parse::<u64>().ok());
         // A name with no `#` is a class, module or constant, by its whole
         // name (`Admin::Widget=unreferenced`, `on_load(:x)=none`).
-        let constant = !method.contains('#') && at_line.is_none();
+        let constant = !method.contains('#') && !singleton && at_line.is_none();
         let row = rows.iter().find(|row| {
             if let Some(line) = at_line {
                 row["line"] == line && row.get("group").is_some()
@@ -1031,7 +1036,10 @@ fn check_dead(case: &str, line: &str, answer: &serde_json::Value, failures: &mut
                 };
                 row["kind"] != "method" && whole == method
             } else {
-                row["owner"] == owner && row["name"] == name && row["kind"] == "method"
+                row["owner"] == owner
+                    && row["name"] == name
+                    && row["kind"] == "method"
+                    && (!singleton || row["singleton"] == true)
             }
         });
         let got = row.and_then(|row| row["tier"].as_str()).unwrap_or("none");
