@@ -23,6 +23,9 @@
   class method), and a class method that returns `new`. The index is rebuilt on
   the first run.
 
+- `trekr --usage` counts a script under the name it gives in `TREKR_CALLER`, or
+  `RQ_CALLER` if that is unset.
+
 ### Fixed
 
 - **`include A, B`, `prepend A, B` and `extend A, B` put A first**, as Ruby

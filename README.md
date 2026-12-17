@@ -330,7 +330,9 @@ agent, a person, an editor), how often they come back empty, and how slow. It
 counts locally — no queries, paths or repository names — in `trekr.usage.db`,
 each count under the trekr version that made it (`+dev` for a cargo build).
 `TREKR_USAGE=off` stops the counting entirely (`--usage` then says so and
-exits `1`); a path in `TREKR_USAGE` moves the file.
+exits `1`); a path in `TREKR_USAGE` moves the file. A script that runs trekr
+names itself with `TREKR_CALLER=<name>` (or `RQ_CALLER`, if it runs rq too), so
+its calls are counted apart from yours.
 
 `trekr --usage --misses` lists *which* editor clicks came back empty or
 unsure: file, line, column, the token under the cursor and trekr's one-line
