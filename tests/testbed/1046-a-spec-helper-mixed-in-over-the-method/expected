@@ -1,0 +1,17 @@
+# A helper the specs mix in over a real method won every call to it: the
+# app's `Bus.publish` answered `spec/support/`, at confidence 1, and
+# `--refs` ruled the app's calls out. The app runs without its specs; a
+# spec's own call does run the helper (DEC-896).
+def lib/app.rb:1:5 status=resolved owner=Publishing
+def lib/bus.rb:8:19 status=resolved owner=Publishing
+def lib/app.rb:2:12 status=resolved owner=Widget
+def lib/bus.rb:14:16 status=resolved owner=Widget
+def spec/bus_spec.rb:1:5 status=resolved owner=Bus::Tracking
+def spec/bus_spec.rb:2:12 status=resolved owner=Unsaved
+# Asked about the real method, every call to it counts, a spec's too.
+refs Widget#save confirmed=3 possible=0 excluded=1
+refs Bus.publish confirmed=3 resolves_to=Publishing#publish
+# Asked about the helper, every call reaches it, as it does in the specs.
+refs Unsaved#save confirmed=3 possible=0 excluded=1
+# A class only the specs define has only its own.
+def spec/bus_spec.rb:3:10 status=resolved owner=Fake

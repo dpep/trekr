@@ -21,6 +21,10 @@
 
 ### Fixed
 
+- **A helper the specs mix in no longer answers for the app's calls.** Where
+  `spec/support/` extended or prepended a module over a real method, every call
+  in the app went to the helper, at confidence 1, and `--refs` excluded those
+  calls from the real method. A call written in a test still runs the helper.
 - Completion answers inside a string's `#{…}`, which it took for text, and in a
   template's tag after a quote or a `#` in the markup (`<a href="<%= x.`).
 - The first `--lsp` request after a file is opened no longer waits on a slow

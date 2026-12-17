@@ -19405,3 +19405,26 @@ adversarial hunt; every case is in `arguments.rs`'s tests.
 
 **Not offered:** the attributes an Active Record `new(` takes, which arrive as
 one Hash no parameter names.
+
+## DEC-896 — The app runs without its tests: a spec's mixin does not win the app's calls
+
+**Decided.** A method a test directory defines is passed over when the app's
+code is asked about, if anything else in the chain defines the name.
+Discourse's specs extend `MessageBus` and prepend to `DiscourseEvent`, so
+every `MessageBus.publish` in `app/` answered `spec/support/`, at confidence
+1, and `--refs` ruled the app's calls out of the real method's.
+
+**Three views, one rule.** `Tree::lookup` is the app's view, so a query by
+name and every step inside an answer take it. A call written in a test sees
+what the tests load. `--refs` takes the view of the method asked about: the
+real `save` counts a spec's calls too, and a spec's stand-in counts the app's,
+since the app runs it while the specs do. So neither is reported dead for the
+other's sake.
+
+**Kept as it was.** A class only the tests define has only their methods.
+`--ancestors` lists what the specs mix in, as the file that mixes it says. A
+`super` follows the chain as written.
+
+**What is a test** is `--dead`'s rule (`core::paths::in_tests`): a `spec`,
+`test` or `tests` directory not under `lib/` or `app/`.
+

@@ -280,6 +280,10 @@ ruby tests/testbed/1043-rubys-it-is-a-blocks-local/lib/foo.rb 2af672dfc9300653
 ruby tests/testbed/1044-a-directory-of-rake-files-is-walked/lib/tasks/t.rake 9eb247f7eaf4fdd5
 ruby tests/testbed/1045-object-class-eval-is-one-method-with-a-top-level-def/app/models/user.rb 35069407c78da43a
 ruby tests/testbed/1045-object-class-eval-is-one-method-with-a-top-level-def/lib/top.rb c0c803a451d5f6f6
+ruby tests/testbed/1046-a-spec-helper-mixed-in-over-the-method/lib/app.rb 5ea7943d45b664eb
+ruby tests/testbed/1046-a-spec-helper-mixed-in-over-the-method/lib/bus.rb 0364ec591b30a18c
+ruby tests/testbed/1046-a-spec-helper-mixed-in-over-the-method/spec/bus_spec.rb b491d085ca7c199d
+ruby tests/testbed/1046-a-spec-helper-mixed-in-over-the-method/spec/support/helpers.rb 17ecc84259a6e453
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b

@@ -737,7 +737,7 @@ type Owners = HashMap<String, [Vec<usize>; 2]>;
 
 /// A lookup, as `lookup_along` keys it: (fqn, singleton, name, as_self,
 /// placing).
-type LookupKey = (String, bool, String, bool, bool);
+type LookupKey = (String, bool, String, bool, bool, bool);
 
 /// A call to a name, as `agreed_return` keys it: (name, argc, block).
 type ReturnKey = (String, Option<u32>, bool);
@@ -3908,12 +3908,24 @@ impl Tree {
     /// chain that defines the name. Ruby's own rule, so within the indexed set
     /// this is exact rather than a guess.
     pub(crate) fn lookup(&self, fqn: &str, singleton: bool, name: &str) -> Option<MethodDef> {
-        self.lookup_along(fqn, singleton, name, false)
+        self.lookup_along(fqn, singleton, name, false, false)
     }
 
     /// `lookup` for a call on `self` written in `fqn`'s body (DEC-105).
     pub(crate) fn lookup_self(&self, fqn: &str, singleton: bool, name: &str) -> Option<MethodDef> {
-        self.lookup_along(fqn, singleton, name, true)
+        self.lookup_along(fqn, singleton, name, true, false)
+    }
+
+    /// `lookup`, or `lookup_self`, for a call written in a test, which runs
+    /// with what the tests mix in and reopen loaded.
+    pub(crate) fn lookup_in_tests(
+        &self,
+        fqn: &str,
+        singleton: bool,
+        name: &str,
+        as_self: bool,
+    ) -> Option<MethodDef> {
+        self.lookup_along(fqn, singleton, name, as_self, true)
     }
 
     fn lookup_along(
@@ -3922,25 +3934,34 @@ impl Tree {
         singleton: bool,
         name: &str,
         as_self: bool,
+        tests: bool,
     ) -> Option<MethodDef> {
         let defs = self.ensure(name);
-        self.landing(fqn, singleton, name, as_self)
+        self.landing(fqn, singleton, name, as_self, tests)
             .map(|landing| land(&defs, &landing))
     }
 
-    fn landing(&self, fqn: &str, singleton: bool, name: &str, as_self: bool) -> Option<Landing> {
+    fn landing(
+        &self,
+        fqn: &str,
+        singleton: bool,
+        name: &str,
+        as_self: bool,
+        tests: bool,
+    ) -> Option<Landing> {
         let defs = self.ensure(name);
         let key = (
             fqn.to_string(),
             singleton,
             name.to_string(),
             as_self,
+            tests,
             self.placing(),
         );
         if let Some(found) = self.lookups.get(&key) {
             return found;
         }
-        let found = self.look_along(&defs, fqn, singleton, name, as_self);
+        let found = self.look_along(&defs, fqn, singleton, name, as_self, tests);
         self.lookups.publish(key, found)
     }
 
@@ -3951,6 +3972,7 @@ impl Tree {
         singleton: bool,
         name: &str,
         as_self: bool,
+        tests: bool,
     ) -> Option<Landing> {
         // A split name asked about as itself runs whichever variant is loaded,
         // so it has an answer only when every variant gives the same one.
@@ -3958,7 +3980,7 @@ impl Tree {
         if !variants.is_empty() {
             let found: Vec<Option<Landing>> = variants
                 .iter()
-                .map(|variant| self.landing(variant, singleton, name, as_self))
+                .map(|variant| self.landing(variant, singleton, name, as_self, tests))
                 .collect();
             let first = found.first()?.as_ref()?;
             let site = &defs.at(first).site;
@@ -3971,6 +3993,44 @@ impl Tree {
             return agree.then(|| first.clone());
         }
         let chain = self.chain_for(fqn, singleton, as_self);
+        let found = self.best_in_chain(defs, &chain, 0, &|_| true);
+        // The app runs without its tests: a helper they mix in over a method,
+        // or a class they reopen, is not what its calls reach (DEC-896). A
+        // class only the tests define has nothing but theirs.
+        if !tests
+            && found
+                .as_ref()
+                .is_some_and(|l| self.is_test(&defs.at(l).site))
+            && self.sites(fqn).iter().any(|site| !self.is_test(site))
+            && let Some(own) = self.best_in_chain(defs, &chain, 0, &|m| !self.is_test(&m.site))
+        {
+            return Some(own);
+        }
+        found.or_else(|| self.made_along(&chain, name))
+    }
+
+    fn is_test(&self, site: &Site) -> bool {
+        self.in_tests(&site.path)
+    }
+
+    /// Is this file, as a site or relative to the checkout, in one of the
+    /// checkout's test directories?
+    pub(crate) fn in_tests(&self, path: &str) -> bool {
+        let relative = path
+            .strip_prefix(&self.root)
+            .map_or(path, |rest| rest.trim_start_matches('/'));
+        crate::core::paths::in_tests(relative) && self.in_checkout(&self.site_path(relative))
+    }
+
+    /// The first definition of `name` along `chain` from `from` on that
+    /// `wanted` accepts.
+    fn best_in_chain(
+        &self,
+        defs: &Defs,
+        chain: &Chain,
+        from: usize,
+        wanted: &dyn Fn(&MethodDef) -> bool,
+    ) -> Option<Landing> {
         // Ruby's ancestor order, but real source wins the whole chain before a
         // declaration wins any of it.
         //
@@ -3984,9 +4044,8 @@ impl Tree {
         // now loses to a real definition further down the chain. Measured, the
         // shadow case dominates that one, and residue candidates still
         // disclose the alternative.
-        self.first_in_chain(defs, &chain, 0, true)
-            .or_else(|| self.first_in_chain(defs, &chain, 0, false))
-            .or_else(|| self.made_along(&chain, name))
+        self.first_in_chain(defs, chain, from, &|m| !m.site.is_rbi() && wanted(m))
+            .or_else(|| self.first_in_chain(defs, chain, from, wanted))
     }
 
     /// The method `fqn` has by `name` as its owner: its own definition, or
@@ -3999,8 +4058,7 @@ impl Tree {
             return self.lookup(fqn, singleton, name);
         };
         let defs = self.ensure(name);
-        self.first_in_chain(&defs, &chain, at, true)
-            .or_else(|| self.first_in_chain(&defs, &chain, at, false))
+        self.best_in_chain(&defs, &chain, at, &|_| true)
             .map(|landing| land(&defs, &landing))
     }
 
@@ -4024,8 +4082,7 @@ impl Tree {
             .iter()
             .position(|(o, s)| o == owner && s == singleton)?;
         Some(
-            self.first_in_chain(&defs, &chain, at + 1, true)
-                .or_else(|| self.first_in_chain(&defs, &chain, at + 1, false))
+            self.best_in_chain(&defs, &chain, at + 1, &|_| true)
                 .map(|landing| land(&defs, &landing)),
         )
     }
@@ -4043,19 +4100,16 @@ impl Tree {
         let at = chain
             .iter()
             .position(|(o, s)| o == found.owner && s == found.singleton)?;
-        self.first_in_chain(&defs, &chain, at + 1, true)
-            .or_else(|| self.first_in_chain(&defs, &chain, at + 1, false))
+        self.best_in_chain(&defs, &chain, at + 1, &|_| true)
             .map(|landing| land(&defs, &landing))
     }
 
-    /// The first definition of `name` along `chain` from `from` on;
-    /// `real_only` skips `.rbi` declarations entirely.
     fn first_in_chain(
         &self,
         defs: &Defs,
         chain: &Chain,
         from: usize,
-        real_only: bool,
+        wanted: &dyn Fn(&MethodDef) -> bool,
     ) -> Option<Landing> {
         let owners = &defs.by_owner;
         if owners.is_empty() {
@@ -4078,7 +4132,7 @@ impl Tree {
             let hits = &sides[usize::from(owner_singleton)];
             let usable = |i: &&usize| {
                 let method = &methods[**i];
-                method.is_definition() && !(real_only && method.site.is_rbi())
+                method.is_definition() && wanted(method)
             };
             let in_module = |i: &&usize| !owner_singleton && into_generated_module(&methods[**i]);
             // The last written wins, as the last loaded does, unless it is

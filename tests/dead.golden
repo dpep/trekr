@@ -108,7 +108,7 @@
 604-a-let-read-through-an-alias-of-self df0d2da31963c497
 605-a-nested-let-read-by-an-outer-def-whose-examples-an-include-writes 1d4c46651e1d8aad
 606-a-shared-groups-call-reaches-a-helper-its-includer-mixes-in 8f53a9ed4d59336e
-620-a-module-that-mixes-itself-in-is-used b19982c6a93f0074
+620-a-module-that-mixes-itself-in-is-used f79098cf04548d68
 621-a-module-trekr-makes-is-not-dead d6e66f18b96b507e
 623-a-template-whose-self-is-unnamed-keeps-no-method-alive 91a901f037503c91
 626-an-initialize-whose-super-lands-says-so 3de060f36a4d82c7
