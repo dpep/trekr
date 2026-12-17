@@ -2006,15 +2006,16 @@ impl Store {
             .map(|(root, _)| root.clone());
         let mut list: Vec<String> = used.into_iter().map(|(root, _)| root).collect();
         list.push(root.to_string());
+        // A join, as `IN (SELECT …)` is run again for every default gem, and an
+        // editor waits on this after each file it opens.
         let mut stmt = self.conn.prepare_cached(
             "SELECT s.root || '/' || d.path
                FROM checkout c
                JOIN gem_use u ON u.checkout_id = c.id
                JOIN checkout s ON s.root = u.gem_root AND s.kind = 'stdlib'
                JOIN default_gem d ON d.checkout_id = s.id
-              WHERE c.root = ?1
-                AND d.name IN (SELECT name FROM gem_use
-                                WHERE checkout_id = c.id AND name IS NOT NULL)",
+               JOIN gem_use n ON n.checkout_id = c.id AND n.name = d.name
+              WHERE c.root = ?1",
         )?;
         let hidden = stmt
             .query_map(params![root], |r| r.get(0))?

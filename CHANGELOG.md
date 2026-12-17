@@ -23,6 +23,8 @@
 
 - Completion answers inside a string's `#{…}`, which it took for text, and in a
   template's tag after a quote or a `#` in the markup (`<a href="<%= x.`).
+- The first `--lsp` request after a file is opened no longer waits on a slow
+  query over the app's gems: 6.6 ms to 1.4 ms, the median on discourse.
 
 ## 0.11.1 — 2026-11-24
 

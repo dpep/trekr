@@ -28,6 +28,9 @@ answers nothing at 28, is also wrong at 10, and is right at 2.
 **ruby-lsp answers faster here**: 0.65 ms to trekr's 7.0 ms. trekr's 2026-10-02
 build took 0.73 ms in the same rounds, so this is a regression. It falls on the
 first request after a file is opened; asked again, trekr answers in 0.6 ms.
+Most of it was one query, rewritten since 0.11.1: timed on its own over 80
+discourse files, that first request went from 6.6 ms to 1.4 ms. The table keeps
+the release's number.
 
 trekr declines a call it could not resolve when its best guess is a weak one
 (DEC-443). With every guess shown (`unresolved: peek`), it answers 97.0 %, is
@@ -90,7 +93,7 @@ measure of quality**: only `definition` is scored on this page.
 | type hierarchy | — | yes | yes | — |
 | hover | yes | yes | yes | yes |
 | completion | yes | yes | yes | yes |
-| signature help | — | yes | yes | experimental ² |
+| signature help | — ⁴ | yes | yes | experimental ² |
 | document symbols | yes | yes | yes | yes |
 | workspace symbols | yes | yes ¹ | yes ¹ | yes |
 | document highlight | yes | yes | yes | experimental ² |
@@ -111,6 +114,8 @@ measure of quality**: only `definition` is scored on this page.
 none of the three and leaves them to Sorbet.
 ² Behind `--enable-all-experimental-lsp-features`.
 ³ Only with a formatter (RuboCop or Syntax Tree) in the bundle.
+⁴ Built since 0.11.1 (DEC-895), along with completion of keyword arguments and
+instance variables.
 
 **ruby-lsp offers the most**: formatting, code lens, semantic tokens, inlay
 hints, folding and selection ranges are its alone here. trekr alone offers call hierarchy and
