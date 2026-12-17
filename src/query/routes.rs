@@ -20,17 +20,17 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// Where a route is written: the file, relative to the checkout, and line.
-pub(super) type At = (String, u32);
+pub(crate) type At = (String, u32);
 
 #[derive(Default)]
-pub(super) struct Routes {
+pub(crate) struct Routes {
     /// Each route: its controller's path (`api/v1/widgets`), the engine
     /// whose routes it is (`Billing`), its action, where it is written.
-    pub(super) routes: Vec<Route>,
+    pub(crate) routes: Vec<Route>,
     /// Routes that could not be read, and why.
-    pub(super) unread: Vec<(At, &'static str)>,
+    pub(crate) unread: Vec<(At, &'static str)>,
     /// The routes files read.
-    pub(super) files: usize,
+    pub(crate) files: usize,
     /// Each `concern` of the route set being read, by name: the file it is
     /// written in, and that file's source up to the block's end with every
     /// byte before the block blanked, so a re-read keeps its lines. A route
@@ -38,14 +38,14 @@ pub(super) struct Routes {
     concerns: HashMap<String, (String, Vec<u8>)>,
 }
 
-pub(super) struct Route {
+pub(crate) struct Route {
     /// The controller's path, and what else it may be, in order: the first
     /// that names a controller is the one (a singular resource's plural, and
     /// its name as written for an app's own inflection).
-    pub(super) controllers: Vec<String>,
-    pub(super) engine: Option<String>,
-    pub(super) action: String,
-    pub(super) at: At,
+    pub(crate) controllers: Vec<String>,
+    pub(crate) engine: Option<String>,
+    pub(crate) action: String,
+    pub(crate) at: At,
 }
 
 const RESOURCES: [&str; 7] = [
@@ -56,7 +56,7 @@ const RESOURCE: [&str; 6] = ["create", "new", "edit", "show", "update", "destroy
 impl Routes {
     /// Every `config/routes.rb` in the checkout at `root` — the app's and
     /// each engine's — and what they draw.
-    pub(super) fn read(root: &Path) -> Routes {
+    pub(crate) fn read(root: &Path) -> Routes {
         let mut routes = Routes::default();
         for path in crate::scan::listed(root, &["config/routes.rb", "*/config/routes.rb"]) {
             // A dummy app's routes are a test's (`spec/dummy`, `test/dummy`).

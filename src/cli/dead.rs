@@ -5,6 +5,7 @@
 use super::*;
 use crate::core::paths::in_tests;
 use crate::core::ruby::{BY_NAME, SENDS};
+use crate::query::routes;
 use crate::resolve::refs;
 use entry_points::EntryPoint;
 use serde::Serialize;

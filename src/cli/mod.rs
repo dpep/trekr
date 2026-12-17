@@ -22,7 +22,6 @@ mod members;
 mod position;
 mod profile;
 mod refs;
-mod routes;
 mod status;
 mod views;
 
