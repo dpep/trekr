@@ -1011,6 +1011,37 @@ mod tests {
     }
 
     #[test]
+    fn opening_an_unchanged_file_keeps_every_stamp() {
+        let dir = std::env::temp_dir().join(format!("trekr-stamp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = dir.canonicalize().unwrap();
+        let file = root.join("w.rb");
+        let source = b"class Widget\nend\n";
+        std::fs::write(&file, source).unwrap();
+        let oid = crate::scan::hash_blob(source);
+        let mut store = Store::open_in_memory().unwrap();
+        store
+            .write(
+                &root.to_string_lossy(),
+                &crate::scan::Files::from([("w.rb".to_string(), oid.clone())]),
+                vec![(oid, crate::extract::extract(source))],
+                0,
+            )
+            .unwrap();
+        let mut session = Session::open(root.clone(), store);
+        let mut indexer = crate::serve::fresh::Indexer::new(false, false);
+        session.tree(&root).unwrap();
+
+        indexer.refresh(&mut session, &file, ASIDE);
+        assert!(session.stamps.contains_key(&root), "the bytes it had");
+
+        std::fs::write(&file, "class Widget\n  def go; end\nend\n").unwrap();
+        indexer.refresh(&mut session, &file, ASIDE);
+        assert!(!session.stamps.contains_key(&root), "bytes it had not");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_build_aside_that_panicked_is_given_up_so_the_next_request_rebuilds() {
         let root = PathBuf::from("/app");
         let mut session = Session::open(root.clone(), Store::open_in_memory().unwrap());

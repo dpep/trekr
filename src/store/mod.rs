@@ -2354,6 +2354,19 @@ impl Store {
         )
     }
 
+    /// The bytes a checkout maps `path` to.
+    pub(crate) fn mapped(&self, root: &str, path: &str) -> Result<Option<Oid>> {
+        self.conn
+            .query_row(
+                "SELECT b.oid FROM file f JOIN checkout c ON c.id = f.checkout_id
+                                         JOIN blob b ON b.id = f.blob_id
+                  WHERE c.root = ?1 AND f.path = ?2",
+                params![root, path],
+                |r| r.get(0).map(Oid),
+            )
+            .optional()
+    }
+
     pub(crate) fn has_checkout(&self, root: &str) -> Result<bool> {
         self.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM checkout WHERE root = ?1)",

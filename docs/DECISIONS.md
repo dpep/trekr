@@ -10123,7 +10123,10 @@ answer either way.
 
 **What it keeps.** Everything that moved the stamp still does: every
 commit by another process moves `data_version`, and a refresh the server
-writes itself clears what it keeps. DEC-323's partial trees are rebuilt as
+writes itself clears what it keeps. A file opened as the store already holds
+it is not a write (`Store::mapped` is asked first): the first definition after
+an open on discourse, 1.45 → 0.73 ms, the median over 80 files in each of four
+interleaved runs. DEC-323's partial trees are rebuilt as
 before; the check that a finished index stops a tree calling itself partial
 reads `meta` on its own.
 
