@@ -43,7 +43,8 @@ worktree of the repo and kept current as you save.
 | `require` strings | Cmd-click or Go to Definition on a `require`, `require_relative`, `load` or `autoload` string opens the file it loads — the checkout's, a gem's, or the standard library's. Several matches give a peek list; hover names the file and gem; a string with one file behind it is underlined as a link (`documentLink`). |
 | Variables | Cmd-click a local or parameter: the assignments its value can come from (both branches of an `if`, a loop's own later write, the parameter). Cmd-click an `@ivar` or `@@cvar`: where its class, a reopening of it, or an ancestor sets it — `@x =`, `attr_accessor`, `instance_variable_set` — `initialize` first; nothing when the object could be one of several classes. Find All References lists every read and write; hover says where it was set. `$globals` are not answered. |
 | Highlight | On a variable, its other mentions in the file (`documentHighlight`). Unsaved edits included. |
-| Completion | After `recv.`: the receiver's methods, own first, then inherited. After `Scope::`: its constants. A bare word: locals, the class's methods, constants in scope. |
+| Completion | After `recv.`: the receiver's methods, own first, then inherited. After `Scope::`: its constants. After `@`: the variables the object sets, a template's from its controllers. In a call's arguments: the keywords it still takes. A bare word: locals, the class's methods, constants in scope. |
+| Signature help | In a call's arguments: the method it runs, its doc, and the parameter being written. Nothing when the receiver can't be resolved. |
 | Outline, breadcrumbs, Go to Symbol | From the file as you have it, unsaved edits included. |
 | Go to Implementation | Classes that include a module; overrides of a method. |
 | Call Hierarchy | Callers (confirmed only) and callees, walkable in both directions. |
@@ -54,7 +55,7 @@ worktree of the repo and kept current as you save.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `trekr.path` | `"trekr"` | The trekr binary. Set an absolute path if VS Code's `PATH` lacks it (e.g. `/opt/homebrew/bin/trekr`). |
-| `trekr.features` | all | Which features are active: `definition`, `declaration`, `references`, `hover`, `documentSymbol`, `workspaceSymbol`, `implementation`, `callHierarchy`, `completion`, `diagnostics`, `documentLink`, `documentHighlight`. Remove one to leave it to another extension. Takes effect on restart. |
+| `trekr.features` | all | Which features are active: `definition`, `declaration`, `references`, `hover`, `documentSymbol`, `workspaceSymbol`, `implementation`, `callHierarchy`, `completion`, `signatureHelp`, `diagnostics`, `documentLink`, `documentHighlight`. Remove one to leave it to another extension. Takes effect on restart. |
 | `trekr.index` | `true` | Index an unindexed checkout in the background. Off: answers come from whatever `trekr --index` last recorded. |
 | `trekr.unresolved` | `"confident"` | What Go to Definition shows for a call trekr could not resolve: `confident` its guesses when the first is a fair one, `peek` every guess, `best` the first, `none` nothing. Takes effect on restart. |
 | `trekr.referenceLimit` | `1000` | Most locations Find All References returns, confirmed callers first; trekr says when it cut the list and names the `trekr --refs` command for all of them. Takes effect on restart. |
@@ -83,7 +84,7 @@ What that gives up, and where to get it instead:
 | Syntax highlighting | VS Code's built-in Ruby grammar. Semantic highlighting (Ruby LSP's token colouring on top of it) is gone. |
 | Auto-inserting `end` | An `endwise` extension. |
 | Run/debug test code lenses, Test Explorer | A test-runner extension, or the terminal. Debugging (`rdbg`) is a separate extension and is unaffected. |
-| Rename, signature help, inlay hints, folding/selection ranges | Not provided by trekr. VS Code still folds by indentation and expands selection by word and bracket. |
+| Rename, inlay hints, folding/selection ranges | Not provided by trekr. VS Code still folds by indentation and expands selection by word and bracket. |
 | Sorbet type errors and typed hover | Run `srb tc` in CI or the terminal. trekr *reads* `sig`s to resolve receivers but does not type-check. |
 | ruby-lsp-rails (routes, schema hover) | Schema hover is provided, from `db/schema.rb` or `db/structure.sql` with no running app. Routes are not. trekr resolves `has_many`, `belongs_to`, schema columns and `delegate` for definitions and completion. |
 

@@ -66,6 +66,18 @@ export async function run() {
   assert.ok(labels.includes("build"), `completion: ${labels.slice(0, 10)}`);
   assert.ok(!labels.includes("save"), "an instance method is not offered on the class");
 
+  // Signature help inside `Widget.new(`: the `initialize` it runs.
+  await editor.edit((b) => b.insert(new vscode.Position(end.line, "Widget.".length), "new("));
+  const help = await vscode.commands.executeCommand<vscode.SignatureHelp>(
+    "vscode.executeSignatureHelpProvider",
+    doc.uri,
+    new vscode.Position(end.line, "Widget.new(".length),
+    "(",
+  );
+  assert.equal(help.signatures[0].label, "Widget#initialize(name)");
+  assert.deepEqual(help.signatures[0].parameters[0].label, [18, 22]);
+  assert.equal(help.activeParameter, 0);
+
   // Hover: a resolved answer is the signature and where it lives, with no
   // caveat; a guess says so in words, never as a number (DEC-052).
   const hover = async (needle: string, offset: number) => {
