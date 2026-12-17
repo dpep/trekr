@@ -209,7 +209,10 @@ impl Routes {
         };
         let mut drawn: Vec<&Helper> = Vec::new();
         for (_, h) in found.into_iter().filter(|(key, _)| *key == best) {
-            if !drawn.iter().any(|d| d.path == h.path && d.pos.line == h.pos.line) {
+            if !drawn
+                .iter()
+                .any(|d| d.path == h.path && d.pos.line == h.pos.line)
+            {
                 drawn.push(h);
             }
         }
@@ -1856,7 +1859,10 @@ mod tests {
             Some(text.as_bytes().to_vec())
         };
         let routes = Routes::of(&paths, &source);
-        let helper = routes.drawn_for("posts_path", set, path).into_iter().next()?;
+        let helper = routes
+            .drawn_for("posts_path", set, path)
+            .into_iter()
+            .next()?;
         Some(format!("{}:{}", helper.path, helper.pos.line))
     }
 

@@ -615,7 +615,10 @@ pub(super) fn dead_constants(
         .filter(|row| row.confidence == Grade::Lower && !row.owner.is_empty())
         .map(|row| format!("{}::{}", row.owner, row.name))
         .collect();
-    for row in found.iter_mut().filter(|row| row.confidence == Grade::Clear) {
+    for row in found
+        .iter_mut()
+        .filter(|row| row.confidence == Grade::Clear)
+    {
         let fqn = match row.owner.as_str() {
             "" => row.name.clone(),
             owner => format!("{owner}::{}", row.name),

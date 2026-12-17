@@ -83,9 +83,9 @@ fn route_answer(
         let unmade = sure && answer.candidates.is_empty() && drawn.files > 0;
         let said = "no route trekr read makes a helper by this name";
         let reason = match drawn.unread.first() {
-            Some(((path, line), why)) => format!(
-                "{said}, and some were not read ({why}, first at {path}:{line})"
-            ),
+            Some(((path, line), why)) => {
+                format!("{said}, and some were not read ({why}, first at {path}:{line})")
+            }
             None => said.to_string(),
         };
         return unmade.then(|| crate::resolve::MethodAnswer {

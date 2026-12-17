@@ -690,15 +690,10 @@ impl Ways<'_> {
                 "a subclass of {parent}, which Active Record instantiates by a `type` column"
             ));
         }
-        if let Some((shape, at)) = self
-            .named
-            .shapes
-            .iter()
-            .find(|(shape, _)| {
-                // A namespace the lookup goes through is reached too.
-                crate::core::shape_matches(shape, fqn) || shape.starts_with(&format!("{fqn}::"))
-            })
-        {
+        if let Some((shape, at)) = self.named.shapes.iter().find(|(shape, _)| {
+            // A namespace the lookup goes through is reached too.
+            crate::core::shape_matches(shape, fqn) || shape.starts_with(&format!("{fqn}::"))
+        }) {
             caveats.push(format!(
                 "a name of its shape is built at runtime (`{shape}` at {}:{})",
                 at.0, at.1
