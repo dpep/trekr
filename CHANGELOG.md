@@ -100,7 +100,7 @@
   deleting it deletes them. Its caveat names the constant it holds.
 - **`render :edit` goes to the template**, not to the action of that name.
 - A route helper's plain answer names the action it runs on a second line,
-  and a helper no route makes says so. `--ancestors` says where the chain is
+  and a helper no route makes says so, and where routes went unread. `--ancestors` says where the chain is
   cut by an ancestor trekr has not indexed, and `--dead` says why a single
   call is only possible where it used to say "its receiver is untyped".
 - Completion in a callback's block (`before_action do`) offers the instance's

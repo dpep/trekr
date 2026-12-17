@@ -351,6 +351,7 @@ ruby tests/testbed/1064-a-module-mixed-in-at-boot-is-used/app/widget.rb c732b49e
 ruby tests/testbed/1064-a-module-mixed-in-at-boot-is-used/lib/boot_patch.rb 14b6e6979557c96d
 ruby tests/testbed/1064-a-module-mixed-in-at-boot-is-used/lib/load_patch.rb 3b210ed0599d8b3f
 ruby tests/testbed/1065-routes-read-in-part-say-so/app/controllers/orphans_controller.rb cd6719ec4e6047e2
+ruby tests/testbed/1065-routes-read-in-part-say-so/app/controllers/probes_controller.rb 5215dcad7f69e601
 ruby tests/testbed/1065-routes-read-in-part-say-so/config/routes.rb 385a6e831fd5972f
 ruby tests/testbed/1066-a-route-helper-is-an-instances/app/controllers/posts_controller.rb 0e0d62c88a141e29
 ruby tests/testbed/1066-a-route-helper-is-an-instances/config/routes.rb a142efc8970b96cb

@@ -23,7 +23,7 @@
 1044-a-directory-of-rake-files-is-walked 96aa6a3262eb6f8e
 1045-object-class-eval-is-one-method-with-a-top-level-def cb310a3ba5d89fef
 1064-a-module-mixed-in-at-boot-is-used 7e93f2a453bfbe46
-1065-routes-read-in-part-say-so 48b5e9b27c86974e
+1065-routes-read-in-part-say-so 35ea6f8dcfa1f8a3
 1068-a-concerns-included-block-calls-its-includers-class f44fa3dfe49001dc
 1069-a-constant-named-at-runtime-and-its-namespace 5a1f4876cb102834
 1072-a-namespace-is-no-surer-than-what-it-holds c2b42d73349e9237

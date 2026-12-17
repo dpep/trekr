@@ -1,3 +1,5 @@
 # A `scope module:` built at runtime hides which controller its routes reach,
 # as a `namespace` built at runtime does, and said nothing.
 dead app OrphansController#index=unreferenced~runtime
+# A helper no route makes says, too, that some were not read.
+def app/controllers/probes_controller.rb:2:14 status=residue reason=were
