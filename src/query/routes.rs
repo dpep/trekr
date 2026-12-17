@@ -19,7 +19,7 @@ use crate::extract::line_index::LineIndex;
 use crate::inflect::{plural, singular};
 use crate::tree::{MethodDef, Tree};
 use ruby_prism::{Node, Visit};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// Where a route is written: the file, relative to the checkout, and line.
@@ -41,8 +41,9 @@ pub(crate) struct Routes {
     /// byte before the block blanked, so a re-read keeps its lines. A route
     /// set's, not a file's: the files it `draw`s use them too.
     concerns: HashMap<String, (String, Vec<u8>)>,
-    /// Each helper's name with its route set: first come, first served.
-    named: HashSet<(String, Option<String>, String)>,
+    /// Each helper's name with its route set: first come, first served,
+    /// unless drawn again in another arm of an `if` around the first.
+    named: HashMap<(String, Option<String>, String), Arms>,
     /// Where each app whose routes were read is: one, or several in one
     /// repository.
     apps: Vec<String>,
@@ -76,6 +77,18 @@ pub(crate) struct Helper {
     /// The routes file, relative to the checkout, and where in it.
     pub(crate) path: String,
     pub(crate) pos: Pos,
+}
+
+/// The file a route is drawn in, and each `if` around it there: where the
+/// `if` starts, and the arm, `then` (0) or `else` (1).
+type Arms = (String, Vec<(usize, u8)>);
+
+/// Can no run draw both? Two arms of one `if`.
+fn exclusive((path, arms): &Arms, (other_path, others): &Arms) -> bool {
+    path == other_path
+        && arms
+            .iter()
+            .any(|(at, arm)| others.iter().any(|(o, other)| o == at && other != arm))
 }
 
 /// How a checkout's file is read: its bytes, by its relative path.
@@ -154,9 +167,13 @@ impl Routes {
     /// The route `method` (`post_path`) is named by where a call in the file at
     /// `path` asks `set` for it: the one drawn nearest the file, an engine's own
     /// for its code. An engine's is not there for code outside it, nor is
-    /// another app's.
-    pub(crate) fn meant(&self, method: &str, set: Set<'_>, path: &str) -> Option<&Helper> {
-        let name = route_name(method)?;
+    /// another app's. Then any other line that draws the name as near: an
+    /// `if`'s other branch (`Rails.env.production?`), since Rails refuses a
+    /// name drawn twice.
+    pub(crate) fn drawn_for(&self, method: &str, set: Set<'_>, path: &str) -> Vec<&Helper> {
+        let Some(name) = route_name(method) else {
+            return Vec::new();
+        };
         let app = self
             .apps
             .iter()
@@ -175,7 +192,8 @@ impl Routes {
         let its_app = |h: &Helper| {
             shared(h).is_some() || app.is_none_or(|app| h.path.starts_with(app.as_str()))
         };
-        self.helpers
+        let found = self
+            .helpers
             .iter()
             .filter(|h| h.name == name)
             .filter(|h| match set {
@@ -184,7 +202,18 @@ impl Routes {
                 Set::Here if h.engine.is_none() => !in_engine && its_app(h),
                 Set::Here => shared(h).is_some(),
             })
-            .min_by_key(|h| (std::cmp::Reverse(shared(h)), h.engine.is_some()))
+            .map(|h| ((std::cmp::Reverse(shared(h)), h.engine.is_some()), h))
+            .collect::<Vec<_>>();
+        let Some(best) = found.iter().map(|(key, _)| *key).min() else {
+            return Vec::new();
+        };
+        let mut drawn: Vec<&Helper> = Vec::new();
+        for (_, h) in found.into_iter().filter(|(key, _)| *key == best) {
+            if !drawn.iter().any(|d| d.path == h.path && d.pos.line == h.pos.line) {
+                drawn.push(h);
+            }
+        }
+        drawn
     }
 
     /// The engine whose proxy `name` is: `billing` in `billing.invoices_path`,
@@ -228,6 +257,7 @@ impl Routes {
             scopes: vec![scope.clone()],
             modules: Vec::new(),
             depth,
+            arms: Vec::new(),
         };
         reader.visit(&parsed.node());
     }
@@ -668,6 +698,8 @@ struct Reader<'r, 'a> {
     /// `Engine.routes` is `Billing`'s.
     modules: Vec<String>,
     depth: usize,
+    /// The `if`s around, as [`Arms`] holds them.
+    arms: Vec<(usize, u8)>,
 }
 
 /// A path with no parameter in it, which names its route and its action.
@@ -863,8 +895,13 @@ impl<'pr> Reader<'_, '_> {
             return;
         };
         let set = (name.clone(), engine.clone(), home(self.path).to_string());
-        if !self.routes.named.insert(set) {
-            return;
+        let arms = (self.path.to_string(), self.arms.clone());
+        match self.routes.named.get(&set) {
+            Some(first) if !exclusive(first, &arms) => return,
+            Some(_) => {}
+            None => {
+                self.routes.named.insert(set, arms);
+            }
         }
         let reached = reached.filter(|_| !self.scope().unread_module);
         let (controllers, action) = reached.unwrap_or_default();
@@ -1228,6 +1265,7 @@ impl<'pr> Reader<'_, '_> {
             scopes: vec![scope],
             modules: self.modules.clone(),
             depth: self.depth + 1,
+            arms: Vec::new(),
         };
         reader.visit(&parsed.node());
     }
@@ -1258,6 +1296,36 @@ impl<'pr> Reader<'_, '_> {
 }
 
 impl<'pr> Visit<'pr> for Reader<'_, '_> {
+    fn visit_if_node(&mut self, node: &ruby_prism::IfNode<'pr>) {
+        let at = node.location().start_offset();
+        self.visit(&node.predicate());
+        self.arms.push((at, 0));
+        if let Some(then) = node.statements() {
+            self.visit_statements_node(&then);
+        }
+        self.arms.pop();
+        self.arms.push((at, 1));
+        if let Some(otherwise) = node.subsequent() {
+            self.visit(&otherwise);
+        }
+        self.arms.pop();
+    }
+
+    fn visit_unless_node(&mut self, node: &ruby_prism::UnlessNode<'pr>) {
+        let at = node.location().start_offset();
+        self.visit(&node.predicate());
+        self.arms.push((at, 0));
+        if let Some(then) = node.statements() {
+            self.visit_statements_node(&then);
+        }
+        self.arms.pop();
+        self.arms.push((at, 1));
+        if let Some(otherwise) = node.else_clause() {
+            self.visit_else_node(&otherwise);
+        }
+        self.arms.pop();
+    }
+
     fn visit_module_node(&mut self, module: &ruby_prism::ModuleNode<'pr>) {
         let at = module.constant_path().location();
         let name = &self.source[at.start_offset()..at.end_offset()];
@@ -1785,7 +1853,7 @@ mod tests {
             Some(text.as_bytes().to_vec())
         };
         let routes = Routes::of(&paths, &source);
-        let helper = routes.meant("posts_path", set, path)?;
+        let helper = routes.drawn_for("posts_path", set, path).into_iter().next()?;
         Some(format!("{}:{}", helper.path, helper.pos.line))
     }
 

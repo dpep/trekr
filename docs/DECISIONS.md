@@ -19591,7 +19591,9 @@ methods the app does call.
 source defines them and each was a residue. One whose name is a route's is now
 answered by the line that draws the route, then the action a request to it
 runs. Of several verbs on one name it is the one a GET reaches, where there is
-one.
+one. Rails refuses a name drawn twice, so one drawn in both arms of an `if`
+(`Rails.env.production?`) is a choice made at boot: the answer is `ambiguous`,
+the first arm's route, and the reason names the other's line.
 
 **Where the source defines nothing instead.** A shared group's includers are
 asked first, so a `let` by the name wins. On `self`, the answer is `resolved`

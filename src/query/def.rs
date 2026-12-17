@@ -75,10 +75,11 @@ fn route_answer(
         };
         (vec![set], true)
     };
-    let found = sets
-        .into_iter()
-        .find_map(|set| drawn.meant(&call.name, set, relative));
-    let Some(route) = found else {
+    let found = sets.into_iter().find_map(|set| {
+        let routes = drawn.drawn_for(&call.name, set, relative);
+        (!routes.is_empty()).then_some(routes)
+    });
+    let Some((route, others)) = found.as_ref().and_then(|routes| routes.split_first()) else {
         let unmade = sure && answer.candidates.is_empty() && drawn.files > 0;
         return unmade.then(|| crate::resolve::MethodAnswer {
             reason: Some("no route trekr read makes a helper by this name".to_string()),
@@ -96,7 +97,18 @@ fn route_answer(
         .as_ref()
         .map(|action| format!("A request to it runs `{}#{}`", action.owner, action.name));
     let guess = (!sure).then(|| "Nothing here says `self` has the route helpers".to_string());
-    let reasons: Vec<String> = runs.into_iter().chain(guess).collect();
+    let branches = (!others.is_empty()).then(|| {
+        let lines: Vec<String> = others
+            .iter()
+            .map(|o| format!("{}:{}", o.path, o.pos.line))
+            .collect();
+        format!(
+            "{} also draws this name: Rails keeps one, by a condition trekr does not evaluate",
+            lines.join(", ")
+        )
+    });
+    let sure = sure && branches.is_none();
+    let reasons: Vec<String> = runs.into_iter().chain(guess).chain(branches).collect();
     let action = action.as_ref().map(crate::resolve::MethodSite::of);
     Some(crate::resolve::MethodAnswer {
         status: if sure {
@@ -104,7 +116,11 @@ fn route_answer(
         } else {
             Status::Ambiguous
         },
-        confidence: if sure { 1.0 } else { NAMED_FOR_A_ROUTE },
+        confidence: match (sure, others.len()) {
+            (true, _) => 1.0,
+            (false, 0) => NAMED_FOR_A_ROUTE,
+            (false, n) => (100.0 / (n + 1) as f64).round() / 100.0,
+        },
         resolved_via: Some("route".to_string()),
         kind: Some(crate::tree::Kind::Declaration),
         defined_via: Some(route.via.clone()),

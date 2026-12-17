@@ -1,0 +1,6 @@
+# Rails refuses a route name drawn twice, so two arms of an `if` that draw
+# one are a choice made at boot: either may be the route. Drawn once, under a
+# condition or not, it is the route.
+def app/controllers/pages_controller.rb:8:5 status=ambiguous via=route reason=config/routes.rb:5
+def app/controllers/pages_controller.rb:9:5 status=resolved via=route
+def app/controllers/pages_controller.rb:10:5 status=resolved via=route sites=config/routes.rb:10,app/controllers/pages_controller.rb:4
