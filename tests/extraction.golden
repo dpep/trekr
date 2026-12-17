@@ -365,6 +365,7 @@ ruby tests/testbed/1070-a-class-opened-at-boot-looks-up-its-own-constants/app/po
 ruby tests/testbed/1070-a-class-opened-at-boot-looks-up-its-own-constants/config/patch.rb 8ac77b31ba021762
 ruby tests/testbed/1071-a-route-drawn-in-both-arms-of-an-if/app/controllers/pages_controller.rb da2f9138d93a0a76
 ruby tests/testbed/1071-a-route-drawn-in-both-arms-of-an-if/config/routes.rb 8800937da30c4542
+ruby tests/testbed/1072-a-namespace-is-no-surer-than-what-it-holds/app/models/jobs.rb 38b55bd5dfefaf89
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b

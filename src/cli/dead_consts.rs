@@ -609,6 +609,25 @@ pub(super) fn dead_constants(
             }),
         });
     }
+    // Deleting a namespace deletes what it holds: it is no surer than they are.
+    let unsure: Vec<String> = found
+        .iter()
+        .filter(|row| row.confidence == Grade::Lower && !row.owner.is_empty())
+        .map(|row| format!("{}::{}", row.owner, row.name))
+        .collect();
+    for row in found.iter_mut().filter(|row| row.confidence == Grade::Clear) {
+        let fqn = match row.owner.as_str() {
+            "" => row.name.clone(),
+            owner => format!("{owner}::{}", row.name),
+        };
+        let held = unsure
+            .iter()
+            .find(|other| namespaces(other).any(|ns| ns == fqn));
+        if let Some(held) = held {
+            row.caveat = format!("it holds {held}, which is graded lower");
+            row.confidence = Grade::Lower;
+        }
+    }
     // Code a generator wrote is reached by the contract it implements, and
     // comes back when it is generated again (DEC-403).
     let generated = Generated::read(

@@ -5,4 +5,4 @@
 # classes stay documented, and only `:nodoc: all` reaches them (DEC-657).
 dead lib Widget::Api#fetch=test-only~dependents Widget#configure=test-only~dependents Widget#helper=test-only~
 dead lib Widget::Version#major=test-only~dependents Widget::Cache::Entry#expire=test-only~
-dead lib Widget::Api=test-only~dependents Widget::Version=test-only~dependents Widget=test-only~ Widget::Cache::Entry=test-only~
+dead lib Widget::Api=test-only~dependents Widget::Version=test-only~dependents Widget=test-only~holds Widget::Cache::Entry=test-only~

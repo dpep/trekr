@@ -25,7 +25,8 @@
 1064-a-module-mixed-in-at-boot-is-used 7e93f2a453bfbe46
 1065-routes-read-in-part-say-so 48b5e9b27c86974e
 1068-a-concerns-included-block-calls-its-includers-class f44fa3dfe49001dc
-1069-a-constant-named-at-runtime-and-its-namespace 55631b181c660e17
+1069-a-constant-named-at-runtime-and-its-namespace 5a1f4876cb102834
+1072-a-namespace-is-no-surer-than-what-it-holds c2b42d73349e9237
 122-a-class-eval-string-is-read-as-code 3977f0a5676a712e
 126-a-call-typed-as-an-ancestor-reaches-an-override d7bfdab23ce13b00
 130-a-string-of-code-is-read-with-the-names-it-is-handed 1fba2bb7631967d1
@@ -62,7 +63,7 @@
 386-a-lambda-in-a-modules-method-has-no-known-self 9bb126798048fdc7
 390-a-callback-block-in-a-class-methods-method-runs-on-the-includer eb1fb626c44ad980
 391-a-block-whose-self-is-not-known-rules-nothing-out 3cfe55f8a5caedda
-400-a-lambda-callback-calls-an-included-method 44758c994cc421c7
+400-a-lambda-callback-calls-an-included-method a126d9942fb50a3c
 401-a-method-named-in-config-says-so feaf1625a30a0cb1
 402-generated-code-says-so c2416ea7939e97a5
 420-a-constant-nothing-references-is-a-candidate 19f1c66255e985b4
@@ -79,7 +80,7 @@
 431-a-test-case-is-run-by-its-runner 0e8f96b617e0d7b9
 432-rails-makes-and-runs-classes-by-name 201edf06f25f0a96
 433-a-library-finds-a-class-by-a-name-it-builds 11d73d2627566020
-434-a-namespace-zeitwerk-makes-from-a-directory 33543c1f1be2985d
+434-a-namespace-zeitwerk-makes-from-a-directory 27e7b081fa8bcce8
 435-synthetic-and-migration-constants-are-not-candidates 1ab40dab8e1cd0c5
 450-a-relation-hands-a-name-it-lacks-to-its-model 4d34e0154dc0f294
 454-a-constant-handed-to-enum-or-attr-is-read 96ea6f1e15cc5aa2
@@ -152,15 +153,15 @@
 702-an-apps-own-engine-is-no-gems-api 31190d15c914b134
 703-a-background-job-is-an-entry-point a8f355d9d4253a22
 711-a-route-or-convention-outranks-test-only df18b3d46d703323
-720-a-nodoc-reopening-hides-only-its-own-body 51ac6cbbce12372e
-721-a-methods-own-api-tag-overrides-its-classes a02739d2b10cde3f
+720-a-nodoc-reopening-hides-only-its-own-body 5f06c8d1d4a65f4a
+721-a-methods-own-api-tag-overrides-its-classes 9302ed6611e6599e
 722-a-module-functions-public-copy-is-api 6778b5baee044f4e
 723-a-name-a-script-writes-lowers-a-test-only-row cbc1123bf812da63
 724-a-sig-or-a-wrapped-private-constant-keeps-the-mark 5063c2ba3e118150
 725-a-library-monorepos-nested-gem-is-api 4739c37d0e8f5d1b
 740-a-library-with-no-gemspec-is-api 4e27ef3f4e9d9672
 741-a-private-method-marked-doc-is-api 5944f38864a53e09
-742-a-transitive-mark-reaches-its-own-opening 62f3dde2bb07d37f
+742-a-transitive-mark-reaches-its-own-opening f97bbd62897fff57
 743-a-doc-tag-counts-only-where-its-tool-reads-one 09a1d84d7621600a
 744-private-after-module-function-makes-no-public-copy f59730ba170d1763
 745-a-constant-naming-a-class-is-api ae0bf173a86f292b
@@ -170,7 +171,7 @@
 760-a-gems-demo-config-ru-keeps-its-api 3755a96bd8947b11
 761-a-constant-naming-an-unindexed-class-is-api aa7b5976a8325132
 762-a-protected-method-is-api 8fdaea8b119c644e
-763-a-doc-line-reopens-a-nodoc-body 6671f4d867ccd9f8
+763-a-doc-line-reopens-a-nodoc-body d8f22574a2ab8b81
 780-a-haml-templates-ruby-is-read-in-place c599b2299899c318
 785-a-haml-blocks-close-before-the-ruby-after-them c51c863e5ae60d90
 786-a-haml-ruby-filter-is-one-ruby-run f2dbf1f916adf74d
@@ -180,7 +181,7 @@
 796-refs-on-an-objects-method-counts-calls-it-may-take da2df52370eff576
 797-an-object-at-the-top-level-is-an-object b4f1246799739c06
 798-refs-at-a-top-level-def 47d7acb704715a8e
-800-a-predicate-matcher-references-its-predicate 2a3743aa879449bf
+800-a-predicate-matcher-references-its-predicate e72a885f076a7c4b
 801-a-test-cases-test-method-is-run-by-its-runner 0721f1435305f8f4
 802-a-call-ruled-out-on-a-class-a-module-may-join-lowers-it 677bcb53daf64bec
 805-a-test-method-runs-only-in-a-test-case c291c6afa6b672b1

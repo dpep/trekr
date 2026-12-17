@@ -590,7 +590,9 @@ Whatever may still reach it — a constant read on a value
 an ancestor, an STI subclass, a gem's routes — is a `caveat`, and grades it
 `lower`. So does a lookup of a name computed whole anywhere in the checkout
 (`name.constantize`, `Object.const_get(x)`, `klass.const_get(x)`), which may
-return any constant; the caveat names where it is. A row with no such
+return any constant; the caveat names where it is. A namespace is graded no
+surer than what it holds, since deleting it deletes them: one that holds a
+`lower` row is `lower` too, and its caveat names it. A row with no such
 evidence is `clear` (DEC-654). [What it is worth](#what-a-grade-is-worth).
 
 ### Example groups' members

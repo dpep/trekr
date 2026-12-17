@@ -1,0 +1,3 @@
+# Deleting a namespace deletes what it holds, so it is graded no surer than
+# they are. A name built at runtime (`*Purge`) may be Jobs::Purge, so Jobs is lower too.
+dead app Jobs::Purge=unreferenced~runtime Jobs=unreferenced~holds Orphans=unreferenced~ Orphans::Lost=unreferenced~
