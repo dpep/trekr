@@ -12,6 +12,7 @@
 use super::handlers::{self, Landed};
 use super::state::{Located, Session};
 use super::{convert, doc};
+use crate::core::text::is_ident;
 use crate::core::{Def, Facts, Param, ParamKind, Pos, RecvShape};
 use lsp_types::{
     Documentation, MarkupContent, MarkupKind, ParameterInformation, ParameterLabel, SignatureHelp,
@@ -262,11 +263,6 @@ fn with(text: &str, range: Range<usize>, new: &str) -> String {
     text
 }
 
-/// Is `c` part of a name?
-fn in_a_name(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-
 /// The definition an open call lands on, read from its file.
 fn definition_of(
     session: &mut Session,
@@ -336,7 +332,7 @@ pub(super) fn keywords(
     let (Some(lead), Some(rest)) = (code.get(..start), code.get(offset..)) else {
         return none;
     };
-    let after = rest.trim_start_matches(in_a_name);
+    let after = rest.trim_start_matches(is_ident);
     let word = start..offset + (rest.len() - after.len());
     let labelled = after.starts_with(':') && !after.starts_with("::");
     let next = after.trim_start_matches([' ', '\t']);
@@ -390,7 +386,7 @@ fn may_start_an_argument(lead: &str) -> bool {
     let same_line = lead.trim_end_matches([' ', '\t']);
     lead.trim_end().ends_with(['(', ','])
         || (same_line.len() < lead.len()
-            && same_line.ends_with(|c| in_a_name(c) || matches!(c, '?' | '!')))
+            && same_line.ends_with(|c| is_ident(c) || matches!(c, '?' | '!')))
 }
 
 /// `textDocument/signatureHelp`: the method the cursor's call runs, and the
@@ -518,7 +514,7 @@ fn call_at(path: &str, text: &str, offset: usize) -> Option<(String, OpenCall)> 
 /// Is `next`, on the cursor's line, an argument already written? What ends a
 /// list, or follows one, is not.
 fn starts_an_argument(next: &str) -> bool {
-    let word = next.split(|c| !in_a_name(c)).next().unwrap_or_default();
+    let word = next.split(|c| !is_ident(c)).next().unwrap_or_default();
     let follows = matches!(
         word,
         "do" | "end" | "if" | "unless" | "while" | "until" | "and" | "or" | "rescue" | "then"

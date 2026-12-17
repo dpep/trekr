@@ -340,7 +340,7 @@ fn variables_at(
     let sigil = &prefix[..prefix.len() - prefix.trim_start_matches('@').len()];
     let name = format!("{sigil}{PLACEHOLDER}");
     // The cursor may be inside a name already there.
-    let rest = text[word.end..].trim_start_matches(|c: char| c.is_alphanumeric() || c == '_');
+    let rest = text[word.end..].trim_start_matches(crate::core::text::is_ident);
     let patched = format!("{}{name}{rest}", &text[..word.start]);
     let source = crate::extract::ruby_source(&path.to_string_lossy(), patched.as_bytes());
     let vars = crate::extract::vars::analyze(&source);
@@ -467,14 +467,14 @@ fn context(text: &str, offset: usize) -> Option<(usize, String, Context)> {
     if in_comment_or_string(&before[line_start..]) {
         return None;
     }
-    let prefix = trailing_run(before, |c| c.is_alphanumeric() || c == '_').to_string();
+    let prefix = trailing_run(before, crate::core::text::is_ident).to_string();
     let start = offset - prefix.len();
     if prefix.starts_with(|c: char| c.is_ascii_digit()) {
         return None;
     }
     let lead = &before[..start];
     let context = if let Some(rest) = lead.strip_suffix("::") {
-        let path = trailing_run(rest, |c| c.is_alphanumeric() || c == '_' || c == ':');
+        let path = trailing_run(rest, |c| crate::core::text::is_ident(c) || c == ':');
         Context::Scope(path.trim_start_matches("::").to_string())
     } else if let Some(receiver) = lead.strip_suffix('.') {
         // `1.` is a float being typed, and `..` a range.
@@ -642,7 +642,7 @@ fn matches(name: &str, prefix: &str) -> bool {
 fn typeable(name: &str) -> bool {
     let body = name.trim_end_matches(['?', '!']);
     !body.is_empty()
-        && body.chars().all(|c| c.is_alphanumeric() || c == '_')
+        && body.chars().all(crate::core::text::is_ident)
         && !body.starts_with(|c: char| c.is_ascii_digit())
 }
 

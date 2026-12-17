@@ -4647,6 +4647,16 @@ fn completion_in_a_callbacks_block_offers_the_instances_methods() {
 }
 
 #[test]
+fn completion_reads_a_name_by_rubys_characters() {
+    // An accent typed as its own character, and an emoji.
+    let source = "class Menu\n  def cafe\u{301}_hours; end\n  def \u{1f355}_time; end\n  def go\n    cafe\u{301}_h\n  end\nend\n";
+    let (dir, mut session) = completion_session("complete-accent", source);
+    let (labels, _) = complete(&mut session, &dir, source, 4, 2);
+    assert_eq!(labels, ["cafe\u{301}_hours"]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_completion_that_asks_for_keywords_is_not_counted_uncertain() {
     let source = "class Widget\n  def save(now:); end\nend\nclass Job\n  def save(now:); end\nend\ndef go(thing)\n  nothing = 1\n  thing.save(no)\nend\n";
     let (dir, db, mut session) = indexed_session("complete-counted", source);

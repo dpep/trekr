@@ -211,7 +211,7 @@ pub(crate) fn written_at(text: &str, line: u32, col: u32) -> Option<(u32, usize)
     };
     let name = &rest[skip + keep..];
     let ident = name
-        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .find(|c: char| !crate::core::text::is_ident(c))
         .unwrap_or(name.len());
     if ident == 0 {
         return None;

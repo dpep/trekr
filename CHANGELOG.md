@@ -38,6 +38,7 @@
   the method**, as the same call in the component's own methods is.
 - Completion in a callback's block (`before_action do`) offers the instance's
   methods, and in a component's template the component's.
+- Completion reads a name with a combining accent or an emoji whole.
 - Completion answers inside a string's `#{…}`, which it took for text, and in a
   template's tag after a quote or a `#` in the markup (`<a href="<%= x.`).
 - The first `--lsp` request after a file is opened no longer waits on a slow
