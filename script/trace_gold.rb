@@ -74,7 +74,7 @@ def super_column_of(path, line, name, frame)
 end
 
 def scope_of(path)
-  return "app" if path.start_with?(APP_ROOT)
+  return "app" if path.start_with?("#{APP_ROOT}/")
   return "gem" if path.include?("/gems/")
 
   "other"

@@ -502,13 +502,17 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
             let reason = nowhere(tree, call, path);
             residue(tree, call, path, None, &reason)
         }
-        None => residue(
-            tree,
-            call,
-            path,
-            None,
-            "the receiver's type is not determined by this file",
-        ),
+        None => {
+            let mut answer = residue(
+                tree,
+                call,
+                path,
+                None,
+                "the receiver's type is not determined by this file",
+            );
+            sink_what_hands_on(facts, call, &mut answer.candidates);
+            answer
+        }
     }
 }
 
@@ -3481,6 +3485,31 @@ pub(crate) fn object_defs(tree: &Tree, name: &str) -> Vec<crate::tree::MethodDef
     defs.sort_by_key(at);
     defs.dedup_by(|a, b| at(a) == at(b));
     defs
+}
+
+/// `delegate :x, to: :object` is the line that hands `x` to `object`, so it is
+/// not what `object.x` runs, though the call is written in its class: last.
+fn sink_what_hands_on(facts: &Facts, call: &Call, candidates: &mut [Candidate]) {
+    let receiver = match &call.recv_value {
+        Some(RecvValue::Call(at)) => facts
+            .calls
+            .iter()
+            .find(|c| c.pos == *at && c.recv == RecvShape::Implicit)
+            .map(|c| c.name.as_str()),
+        _ => call.recv_text.as_deref(),
+    };
+    let hands_on = |candidate: &Candidate| {
+        facts.defs.iter().any(|def| {
+            def.via.as_deref() == Some("delegate")
+                && def.name == call.name
+                && def.target.as_deref() == receiver
+                && def.nesting == call.nesting
+                && (def.pos.line, def.pos.col) == (candidate.site.line, candidate.site.col)
+        })
+    };
+    if receiver.is_some() {
+        candidates.sort_by_key(hands_on);
+    }
 }
 
 /// At most this many definitions of a name is "few" (DEC-442).

@@ -38,6 +38,8 @@
 - **A call of a method `module_function :x` names goes to its `def`**, not to
   that line, and hover shows the `def`'s doc. The index is rebuilt on the first
   run.
+- A guess for `object.name` no longer puts first the `delegate :name, to:
+  :object` of the class it is written in.
 - **An instance variable belongs to the object its block runs on**, for Go to
   Definition, references, hover and completion. `@total` in a `Struct.new do`,
   `Class.new do` or `class_methods do` block is not the surrounding class's,
