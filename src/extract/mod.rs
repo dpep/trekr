@@ -3476,7 +3476,7 @@ impl<'pr> Extractor<'_> {
             def.visibility = visibility;
             def.params = params.clone();
             // The honest location is where the definition is written, which is
-            // this call — the same answer a macro gives (DEC-022, session 15).
+            // this call — the same answer a macro gives (DEC-022).
             def.via = Some(name.clone());
             def.target = body_elsewhere.clone();
             if module_function {

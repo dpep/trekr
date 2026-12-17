@@ -316,9 +316,8 @@ impl MethodDef {
     /// Is the body at this location (DEC-034)?
     ///
     /// A Sorbet stub is a bodiless `def` — an ordinary definition by every
-    /// syntactic test, and a description of a method that runs somewhere else.
-    /// `Site::is_rbi` has said exactly that since DEC-019, and `kind` shipped
-    /// in session 30 without asking it.
+    /// syntactic test, and a description of a method that runs somewhere else
+    /// (DEC-019).
     pub(crate) fn kind(&self) -> Kind {
         if self.bound {
             return Kind::Definition;
@@ -5390,10 +5389,8 @@ fn profile_asked(value: Option<&std::ffi::OsStr>) -> bool {
 
 /// Where a tree build spent its time, when anyone asked.
 ///
-/// `--profile` has reported the *index* since session 3; a query's own cost was
-/// invisible, and the cold start is now the thing being worked on. Enabled by
-/// `TREKR_PROFILE=1` or the `--profile` flag, and silent otherwise so the
-/// timing itself costs nothing to leave in.
+/// Enabled by `TREKR_PROFILE=1` or the `--profile` flag, and silent otherwise,
+/// so the timing itself costs nothing to leave in.
 #[derive(Default)]
 struct Phases {
     marks: Vec<(&'static str, std::time::Duration)>,

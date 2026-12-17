@@ -2517,9 +2517,9 @@ fn by_return_types(tree: &Tree, previous: &Call) -> Option<Receiver> {
 /// What the receiver is *called*, when nothing else typed it.
 ///
 /// `@widget.supplier_region` — no assignment to chase, no signature, and the
-/// answer sitting in the name. Session 14 shipped this as a ranking signal;
-/// this promotes it to a typing rung, but only with all three corroborations,
-/// because a naming habit is weaker evidence than anything else on the ladder:
+/// answer sitting in the name. A typing rung only with all three
+/// corroborations, because a naming habit is weaker evidence than anything
+/// else on the ladder:
 ///
 /// 1. the name resolves to a constant the tree actually knows, and not one
 ///    every object already is — `object` is `Object`, `Kernel` or
@@ -3663,9 +3663,7 @@ mod tests {
 
     #[test]
     fn kernel_methods_resolve_from_an_ordinary_class() {
-        // The largest single bucket in session 3's diagnosis: `puts` and
-        // `raise` were "defined nowhere in the index" because core was not in
-        // it. They reach an ordinary class through its implicit `< Object`.
+        // They reach an ordinary class through its implicit `< Object`.
         let source = "class W\n  def go\n    puts 1\n    raise \"x\"\n  end\nend\n";
         for name in ["puts", "raise"] {
             let found = answer(source, name);

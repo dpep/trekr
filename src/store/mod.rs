@@ -1186,9 +1186,6 @@ impl Store {
     }
 
     /// Every method a checkout defines, in a stable order.
-    ///
-    /// Deferred in session 2 because nothing read it; the method ladder is the
-    /// consumer that earns it.
     pub(crate) fn methods(&self, roots: &Roots) -> Result<Vec<MethodRow>> {
         self.method_rows(roots, None)
     }
