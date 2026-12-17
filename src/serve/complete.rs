@@ -109,7 +109,8 @@ impl Members {
             }
             *counts.entry(method.name.clone()).or_default() += 1;
             let member = Member {
-                private: method.visibility == "private",
+                private: method.visibility == "private"
+                    || !singleton && ALWAYS_PRIVATE.contains(&method.name.as_str()),
                 rbi: method.site.is_rbi(),
                 via: method.via.clone(),
                 name: method.name.clone(),
@@ -152,6 +153,23 @@ impl Members {
         }
     }
 }
+
+/// What Ruby makes private wherever an instance method of the name is
+/// defined (`rb_method_entry_make`).
+const ALWAYS_PRIVATE: [&str; 5] = [
+    "initialize",
+    "initialize_copy",
+    "initialize_dup",
+    "initialize_clone",
+    "respond_to_missing?",
+];
+
+/// The modules a Singleton's `included` hook extends its class with, which
+/// also makes the class's `new` and `allocate` private (`tree::SINGLETONS`).
+const SINGLETON_CLASS_METHODS: [&str; 2] = [
+    "Singleton::SingletonClassMethods",
+    "RactorLocalSingleton::RactorLocalSingletonClassMethods",
+];
 
 /// How many classes that mix a module in lend their methods to a bare word
 /// in it. Past this the list is every class's, and says it is incomplete.
@@ -217,6 +235,9 @@ pub(crate) fn completion(
     let unlisted = Members::empty();
     let members = listed.map_or(&unlisted, |(members, _)| members);
     let mut list = Ranked::new(&prefix, &located.root);
+    if prefix.ends_with(['!', '?']) {
+        list.word = Some(super::convert::LineIndex::new(&text).range(start..offset));
+    }
     let mut incomplete = warming || !listed.is_some_and(|(_, current)| current);
     for keyword in &keywords {
         add_keyword(&mut list, keyword);
@@ -227,6 +248,16 @@ pub(crate) fn completion(
             match crate::resolve::receiver_type(tree, &facts, &call, &located.relative) {
                 Some(receiver) => {
                     let private = call.recv == RecvShape::SelfRecv;
+                    let chain = tree.lookup_chain(&receiver.fqn, receiver.singleton);
+                    if !private
+                        && chain
+                            .iter()
+                            .any(|(owner, _)| SINGLETON_CLASS_METHODS.contains(&owner.as_str()))
+                    {
+                        // Private on this class whoever defines them: taken as seen.
+                        list.seen
+                            .extend(["new".to_string(), "allocate".to_string()]);
+                    }
                     add_methods(
                         &mut list,
                         tree,
@@ -467,18 +498,37 @@ fn context(text: &str, offset: usize) -> Option<(usize, String, Context)> {
     if in_comment_or_string(&before[line_start..]) {
         return None;
     }
-    let prefix = trailing_run(before, crate::core::text::is_ident).to_string();
+    // `publish!` and `valid?` end in their mark; `!x` starts with no word.
+    let marked = before
+        .strip_suffix(['!', '?'])
+        .filter(|word| word.ends_with(crate::core::text::is_ident));
+    let word = trailing_run(marked.unwrap_or(before), crate::core::text::is_ident);
+    let prefix = before[before.len() - word.len() - usize::from(marked.is_some())..].to_string();
     let start = offset - prefix.len();
     if prefix.starts_with(|c: char| c.is_ascii_digit()) {
         return None;
     }
     let lead = &before[..start];
+    // A dot that ends a line goes on to the next: `x.title.` then `  up`.
+    let joined = lead.trim_end();
+    let lead = match joined.strip_suffix('.') {
+        Some(rest)
+            if joined.len() < lead.len()
+                && !rest.ends_with('.')
+                && !in_comment_or_string(&joined[joined.rfind('\n').map_or(0, |n| n + 1)..]) =>
+        {
+            joined
+        }
+        _ => lead,
+    };
     let context = if let Some(rest) = lead.strip_suffix("::") {
         let path = trailing_run(rest, |c| crate::core::text::is_ident(c) || c == ':');
         Context::Scope(path.trim_start_matches("::").to_string())
     } else if let Some(receiver) = lead.strip_suffix('.') {
-        // `1.` is a float being typed, and `..` a range.
-        if receiver.ends_with(|c: char| c == '.' || c.is_ascii_digit()) {
+        // `1.` is a float being typed, and `..` a range; `u2.` is a variable.
+        let number = trailing_run(receiver, crate::core::text::is_ident)
+            .starts_with(|c: char| c.is_ascii_digit());
+        if receiver.ends_with('.') || number {
             return None;
         }
         Context::Member
@@ -548,6 +598,9 @@ struct Ranked {
     seen: HashSet<String>,
     items: Vec<CompletionItem>,
     truncated: bool,
+    /// The word each item replaces, when an editor's own word would stop
+    /// short of it: at the `!` of `publish!`.
+    word: Option<lsp_types::Range>,
 }
 
 impl Ranked {
@@ -558,6 +611,7 @@ impl Ranked {
             seen: HashSet::new(),
             items: Vec::new(),
             truncated: false,
+            word: None,
         }
     }
 
@@ -595,6 +649,12 @@ impl Ranked {
             data: find.map(|mut find| {
                 find["root"] = self.root.clone().into();
                 find
+            }),
+            text_edit: self.word.map(|range| {
+                lsp_types::CompletionTextEdit::Edit(lsp_types::TextEdit {
+                    range,
+                    new_text: name.to_string(),
+                })
             }),
             ..Default::default()
         });
@@ -883,6 +943,33 @@ mod tests {
         assert_eq!(at_end("\"#{w} # w."), None);
         // A `#` inside a string is not a comment.
         assert!(at_end("puts '#'; w.").is_some());
+    }
+
+    #[test]
+    fn a_word_ends_in_its_mark_and_a_receiver_in_a_digit() {
+        assert_eq!(
+            at_end("@post.publish!"),
+            Some(("publish!".into(), Context::Member))
+        );
+        assert_eq!(at_end("  valid?"), Some(("valid?".into(), Context::Bare)));
+        assert_eq!(at_end("x = !"), Some(("".into(), Context::Bare)));
+        assert_eq!(at_end("u2."), Some(("".into(), Context::Member)));
+        assert_eq!(at_end("@user1.na"), Some(("na".into(), Context::Member)));
+        assert_eq!(at_end("x = 1_000."), None);
+        assert_eq!(at_end("x = 0x1f."), None);
+    }
+
+    #[test]
+    fn a_chain_goes_on_after_a_dot_that_ends_a_line() {
+        assert_eq!(
+            at_end("@post.title.\n      up"),
+            Some(("up".into(), Context::Member))
+        );
+        assert_eq!(at_end("x = (1..\n  up"), Some(("up".into(), Context::Bare)));
+        assert_eq!(
+            at_end("# a sentence.\nup"),
+            Some(("up".into(), Context::Bare))
+        );
     }
 
     #[test]

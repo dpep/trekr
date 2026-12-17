@@ -4321,6 +4321,96 @@ fn completion_after_a_scope_lists_its_constants() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// The word is Ruby's: a name ends in its `!`, a variable in a digit, and a
+/// chain goes on after a dot that ends the line.
+#[test]
+fn completion_reads_the_word_as_ruby_writes_it() {
+    let source = concat!(
+        "class Post\n",          // 0
+        "  def publish!; end\n", // 1
+        "  def publish; end\n",  // 2
+        "  def title; end\n",    // 3
+        "end\n",                 // 4
+    );
+    let (dir, mut session) = completion_session("complete-word", source);
+
+    let typed = format!("{source}post = Post.new\npost.publish!\n");
+    let (labels, _) = complete(&mut session, &dir, &typed, 6, 2);
+    assert_eq!(labels, ["publish!"]);
+    let answer = session.request(
+        "textDocument/completion",
+        serde_json::json!({
+            "textDocument": {"uri": uri_of(&dir, "app.rb")},
+            "position": {"line": 6, "character": 13},
+        }),
+    );
+    assert_eq!(
+        answer["result"]["items"][0]["textEdit"]["range"],
+        serde_json::json!({"start": {"line": 6, "character": 5}, "end": {"line": 6, "character": 13}}),
+        "the whole word, which an editor's own stops short of"
+    );
+
+    let typed = format!("{source}post2 = Post.new\npost2.\n");
+    let (labels, _) = complete(&mut session, &dir, &typed, 6, 3);
+    assert!(labels.contains(&"title".to_string()), "{labels:?}");
+
+    let typed = format!("{source}Post.new.\n  ti\n");
+    let (labels, _) = complete(&mut session, &dir, &typed, 6, 4);
+    assert_eq!(
+        labels.first().map(String::as_str),
+        Some("title"),
+        "{labels:?}"
+    );
+
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// What Ruby makes private is not offered on an explicit receiver: an
+/// instance's `initialize`, and a Singleton class's `new`.
+#[test]
+fn completion_leaves_out_what_ruby_makes_private() {
+    let source = concat!(
+        "module Singleton\n",                          // 0
+        "  module SingletonClassMethods\n",            // 1
+        "    def instance; end\n",                     // 2
+        "  end\n",                                     // 3
+        "end\n",                                       // 4
+        "class Config\n",                              // 5
+        "  include Singleton\n",                       // 6
+        "  def initialize; end\n",                     // 7
+        "  def respond_to_missing?(name, all); end\n", // 8
+        "end\n",                                       // 9
+        "class Post\n",                                // 10
+        "end\n",                                       // 11
+    );
+    let (dir, mut session) = completion_session("complete-private", source);
+    let mut version = 1;
+    let mut labels = |line: &str| {
+        version += 1;
+        complete(
+            &mut session,
+            &dir,
+            &format!("{source}{line}\n"),
+            12,
+            version,
+        )
+        .0
+    };
+    let offered = labels("Config.instance.");
+    for private in ["initialize", "respond_to_missing?"] {
+        assert!(!offered.contains(&private.to_string()), "{offered:?}");
+    }
+    let offered = labels("Config.");
+    assert!(offered.contains(&"instance".to_string()), "{offered:?}");
+    assert!(!offered.contains(&"new".to_string()), "{offered:?}");
+    assert!(!offered.contains(&"allocate".to_string()), "{offered:?}");
+    assert!(labels("Post.").contains(&"new".to_string()));
+
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// A bare word inside a method: locals and parameters first, then the
 /// enclosing class's methods up its chain — inherited ones included, private
 /// ones too, since the receiver is self.

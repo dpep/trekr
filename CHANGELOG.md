@@ -114,6 +114,13 @@
   template's tag after a quote or a `#` in the markup (`<a href="<%= x.`).
 - The first `--lsp` request after a file is opened no longer waits on a slow
   query over the app's gems: 6.6 ms to 0.8 ms, the median on discourse.
+- **Completion reads the word as Ruby writes it**: `@post.publish!` offers
+  `publish!` and replaces the whole word, `u2.` and `@user1.` offer the
+  receiver's methods (only a number like `1.` offers none), and a chain goes on
+  after a dot that ends the line.
+- **Completion on an explicit receiver leaves out what Ruby makes private**:
+  `initialize`, `initialize_copy`, `initialize_dup`, `initialize_clone` and
+  `respond_to_missing?`, and a `Singleton` class's `new` and `allocate`.
 
 ## 0.11.1 — 2026-11-24
 
