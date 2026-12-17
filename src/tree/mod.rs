@@ -4400,11 +4400,14 @@ impl Tree {
     }
 
     fn vote_on_return(&self, name: &str, argc: Option<u32>, block: bool) -> Option<AgreedReturn> {
-        let returned = |method: &MethodDef| match method.returns_for(argc, block) {
-            Some(returns) => self.written_class(method, returns),
-            None => self
-                .declared_returns(method, argc, block)
-                .and_then(|(declarer, returns)| self.written_class(&declarer, &returns)),
+        let returned = |method: &MethodDef| {
+            let on = (method.owner.as_str(), method.singleton);
+            match method.returns_for(argc, block) {
+                Some(returns) => self.returned_on(on, method, returns),
+                None => self
+                    .declared_returns(method, argc, block)
+                    .and_then(|(declarer, returns)| self.returned_on(on, &declarer, &returns)),
+            }
         };
         let named = self.named(name);
         let (singletons, instances): (Vec<_>, Vec<_>) = named.iter().partition(|m| m.singleton);

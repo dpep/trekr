@@ -1,0 +1,6 @@
+# A subclass's own `new` makes a class below the one the chain steps through,
+# which `instance`, read as a constant's name, did not say (DEC-897).
+def app.rb:4:25 status=resolved owner=Base via=chain
+# A class method that makes its own class objects to the instance methods'
+# answer, as one that names its class does.
+def app.rb:25:34 status=residue reason=type

@@ -2484,7 +2484,9 @@ fn overridden_apart(
             && tree.inherits(&other.owner, &receiver.fqn)
             && other
                 .returns_for(previous.argc, previous.block)
-                .and_then(|returns| tree.written_class(other, returns))
+                .and_then(|returns| {
+                    tree.returned_on((&other.owner, other.singleton), other, returns)
+                })
                 .is_none_or(|class| class != returned && !tree.inherits(&class, returned))
     })
 }

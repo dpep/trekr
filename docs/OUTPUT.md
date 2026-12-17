@@ -827,7 +827,9 @@ One row per definition in the file: `name`, `kind`, `singleton`,
 `keyrest`, `block`…); `via`, the macro that made it (`attr_reader`,
 `alias_method`…); `target`, what it stands for as written (an alias's
 method, `Bar = Foo`'s `Foo`); and `sig_returns`, the class an inline Sorbet
-`sig` says it returns.
+`sig` or the method's own body says it returns: `instance` for the class it is
+called on, and in a `new`, `super` for what the next one returns, its paths
+joined by `|`.
 
 ## `--index` and `--status`
 
