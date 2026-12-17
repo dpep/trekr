@@ -32,6 +32,9 @@
 - **A guess for a call on a `self` trekr cannot name says 0.2, not 0.7**, where
   more than three definitions share the name: `get` in a routes file, a Rails
   helper in an RSpec example. Go to Definition no longer offers those guesses.
+- **A call of a method `module_function :x` names goes to its `def`**, not to
+  that line, and hover shows the `def`'s doc. The index is rebuilt on the first
+  run.
 - **An instance variable belongs to the object its block runs on**, for Go to
   Definition, references, hover and completion. `@total` in a `Struct.new do`,
   `Class.new do` or `class_methods do` block is not the surrounding class's,

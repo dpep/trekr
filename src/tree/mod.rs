@@ -290,7 +290,8 @@ pub(crate) struct MethodDef {
     /// hands a name it lacks to (DEC-444).
     #[serde(skip)]
     pub(crate) records: Option<String>,
-    /// An alias whose `site` is the body it copied, not the alias line.
+    /// An alias, or a `module_function :x`, whose `site` is the body it copied,
+    /// not its own line.
     #[serde(skip)]
     pub(crate) bound: bool,
 }
@@ -3617,9 +3618,13 @@ impl Tree {
             );
         // An alias bound to a body in its file answers with that body: it is
         // the code that runs, and a later `def` of the name does not move it.
-        let bound = row
-            .target_pos
-            .filter(|_| matches!(row.via.as_deref(), Some("alias") | Some("alias_method")));
+        // So does `module_function :x`.
+        let bound = row.target_pos.filter(|_| {
+            matches!(
+                row.via.as_deref(),
+                Some("alias" | "alias_method" | "module_function")
+            )
+        });
         let forwards_to = row.target.clone().filter(|_| {
             matches!(
                 row.via.as_deref(),

@@ -2090,7 +2090,7 @@ pub(super) fn describe(
             && d.kind.as_str() == site.kind
             && singleton.is_none_or(|s| d.singleton == s)
     };
-    let (def, takes) = {
+    let def = {
         let facts = document.facts();
         let def = match facts
             .defs
@@ -2114,15 +2114,19 @@ pub(super) fn describe(
                 only
             }
         };
-        // `module_function :x` is a row of its own, beside the `def` it names.
-        let named = facts.defs.iter().find(|d| {
+        // `module_function :x` is a row of its own, beside the `def` it names:
+        // that body, on the side the row is.
+        match facts.defs.iter().find(|d| {
             def.via.as_deref() == Some("module_function")
-                && d.via != def.via
+                && Some(d.pos) == def.target_pos
                 && d.name == def.name
-                && d.nesting == def.nesting
-        });
-        let takes = named.unwrap_or(&def).clone();
-        (def, takes)
+        }) {
+            Some(body) => Def {
+                singleton: def.singleton,
+                ..body.clone()
+            },
+            None => def,
+        }
     };
     let text = &document.text;
     let qualified = display_name(&def, qualified);
@@ -2132,7 +2136,7 @@ pub(super) fn describe(
         line: def.pos.line,
         file: absolute,
         qualified,
-        takes,
+        takes: def,
     })
 }
 

@@ -2706,7 +2706,7 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
         let mut def = self.def(name, Kind::Method, loc.start_offset(), loc.end_offset());
         def.singleton = self.defines_singleton();
         def.via = Some("alias".into());
-        self.bind_alias(&mut def, &target);
+        self.bind_body(&mut def, &target);
         def.visibility = self.alias_visibility(&def, &target);
         def.target = Some(target);
         self.push_def(def);
@@ -5181,16 +5181,17 @@ impl<'pr> Extractor<'_> {
         self.at_arg(&mut def, &args[0]);
         def.singleton = self.in_singleton();
         def.via = Some("alias_method".into());
-        self.bind_alias(&mut def, &old);
+        self.bind_body(&mut def, &old);
         def.visibility = self.alias_visibility(&def, &old);
         def.target = Some(old);
         self.push_def(def);
         true
     }
 
-    /// The body an alias copies, when it is a method written earlier in this
-    /// scope: its position, and its parameters, which the alias takes too.
-    fn bind_alias(&self, alias: &mut Def, target: &str) {
+    /// The body an alias or a `module_function :x` copies, when it is a method
+    /// written earlier in this scope: its position, and its parameters, which
+    /// the copy takes too.
+    fn bind_body(&self, alias: &mut Def, target: &str) {
         let Some(body) = self.facts.defs.iter().rev().find(|d| {
             d.kind == Kind::Method
                 && d.name == target
@@ -5321,6 +5322,10 @@ impl<'pr> Extractor<'_> {
             def.via = Some(macro_name.to_string());
             def.visibility = visibility;
             def.singleton = singleton;
+            if macro_name == "module_function" {
+                let named = def.name.clone();
+                self.bind_body(&mut def, &named);
+            }
             self.push_def(def);
             if macro_name == "module_function" {
                 let mut copy = self.facts.defs.last().expect("just pushed").clone();
