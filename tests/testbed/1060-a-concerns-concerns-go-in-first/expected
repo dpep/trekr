@@ -6,3 +6,4 @@ ancestors Post Post,Trackable,Auditable,Naming
 ancestors Page Page,Plain,Naming,Auditable
 ancestors Draft Draft,Post,Trackable,Auditable,Naming
 def app/post.rb:27:14 status=resolved owner=Auditable
+ancestors Stack Both,First,Second,Stack

@@ -2206,12 +2206,17 @@ impl Tree {
             return;
         }
         let (mut prepends, mut includes) = (Vec::new(), Vec::new());
+        let mut held: Vec<String> = Vec::new();
         for (kind, target) in self.mixins_of(concern) {
             let Some(module) = self.mixed_module(&target, out) else {
                 continue;
             };
             if self.is_concern(&module) {
-                self.concern_steps(&module, met, steps, out);
+                match kind {
+                    // The last prepended is the first to go in.
+                    MixinKind::Prepend => held.insert(0, module),
+                    MixinKind::Include => held.push(module),
+                }
                 continue;
             }
             let ids = self.sub_chain(&module, out);
@@ -2219,6 +2224,9 @@ impl Tree {
                 MixinKind::Prepend => mix_in(&mut prepends, ids, &[], &[]),
                 MixinKind::Include => mix_in(&mut includes, ids, &prepends, &[]),
             }
+        }
+        for module in held {
+            self.concern_steps(&module, met, steps, out);
         }
         prepends.push(concern.into());
         prepends.append(&mut includes);
