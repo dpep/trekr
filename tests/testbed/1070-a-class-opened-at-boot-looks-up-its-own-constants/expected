@@ -1,0 +1,4 @@
+# A class opened in a block Rails runs at boot looks a constant up inside
+# itself, as any class body does; a `class_eval` block looks it up where the
+# block is written.
+def app/post.rb:12:16 status=resolved owner=Auditing
