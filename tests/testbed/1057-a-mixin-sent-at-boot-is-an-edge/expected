@@ -1,0 +1,4 @@
+# A plugin patches the app in a block Rails runs once as it boots. Not under a
+# condition, and not in a block something else runs.
+def app/post.rb:10:5 status=resolved owner=Post
+def app/post.rb:11:5 status=resolved owner=Post
