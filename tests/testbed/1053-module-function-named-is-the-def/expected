@@ -1,0 +1,3 @@
+# `module_function :weld` copies the `def` above it, and the answer was its own
+# line, which runs nothing.
+def app.rb:30:7 status=resolved owner=Later site=app.rb:27

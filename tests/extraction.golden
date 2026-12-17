@@ -298,6 +298,7 @@ ruby tests/testbed/1050-a-tests-helper-and-a-prepended-module/spec/support/stub.
 ruby tests/testbed/1050-a-tests-helper-and-a-prepended-module/spec/widget_spec.rb 4a8fd405c1c8550e
 ruby tests/testbed/1051-a-class-method-that-makes-its-own-class/app.rb cd3680c032104ece
 ruby tests/testbed/1052-mixins-go-in-where-ruby-puts-them/app.rb 4be8855db325c3b4
+ruby tests/testbed/1053-module-function-named-is-the-def/app.rb 1f5897c505b560aa
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b
