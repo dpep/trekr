@@ -978,9 +978,12 @@ impl<'pr> Reader<'_, '_> {
             .cloned()
             .or(first.filter(|_| root).map(|to| self.scope().value(to)));
         if let Some(to) = to {
-            // A Rack app, a `redirect`, a lambda: no action.
-            let Value::String(to) = to else {
-                return None;
+            let to = match to {
+                Value::String(to) => to,
+                // `get "signin" => :new` in a `controller :sessions` block.
+                Value::Symbol(action) => return Some((self.default_controller(options)?, action)),
+                // A Rack app, a `redirect`, a lambda: no action.
+                _ => return None,
             };
             let Some((controller, action)) = to.split_once('#') else {
                 // `to: 'search', controller: 'posts'`.

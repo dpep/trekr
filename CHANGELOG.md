@@ -98,6 +98,10 @@
 - **`--dead` grades a namespace no surer than what it holds**: a module whose
   controllers a runtime-built `scope module:` may route to was `clear`, though
   deleting it deletes them. Its caveat names the constant it holds.
+- **`get "signin" => :new` in a `controller :sessions` block reaches
+  `SessionsController#new`**: a route's target written as a symbol was read
+  as no action, so `--def` stopped at the route and `--dead` called the
+  action unreferenced.
 - **`render :edit` goes to the template**, not to the action of that name.
 - A route helper's plain answer names the action it runs on a second line,
   and a helper no route makes says so, and where routes went unread. `--ancestors` says where the chain is

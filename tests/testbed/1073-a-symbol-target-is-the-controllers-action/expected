@@ -1,0 +1,5 @@
+# A symbol where a route's target goes names an action of the controller
+# around it; the route was found, its action never.
+def app/controllers/sessions_controller.rb:6:5 status=resolved via=route sites=config/routes.rb:3,app/controllers/sessions_controller.rb:2
+def app/controllers/sessions_controller.rb:7:5 status=resolved via=route sites=config/routes.rb:4,app/controllers/sessions_controller.rb:3
+dead app SessionsController#new=convention-only SessionsController#destroy=convention-only
