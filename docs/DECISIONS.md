@@ -19518,6 +19518,16 @@ already had pulled the others behind it. `concern_steps` gives the includes as
 they run. Against ActiveSupport, 800 generated classes: 316 wrong before this
 decision, 0 now.
 
+**The class side follows the same include.** A concern's `ClassMethods` are
+mixed into the class when the concern is, so `linearize` records which concerns
+it applied and `class_mixins` reads that, where it used to work them out again
+and had drifted. Three more rules come from `Concern`'s source: a *prepended*
+concern prepends them, ahead of the class's own `def self.x`; `extend` brings a
+concern without the concerns it includes; and `ClassMethods` is found by
+`const_get`, so a concern has those of its plain mixins.
+`script/fuzz_mixins.py` asks Ruby and trekr about both sides, and is the check
+to run after touching any of this.
+
 **Left:** a module given a mixin after it was itself mixed in. Ruby 3 adds the
 new one to the classes that have it, sometimes a second time, which depends on
 load order, and no file says that. It is every one of the 399 small programs

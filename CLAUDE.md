@@ -128,6 +128,10 @@ brew unlink trekr   # …verify…   then:   brew link trekr
   with an isolated DB env var and a temp repo.
 - Bench corpora (large, real): `~/code/lib/ruby/rails`, `~/code/lib/ruby/discourse`,
   `~/code/lib/ruby/mastodon`. Ranking/scale checks belong there, not in unit tests.
+- **After touching mixin order or concerns, run `script/fuzz_mixins.py [SEED]
+  [COUNT]`**: it generates programs and compares ancestors, instance side and
+  class side with what Ruby answers. A fix to one side has missed the other.
+  `RUBY` must have activesupport; it is not in the gate.
 - Accuracy is `script/gold.py` against the TracePoint gold set
   ([BASELINE.md](docs/BASELINE.md)) — widget_shop's, and a gem's own suite via
   `make gold-gem GEM=…`; the other engines are scored by `script/compare.py`

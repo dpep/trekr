@@ -679,6 +679,10 @@ impl Serialize for Fqn {
     }
 }
 
+/// A class's includes and prepends, in source order, and each `extend` with how
+/// many of those were written before it.
+type MixedIn<'a> = (Vec<(MixinKind, Written<'a>)>, Vec<(u32, Written<'a>)>);
+
 /// A linearized ancestor chain, and how much of it we could actually build.
 #[derive(Debug, Default)]
 pub(crate) struct Ancestry {
@@ -687,6 +691,9 @@ pub(crate) struct Ancestry {
     /// dynamically built module. A miss further down the chain is only as
     /// trustworthy as this list is short, so it travels with the answer.
     pub(crate) unresolved: Vec<String>,
+    /// The concerns that went into it, in the order they ran, each with which
+    /// of its own mixins brought it: its `ClassMethods` go in then, the same way.
+    concerns: Vec<(u32, MixinKind, Fqn)>,
 }
 
 impl Ancestry {
@@ -1232,21 +1239,6 @@ impl Tree {
         self.chain_for(fqn, true, false)
             .iter()
             .any(|(o, side)| side == singleton && public_name(o) == owner)
-    }
-
-    /// The mixins a class gains from the class macros its body calls
-    /// (DEC-313), of one relation.
-    fn macro_mixins_of(&self, fqn: &str, how: crate::core::Relation) -> Vec<Written<'_>> {
-        self.macro_mixins
-            .get(fqn)
-            .map(|edges| {
-                edges
-                    .iter()
-                    .filter(|(relation, _)| *relation == how)
-                    .map(|(_, target)| target.written())
-                    .collect()
-            })
-            .unwrap_or_default()
     }
 
     /// One checkout's namespace alone — no core, no gems, nothing to load
@@ -2035,6 +2027,7 @@ impl Tree {
                 return Err(Arc::new(Ancestry {
                     chain: so_far.unwrap_or_default(),
                     unresolved: Vec::new(),
+                    concerns: Vec::new(),
                 }));
             }
             let depth = frames.len();
@@ -2135,7 +2128,7 @@ impl Tree {
 
         // A concern leaves the concerns it includes to whoever includes it.
         let applies = !self.is_concern(fqn);
-        for (kind, target) in self.mixins_of(fqn) {
+        for (at, (kind, target)) in self.mixed_in(fqn).0.into_iter().enumerate() {
             let Some(module) = self.mixed_module(&target, out) else {
                 continue;
             };
@@ -2155,7 +2148,10 @@ impl Tree {
                 };
                 let ids = match own {
                     Some(_) if self.innermost(there) => continue,
-                    Some(own) => own,
+                    Some(own) => {
+                        out.concerns.push((at as u32, kind, module.as_str().into()));
+                        own
+                    }
                     None => self.sub_chain(&module, out),
                 };
                 self.innermost(|frame| match kind {
@@ -2176,21 +2172,6 @@ impl Tree {
         })
     }
 
-    /// What `fqn` includes and prepends, as written, oldest first; a macro's
-    /// come after what the body writes.
-    fn mixins_of(&self, fqn: &str) -> Vec<(MixinKind, Written<'_>)> {
-        let entry = self.names.get(fqn);
-        let mut mixins = entry.map(EntryRef::mixins).unwrap_or_default();
-        for (how, kind) in [
-            (crate::core::Relation::Include, MixinKind::Include),
-            (crate::core::Relation::Prepend, MixinKind::Prepend),
-        ] {
-            let made = self.macro_mixins_of(fqn, how);
-            mixins.extend(made.into_iter().map(|target| (kind, target)));
-        }
-        mixins
-    }
-
     /// The mixins an `include` of `concern` makes, in the order they run, each
     /// with the chain it brings: `ActiveSupport::Concern` mixes the concerns
     /// this one includes into the base first, one `include` each, and then the
@@ -2207,7 +2188,7 @@ impl Tree {
         }
         let (mut prepends, mut includes) = (Vec::new(), Vec::new());
         let mut held: Vec<String> = Vec::new();
-        for (kind, target) in self.mixins_of(concern) {
+        for (kind, target) in self.mixed_in(concern).0 {
             let Some(module) = self.mixed_module(&target, out) else {
                 continue;
             };
@@ -3936,8 +3917,13 @@ impl Tree {
                 }
             }
             let mut extends = Vec::new();
-            for module in self.extends_of(class, as_self) {
-                mix_in(&mut extends, instances(&module), &prepends, &parent);
+            for (kind, module) in self.class_mixins(class, as_self) {
+                let ids = self.own_chain(&module);
+                let ids = ids.into_iter().map(|id| (id, false)).collect();
+                match kind {
+                    MixinKind::Prepend => mix_in(&mut prepends, ids, &[], &[]),
+                    MixinKind::Include => mix_in(&mut extends, ids, &prepends, &parent),
+                }
             }
             chain = prepends;
             chain.push((Fqn::from(class.as_str()), true));
@@ -3947,56 +3933,79 @@ impl Tree {
         chain
     }
 
-    /// The modules `class` is extended with, oldest first.
+    /// What goes into the class side of `class`, oldest first: what it is
+    /// extended with, as an include, and each concern's nested `ClassMethods`.
     ///
-    /// Ruby's `extend` puts the module ahead of what the class extended
-    /// before, and ActiveSupport::Concern extends a module's nested
-    /// `ClassMethods` into whatever includes it, when the include runs: of the
-    /// two, the later written comes first. That is a *tree* fact — the module
-    /// and the class that includes it are different blobs — and it is how most
+    /// ActiveSupport::Concern extends those into whatever includes the concern
+    /// when the include runs, and prepends them to whatever prepends it, ahead
+    /// of the class's own `def self.x`. That is a *tree* fact — the module and
+    /// the class that includes it are different blobs — and it is how most
     /// Rails class methods come to exist. Not into a concern: it defers its
-    /// own and its dependencies' to its includer (DEC-105).
-    fn extends_of(&self, class: &str, as_self: bool) -> Vec<String> {
-        let concerns = as_self || !self.is_concern(class);
-        let ancestry = concerns.then(|| self.ancestors(class));
-        let (mixins, mut extends) = self.mixed_in(class);
+    /// own and its dependencies' to its includer (DEC-105), whose class
+    /// `as_self` asks for.
+    fn class_mixins(&self, class: &str, as_self: bool) -> Vec<(MixinKind, String)> {
+        let concerns = match self.is_concern(class) {
+            false => self.ancestors(class).concerns.clone(),
+            true if as_self => {
+                let last = u32::MAX;
+                self.steps_of(class)
+                    .into_iter()
+                    .map(|(module, _)| (last, MixinKind::Include, module.as_str().into()))
+                    .collect()
+            }
+            true => Vec::new(),
+        };
+        let mut extends = self.mixed_in(class).1;
         extends.sort_by_key(|(after, _)| *after);
         let mut extends = extends.into_iter().peekable();
-        let mut reached = HashSet::from([class.to_string()]);
-        let mut extended = Vec::new();
-        for (at, target) in mixins.iter().enumerate() {
-            while let Some((_, target)) = extends.next_if(|(after, _)| *after as usize <= at) {
-                extended.extend(self.extended_module(class, &target));
+        let extended = |target| {
+            let module = self.extended_module(class, &target)?;
+            Some((MixinKind::Include, module))
+        };
+        let mut mixed = Vec::new();
+        for (at, kind, concern) in concerns {
+            while let Some((_, target)) = extends.next_if(|(after, _)| *after <= at) {
+                mixed.extend(extended(target));
             }
-            if let Some(ancestry) = &ancestry {
-                self.class_methods_through(target, &ancestry.chain, &mut reached, &mut extended);
-            }
+            let methods = self.concern_class_methods(concern.as_str());
+            mixed.extend(methods.map(|module| (kind, module)));
         }
-        for (_, target) in extends {
-            extended.extend(self.extended_module(class, &target));
+        mixed.extend(extends.filter_map(|(_, target)| extended(target)));
+        mixed
+    }
+
+    /// What `extend module` brings: a concern's chain without the concerns it
+    /// includes, which only an include of it brings.
+    fn own_chain(&self, module: &str) -> Vec<Fqn> {
+        if !self.is_concern(module) {
+            return self.ancestors(module).chain.clone();
         }
-        if concerns {
-            extended.extend(self.concern_class_methods(class));
-        }
-        extended
+        let own = self.steps_of(module).pop().and_then(|(_, own)| own);
+        own.unwrap_or_default()
+    }
+
+    /// [`Tree::concern_steps`] of `concern` alone.
+    fn steps_of(&self, concern: &str) -> Vec<(String, Option<Vec<Fqn>>)> {
+        let mut steps = Vec::new();
+        let mut unseen = Ancestry::default();
+        self.concern_steps(concern, &mut HashSet::new(), &mut steps, &mut unseen);
+        steps
     }
 
     /// What `class` mixes in, in source order: its includes and prepends,
     /// and each `extend` with how many of those were written before it. A
     /// macro's come after what the body writes.
-    fn mixed_in(&self, class: &str) -> (Vec<Written<'_>>, Vec<(u32, Written<'_>)>) {
+    fn mixed_in(&self, class: &str) -> MixedIn<'_> {
         let entry = self.names.get(class);
-        let mut mixins: Vec<Written<'_>> = entry
-            .map(EntryRef::mixins)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(_, target)| target)
-            .collect();
+        let mut mixins = entry.map(EntryRef::mixins).unwrap_or_default();
         let mut extends = entry.map(EntryRef::extends).unwrap_or_default();
         for (relation, target) in self.macro_mixins.get(class).into_iter().flatten() {
             match relation {
-                crate::core::Relation::Include | crate::core::Relation::Prepend => {
-                    mixins.push(target.written())
+                crate::core::Relation::Include => {
+                    mixins.push((MixinKind::Include, target.written()))
+                }
+                crate::core::Relation::Prepend => {
+                    mixins.push((MixinKind::Prepend, target.written()))
                 }
                 crate::core::Relation::Extend => {
                     extends.push((mixins.len() as u32, target.written()))
@@ -4016,34 +4025,6 @@ impl Tree {
         }
         self.resolve_lexical(target.name, &target.nesting)
             .map(|fqn| self.namespace_of(&fqn))
-    }
-
-    /// The `ClassMethods` a mixin extends into its includer, oldest first:
-    /// a concern includes its own dependencies into the includer before
-    /// extending its own. Not through a plain module: a concern it includes
-    /// extends the module itself (DEC-871). `reached` keeps a module to its
-    /// first include, and `ancestry` is the includer's chain, which a
-    /// module must be in.
-    fn class_methods_through(
-        &self,
-        target: &Written<'_>,
-        ancestry: &[Fqn],
-        reached: &mut HashSet<String>,
-        extended: &mut Vec<String>,
-    ) {
-        let Some(fqn) = self.resolve_lexical(target.name, &target.nesting) else {
-            return;
-        };
-        let module = self.namespace_of(&fqn);
-        if !reached.insert(module.clone()) || !self.is_concern(&module) {
-            return;
-        }
-        for target in &self.mixed_in(&module).0 {
-            self.class_methods_through(target, ancestry, reached, extended);
-        }
-        if ancestry.iter().any(|a| a.as_str() == module) {
-            extended.extend(self.concern_class_methods(&module));
-        }
     }
 
     /// Does this module extend `ActiveSupport::Concern`? As it resolves, or,
@@ -4084,9 +4065,16 @@ impl Tree {
         if let Some(found) = self.class_methods.get(module_name) {
             return found;
         }
-        let nested = qualify(module_name, "ClassMethods");
-        let found =
-            (self.is_concern(module_name) && self.names.contains(&nested)).then_some(nested);
+        // By `const_get`, which tries its own and then its plain mixins'.
+        let chain = match self.is_concern(module_name) {
+            true => self.own_chain(module_name),
+            false => Vec::new(),
+        };
+        let found = std::iter::once(module_name)
+            .filter(|_| !chain.is_empty())
+            .chain(chain.iter().map(Fqn::as_str))
+            .map(|module| qualify(module, "ClassMethods"))
+            .find(|nested| self.names.contains(nested));
         self.class_methods.publish(module_name.to_string(), found)
     }
 

@@ -1,0 +1,6 @@
+# A concern's `ClassMethods` are extended when the concern goes in, so the last
+# to run answers, and one whose module is already there never runs (DEC-899).
+def app/report.rb:24:19 status=resolved owner=First::ClassMethods
+def app/report.rb:39:19 status=resolved owner=Base
+def app/report.rb:47:19 status=resolved owner=First::ClassMethods
+def app/report.rb:65:19 status=resolved owner=Base
