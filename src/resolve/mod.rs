@@ -1361,7 +1361,7 @@ fn overrides_of(
             method.singleton == receiver.singleton
                 && method.owner != found.owner
                 && (loaded == Loaded::Tests || !tree.is_test(&method.site))
-                && overrides_for_self(tree, receiver, method)
+                && overrides_for_self(tree, receiver, method, loaded)
         })
         .map(|method| Candidate {
             owner: method.owner.clone(),
@@ -1377,12 +1377,20 @@ fn overrides_of(
 /// defines it, or a class inheriting the receiver that mixes in the module
 /// defining it ahead of the method found (`ActiveRecord::Callbacks`'
 /// `create_or_update` in front of `Persistence`'s, on every model).
-fn overrides_for_self(tree: &Tree, receiver: &Receiver, method: &crate::tree::MethodDef) -> bool {
+fn overrides_for_self(
+    tree: &Tree,
+    receiver: &Receiver,
+    method: &crate::tree::MethodDef,
+    loaded: Loaded,
+) -> bool {
     if tree.kind_of(&method.owner) != Some("module") {
         return tree.inherits(&method.owner, &receiver.fqn);
     }
+    let runs = |class: &str| {
+        loaded == Loaded::Tests || !tree.sites(class).iter().all(|site| tree.is_test(site))
+    };
     tree.mixers_of(&method.owner).iter().any(|class| {
-        (class == &receiver.fqn || tree.inherits(class, &receiver.fqn))
+        (class == &receiver.fqn || tree.inherits(class, &receiver.fqn) && runs(class))
             && tree
                 .lookup(class, receiver.singleton, &method.name)
                 .is_some_and(|landed| {
@@ -3498,7 +3506,7 @@ fn sink_what_hands_on(facts: &Facts, call: &Call, candidates: &mut [Candidate]) 
         Some(RecvValue::Call(at)) => facts
             .calls
             .iter()
-            .find(|c| c.pos == *at && c.recv == RecvShape::Implicit)
+            .find(|c| c.pos == *at && matches!(c.recv, RecvShape::Implicit | RecvShape::SelfRecv))
             .map(|c| c.name.as_str()),
         _ => call.recv_text.as_deref(),
     };
