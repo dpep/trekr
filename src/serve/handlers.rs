@@ -82,6 +82,38 @@ fn location(
     })
 }
 
+/// A site the tree gives, placed in the editor's unsaved copy of its file:
+/// the tree read the file as saved, and an edit above the site moves it. A
+/// site the buffer gave already stays — a route's, or one where the buffer
+/// has one of `names` written.
+fn placed(
+    root: &Path,
+    open: &HashMap<String, String>,
+    site: &crate::tree::Site,
+    len: usize,
+    names: &[&str],
+) -> Option<Location> {
+    // A site in the checkout may be written relative to it or not.
+    let relative = Path::new(&site.path).strip_prefix(root).ok();
+    let key = relative.and_then(Path::to_str).unwrap_or(&site.path);
+    let Some(buffer) = open.get(key) else {
+        return location(root, &site.path, site.line, site.col, len, None);
+    };
+    let written = convert::written_at(buffer, site.line, site.col).and_then(|(col, len)| {
+        let line = buffer.lines().nth(site.line.checked_sub(1)? as usize)?;
+        line.get(col.checked_sub(1)? as usize..)?.get(..len)
+    });
+    let line = if site.kind == "route" || written.is_some_and(|w| names.contains(&w)) {
+        site.line
+    } else {
+        let disk = crate::scan::read_text(&absolute_site(root, &site.path)?).ok();
+        disk.map_or(site.line, |disk| {
+            convert::buffer_line(&disk, buffer, site.line)
+        })
+    };
+    location(root, &site.path, line, site.col, len, Some(buffer))
+}
+
 /// A location without reading the file, for answers too numerous to read
 /// every file behind: columns are taken as ASCII.
 fn unread_location(root: &Path, path: &str, line: u32, col: u32, len: usize) -> Option<Location> {
@@ -226,12 +258,15 @@ fn locate(
                 .collect()
         }
         (Subject::Fact(under), Some(located)) => {
-            let len = last_segment(under.name()).len();
+            let name = last_segment(under.name()).to_string();
+            // `X.new` lands on `initialize`.
+            let names = [name.as_str(), if name == "new" { "initialize" } else { "" }];
             let sites = resolve_at(session, &located, &facts, under, asked)?;
+            let open = overlay(session, &located.root);
             let root = &located.root;
             let sites = sites.iter();
             sites
-                .filter_map(|s| location(root, &s.path, s.line, s.col, len, None))
+                .filter_map(|s| placed(root, &open, s, name.len(), &names))
                 .collect()
         }
         // `super` and a symbol name no definition to go to, and an editor
@@ -737,8 +772,7 @@ pub(crate) fn references(
             ));
         }
         for site in &defined_at {
-            let Some(at) = location(&root, &site.path, site.line, site.col, name.len(), None)
-            else {
+            let Some(at) = placed(&root, &overlay, site, name.len(), &[&name]) else {
                 continue;
             };
             if !declared
@@ -1113,9 +1147,9 @@ fn constant_references(
     let mut locations = Vec::new();
     if declarations {
         locations.extend(
-            tree.sites(&fqn).iter().filter_map(|site| {
-                location(&root, &site.path, site.line, site.col, tail.len(), None)
-            }),
+            tree.sites(&fqn)
+                .iter()
+                .filter_map(|site| placed(&root, &overlay, site, tail.len(), &[tail])),
         );
     }
     // One read per file, not per reference: the column conversion needs the
@@ -2253,6 +2287,7 @@ pub(crate) fn implementation(
     // answered. On a class or module, "implementations" means the types that
     // mix it in. On a **method**, it means the overrides — which is what an
     // abstract method's definition is standing on, and it returned nothing.
+    let open = overlay(session, &located.root);
     let tree = session.tree(&located.root)?;
     let sites: Vec<(String, u32, u32)> = match under {
         Under::Definition(def) if def.kind == crate::core::Kind::Method => {
@@ -2266,7 +2301,16 @@ pub(crate) fn implementation(
     };
     let locations: Vec<Location> = sites
         .into_iter()
-        .filter_map(|(p, line, col)| location(&located.root, &p, line, col, 0, None))
+        .filter_map(|(path, line, col)| {
+            let kind = String::new();
+            let site = crate::tree::Site {
+                path,
+                line,
+                col,
+                kind,
+            };
+            placed(&located.root, &open, &site, 0, &[])
+        })
         .collect();
     Ok((!locations.is_empty()).then_some(GotoDefinitionResponse::Array(locations)))
 }

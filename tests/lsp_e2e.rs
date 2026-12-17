@@ -3450,6 +3450,41 @@ fn references_count_a_call_that_exists_only_in_an_unsaved_buffer() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// The index has a file as it was saved; the editor shows it as it is. A
+/// definition in a file with unsaved lines above it lands where the buffer
+/// has it, whether the jump starts in another file or in that one.
+#[test]
+fn a_definition_lands_on_the_unsaved_buffers_line() {
+    let widget = "class Widget\n  def save\n  end\nend\n";
+    let (dir, db) = ruby_scratch("buffer-line");
+    fs::write(dir.join("widget.rb"), widget).unwrap();
+    let app = "class Job\n  def run\n    Widget.new.save\n  end\nend\n";
+    ruby_repo(&dir, &db, app);
+    let mut session = Session::start(&db, &dir);
+    session.initialize(&dir);
+    let edited = format!("# one\n# two\n# three\n{widget}Widget.new.save\n");
+    for (name, text) in [("app.rb", app), ("widget.rb", edited.as_str())] {
+        session.notify(
+            "textDocument/didOpen",
+            serde_json::json!({"textDocument": {
+                "uri": uri_of(&dir, name), "languageId": "ruby", "version": 1, "text": text
+            }}),
+        );
+    }
+    for (from, line, character) in [("app.rb", 2, 17), ("widget.rb", 7, 13)] {
+        let found = definition_eventually(&mut session, &uri_of(&dir, from), line, character);
+        let lines: Vec<&serde_json::Value> = found
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| &l["range"]["start"]["line"])
+            .collect();
+        assert_eq!(lines, [4], "from {from}: {found}");
+    }
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// Columns are UTF-16 on the wire and bytes inside. A reference after a
 /// multibyte character has to land on the name, not one short of it.
 #[test]

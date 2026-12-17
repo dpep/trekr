@@ -125,6 +125,8 @@
   `Mailer.new(to: 1, su` highlights `subject:`, and `greet('hi', pu`
   `punct:`. A `Data`'s members show as required (`lat, lng`), not
   `lat = …`.
+- **Go to Definition lands on the line the editor shows** in a file with
+  unsaved edits, not the line it had when last saved.
 
 ## 0.11.1 — 2026-11-24
 

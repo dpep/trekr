@@ -256,9 +256,54 @@ pub(crate) fn point(text: Option<&str>, line: u32, col: u32) -> Range {
     }
 }
 
+/// Where 1-based `line` of `disk` is in `buffer`, an unsaved edit of it:
+/// past the lines both start and end with, it moved by what the edit added;
+/// inside the edit, to the nearest line that reads the same. A line the edit
+/// rewrote stays where it was.
+pub(crate) fn buffer_line(disk: &str, buffer: &str, line: u32) -> u32 {
+    let (old, new): (Vec<&str>, Vec<&str>) = (disk.lines().collect(), buffer.lines().collect());
+    let at = (line as usize).saturating_sub(1);
+    let shortest = old.len().min(new.len());
+    let head = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let tail = old
+        .iter()
+        .rev()
+        .zip(new.iter().rev())
+        .take(shortest - head)
+        .take_while(|(a, b)| a == b)
+        .count();
+    let moved = if at < head {
+        at
+    } else if at >= old.len().saturating_sub(tail) {
+        at + new.len() - old.len()
+    } else {
+        let same = new
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| Some(*l) == old.get(at))
+            .min_by_key(|(i, _)| i.abs_diff(at));
+        same.map_or(at, |(i, _)| i)
+    };
+    moved as u32 + 1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_disk_line_is_found_in_the_unsaved_buffer() {
+        let disk = "a\nb\nc\nd\n";
+        let at = |buffer: &str, line| buffer_line(disk, buffer, line);
+        assert_eq!(at("x\ny\na\nb\nc\nd\n", 3), 5, "two lines added above");
+        assert_eq!(at("a\nb\nc\nd\nx\n", 2), 2, "added below");
+        assert_eq!(at("b\nc\nd\n", 4), 3, "one taken away above");
+        assert_eq!(at(disk, 3), 3);
+        // Inside the edit: the line that reads the same, nearest first.
+        assert_eq!(at("a\nB\nx\nc\nD\n", 3), 4);
+        assert_eq!(at("a\nB\nX\nD\n", 3), 3, "rewritten: left where it was");
+        assert_eq!(at("", 2), 2);
+    }
 
     #[test]
     fn a_landing_spans_the_name_written_there() {
