@@ -1,6 +1,6 @@
 # Each testbed input's stored facts, hashed, at the store version below.
 # Regenerate: UPDATE_GOLDEN=1 cargo test --lib extraction_matches_its_golden
-version 84
+version 85
 erb tests/testbed/1058-a-route-helper-goes-to-its-route/app/views/posts/show.html.erb 5e6f51e250165b3e
 erb tests/testbed/1067-render-of-a-symbol-names-a-template/app/views/posts/edit.html.erb cc463c8566791699
 erb tests/testbed/315-dead-says-what-it-cannot-see/app/views/widgets/index.html.erb fb6993b57ce1afc0
@@ -327,7 +327,7 @@ ruby tests/testbed/1058-a-route-helper-goes-to-its-route/spec/requests/posts_spe
 ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/app/account.rb 25ba8b3c1753c651
 ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/app/page.rb d6f2b6ad957e220d
 ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/app/post.rb f5a6a14c1e67c790
-ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/config/a_patch.rb b73eb55ba3ce577e
+ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/config/a_patch.rb 1595871ea1cad59f
 ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/config/guarded.rb 72e0dc77532a64c1
 ruby tests/testbed/1060-a-concerns-concerns-go-in-first/app/post.rb f364fbefdd369663
 ruby tests/testbed/1060-a-concerns-concerns-go-in-first/app/stack.rb 493961f27b0e7fe2
@@ -345,7 +345,7 @@ ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/spec/fe
 ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/spec/support/page.rb f3ab963b47f87f81
 ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/test/integration/login_test.rb 5012556c2a7e2e14
 ruby tests/testbed/1062-a-class-reopened-at-boot/app/post.rb 04e0d143f9278cb2
-ruby tests/testbed/1062-a-class-reopened-at-boot/config/a_patch.rb d7ccebf1688eaba7
+ruby tests/testbed/1062-a-class-reopened-at-boot/config/a_patch.rb 44f77ca9073a1920
 ruby tests/testbed/1063-a-concerns-class-methods-go-in-with-it/app/report.rb d9db3dd8f29bce8b
 ruby tests/testbed/1064-a-module-mixed-in-at-boot-is-used/app/widget.rb c732b49e7a38da14
 ruby tests/testbed/1064-a-module-mixed-in-at-boot-is-used/lib/boot_patch.rb 14b6e6979557c96d
@@ -362,7 +362,7 @@ ruby tests/testbed/1068-a-concerns-included-block-calls-its-includers-class/app/
 ruby tests/testbed/1069-a-constant-named-at-runtime-and-its-namespace/app/models/gizmo.rb 1d5471664d6c29f2
 ruby tests/testbed/1070-a-class-opened-at-boot-looks-up-its-own-constants/app/auditing.rb fd948cf3cb63a25b
 ruby tests/testbed/1070-a-class-opened-at-boot-looks-up-its-own-constants/app/post.rb 1fdef050f5ee889a
-ruby tests/testbed/1070-a-class-opened-at-boot-looks-up-its-own-constants/config/patch.rb f16da931f6761955
+ruby tests/testbed/1070-a-class-opened-at-boot-looks-up-its-own-constants/config/patch.rb 8ac77b31ba021762
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b

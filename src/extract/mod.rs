@@ -3189,13 +3189,15 @@ impl<'pr> Extractor<'_> {
             owner.extend(self.nesting[1..].iter().cloned());
             return Some(owner);
         }
-        // A class opened in a boot block: its body runs when the block does.
+        // A class opened in a boot block: its body runs when the block does,
+        // and looks its constants up inside the class, so the whole nesting
+        // follows the class it opens.
         if self
             .boot
             .is_some_and(|boot| self.nesting.len() > boot.nesting)
         {
             let mut owner = vec![crate::core::runtime::sent_at_boot(&self.nesting[0])];
-            owner.extend(self.nesting[1..].iter().cloned());
+            owner.extend(self.nesting.iter().cloned());
             return Some(owner);
         }
         Some(self.nesting.clone())

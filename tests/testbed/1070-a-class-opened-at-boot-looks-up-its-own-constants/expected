@@ -2,3 +2,5 @@
 # itself, as any class body does; a `class_eval` block looks it up where the
 # block is written.
 def app/post.rb:12:16 status=resolved owner=Auditing
+def app/post.rb:3:14 status=resolved owner=Post::Auditing
+ancestors Post Post::Auditing,Post

@@ -1845,7 +1845,13 @@ impl Tree {
         match owner.first().and_then(|s| runtime::sent_to(s)) {
             Some(receiver) => {
                 let written = self.scopes(&owner[1..]);
-                Some((self.find_scope(receiver, &written)?, written))
+                // A class opened at boot is followed by its own nesting: the
+                // class is named from around it, the mixins from inside it.
+                let around = match owner.get(1) {
+                    Some(opened) if opened == receiver => self.scopes(&owner[2..]),
+                    _ => written.clone(),
+                };
+                Some((self.find_scope(receiver, &around)?, written))
             }
             None => {
                 let scopes = self.scopes(owner);
