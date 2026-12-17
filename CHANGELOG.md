@@ -15,6 +15,10 @@
   the class, its other files and its ancestors, or in a view template, the
   controllers that render it.
 
+### Fixed
+
+- Completion answers inside a string's `#{…}`, which it took for text.
+
 ## 0.11.1 — 2026-11-24
 
 ### Fixed

@@ -4499,6 +4499,54 @@ fn signature_help_names_the_method_and_the_parameter_being_written() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A name made from a `def` elsewhere in the body takes that `def`'s
+/// parameters.
+#[test]
+fn signature_help_reads_a_copied_methods_parameters() {
+    let source = concat!(
+        "module Tool\n",
+        "  def weld(to, by) = to\n",
+        "  module_function :weld\n",
+        "  alias fuse weld\n",
+        "  alias_method :melt, :weld\n",
+        "end\n",
+        "class Shed\n",
+        "  include Tool\n",
+        "end\n",
+    );
+    let (dir, mut session) = completion_session("signature-copied", source);
+    for (version, (call, label)) in [
+        ("Tool.weld(1, ", "Tool.weld(to, by)"),
+        ("Shed.new.fuse(1, ", "Tool#fuse(to, by)"),
+        ("Shed.new.melt(1, ", "Tool#melt(to, by)"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        session.notify(
+            "textDocument/didChange",
+            serde_json::json!({
+                "textDocument": {"uri": uri_of(&dir, "app.rb"), "version": version + 2},
+                "contentChanges": [{"text": format!("{source}{call}\n")}],
+            }),
+        );
+        let answer = session.request(
+            "textDocument/signatureHelp",
+            serde_json::json!({
+                "textDocument": {"uri": uri_of(&dir, "app.rb")},
+                "position": {"line": 9, "character": call.len()},
+            }),
+        );
+        assert_eq!(
+            answer["result"]["signatures"][0]["label"], label,
+            "{answer}"
+        );
+        assert_eq!(answer["result"]["activeParameter"], 1);
+    }
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// In a module, `self` is whatever mixes it in: a bare word in its `included
 /// do` block is offered the includer's class methods, and one in its method
 /// the includer's instance methods, after the module's own (DEC-127).

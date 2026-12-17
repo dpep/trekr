@@ -2058,7 +2058,8 @@ pub(super) struct Described {
     pub(super) line: u32,
     /// Its name as Ruby's docs write one: `Widget#save`.
     pub(super) qualified: String,
-    pub(super) def: Def,
+    /// The definition whose parameters a call to it fills.
+    pub(super) takes: Def,
     /// Its signature whole, for a call being written: never cut short, with
     /// each parameter's place in it.
     pub(super) for_a_call: (String, Vec<std::ops::Range<usize>>),
@@ -2088,9 +2089,9 @@ pub(super) fn describe(
             && d.kind.as_str() == site.kind
             && singleton.is_none_or(|s| d.singleton == s)
     };
-    let def = {
+    let (def, takes) = {
         let facts = document.facts();
-        match facts
+        let def = match facts
             .defs
             .iter()
             .filter(fits)
@@ -2111,7 +2112,16 @@ pub(super) fn describe(
                 }
                 only
             }
-        }
+        };
+        // `module_function :x` is a row of its own, beside the `def` it names.
+        let named = facts.defs.iter().find(|d| {
+            def.via.as_deref() == Some("module_function")
+                && d.via != def.via
+                && d.name == def.name
+                && d.nesting == def.nesting
+        });
+        let takes = named.unwrap_or(&def).clone();
+        (def, takes)
     };
     let text = &document.text;
     let qualified = display_name(&def, qualified);
@@ -2119,9 +2129,9 @@ pub(super) fn describe(
         signature: doc::signature(&def, &qualified, text),
         doc: doc::doc_above(text, def.pos.line),
         line: def.pos.line,
-        for_a_call: doc::call_signature(&def, &qualified, text),
+        for_a_call: doc::call_signature(&takes, &qualified, text),
         qualified,
-        def,
+        takes,
     })
 }
 

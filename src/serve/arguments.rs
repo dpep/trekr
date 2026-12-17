@@ -220,14 +220,17 @@ fn definition_of(
         line,
         col: (open.name - line_start) as u32 + 1,
     };
-    let Some(call) = facts
+    let Some(mut call) = facts
         .calls
         .iter()
         .find(|c| c.pos == at && c.recv != RecvShape::Symbol)
+        .cloned()
     else {
         return Ok(None);
     };
-    let Ok(landed) = handlers::landed(session, located, &facts, call)? else {
+    // More may follow, so the count so far rules no method out.
+    call.argc = None;
+    let Ok(landed) = handlers::landed(session, located, &facts, &call)? else {
         return Ok(None);
     };
     let described = landed.describe(session, &located.root);
@@ -273,7 +276,7 @@ pub(super) fn keywords(
         return Ok(Vec::new());
     };
     Ok(described
-        .def
+        .takes
         .params
         .iter()
         .filter(|p| matches!(p.kind, ParamKind::Keyreq | ParamKind::Key))
@@ -309,12 +312,9 @@ pub(crate) fn signature_help(
     let Some(text) = session.document(&path).map(|d| d.text.clone()) else {
         return Ok(None);
     };
-    let Some((patched, offset)) = with_an_argument(&text, convert::offset_of(&text, at.position))
-    else {
-        return Ok(None);
-    };
     let name = path.to_string_lossy();
-    let Some(open) = call_in(&name, &patched, offset) else {
+    let offset = convert::offset_of(&text, at.position);
+    let Some((patched, open)) = call_at(&name, &text, offset) else {
         return Ok(None);
     };
     let Some(located) = session.locate_query(&path) else {
@@ -325,11 +325,11 @@ pub(crate) fn signature_help(
         return Ok(None);
     };
     // What a macro made says nothing of the arguments it takes.
-    if described.def.params.is_empty() && described.def.via.is_some() {
+    if described.takes.params.is_empty() && described.takes.via.is_some() {
         return Ok(None);
     }
     let (label, spans) = described.for_a_call;
-    let active = active(&described.def.params, &open).filter(|&i| i < spans.len());
+    let active = active(&described.takes.params, &open).filter(|&i| i < spans.len());
     let parameters: Vec<ParameterInformation> = spans
         .iter()
         .map(|span| ParameterInformation {
@@ -374,13 +374,14 @@ fn label_of(label: &str, span: &Range<usize>, offsets: bool) -> ParameterLabel {
     }
 }
 
-/// The text with an argument where the cursor waits for one, and an offset
-/// on the argument the cursor is at: what is being written, or what is next.
+/// The call being written at `offset`, and the text it was read from: with
+/// an argument where the cursor waits for one.
 #[expect(
     clippy::string_slice,
     reason = "offset_of answers a char boundary, and trimming keeps to them"
 )]
-fn with_an_argument(text: &str, offset: usize) -> Option<(String, usize)> {
+fn call_at(path: &str, text: &str, offset: usize) -> Option<(String, OpenCall)> {
+    let as_written = |offset| Some((text.to_string(), call_in(path, text, offset)?));
     let (before, after) = (&text[..offset], &text[offset..]);
     let written = before.trim_end();
     let last = written.chars().next_back()?;
@@ -403,14 +404,16 @@ fn with_an_argument(text: &str, offset: usize) -> Option<(String, usize)> {
             | '{'
             | '.'
     ) {
-        return Some((text.to_string(), written.len() - last.len_utf8()));
+        return as_written(written.len() - last.len_utf8());
     }
     let next = after.trim_start_matches([' ', '\t']);
     let ends = [")", ",", "]", "}", ";", "\n", "\r", "#", "%>", "-%>"];
     if !next.is_empty() && !ends.iter().any(|end| next.starts_with(end)) {
-        return Some((text.to_string(), text.len() - next.len()));
+        return as_written(text.len() - next.len());
     }
-    Some((format!("{before}{PLACEHOLDER}{after}"), offset))
+    let patched = format!("{before}{PLACEHOLDER}{after}");
+    let open = call_in(path, &patched, offset)?;
+    Some((patched, open))
 }
 
 /// Which parameter the cursor's argument fills, as far as the call says.
@@ -462,8 +465,7 @@ mod tests {
     fn at(marked: &str) -> Option<(String, Slot, Vec<String>)> {
         let offset = marked.find('|').expect("a cursor");
         let text = marked.replacen('|', "", 1);
-        let (patched, offset) = with_an_argument(&text, offset)?;
-        let open = open_call(patched.as_bytes(), offset)?;
+        let (patched, open) = call_at("a.rb", &text, offset)?;
         let name = patched
             .get(open.name..)?
             .chars()
@@ -496,6 +498,21 @@ mod tests {
             positional("foo", 1)
         );
         assert_eq!(slot("foo(\n  a,\n  |\n)\n"), positional("foo", 1));
+        // The arguments go on below the cursor, or other code does.
+        for after in [
+            "\n  a,\n  b\n)\n",
+            "\n  a, k: 1,\n)\n",
+            "\n  bar 1\n  baz(2)\nend\n",
+            "\nend\n",
+            "\n\n  def y\n  end\nend\n",
+            "\n  x = 1\nend\nend\n",
+            "\n  if a\n    b\n  end\nend\n",
+        ] {
+            for (before, index) in [("foo(|", 0), ("foo(z, |", 1)] {
+                let text = format!("class A\ndef x\n  {before}{after}");
+                assert_eq!(slot(&text), positional("foo", index), "{text}");
+            }
+        }
     }
 
     #[test]

@@ -477,11 +477,14 @@ fn context(text: &str, offset: usize) -> Option<(usize, String, Context)> {
     Some((start, prefix, context))
 }
 
-/// Is the end of this line prefix inside a comment or a string literal?
+/// Is the end of this line prefix inside a comment or a string literal? The
+/// code in a string's `#{…}` is neither.
 /// Deliberately simple — quotes and `#` outside them — because a wrong "no"
 /// costs a missing list and a wrong "yes" costs one in a comment.
 fn in_comment_or_string(line: &str) -> bool {
     let mut quote: Option<char> = None;
+    // The strings whose `#{` is open, and the braces open inside it.
+    let mut interpolated: Vec<(char, u32)> = Vec::new();
     let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {
         match quote {
@@ -490,11 +493,27 @@ fn in_comment_or_string(line: &str) -> bool {
                     chars.next();
                 } else if c == q {
                     quote = None;
+                } else if c == '#' && q != '\'' && chars.next_if_eq(&'{').is_some() {
+                    interpolated.push((q, 0));
+                    quote = None;
                 }
             }
             None => match c {
                 '"' | '\'' | '`' => quote = Some(c),
                 '#' => return true,
+                '{' => {
+                    if let Some((_, braces)) = interpolated.last_mut() {
+                        *braces += 1;
+                    }
+                }
+                '}' => match interpolated.last_mut() {
+                    Some((q, 0)) => {
+                        quote = Some(*q);
+                        interpolated.pop();
+                    }
+                    Some((_, braces)) => *braces -= 1,
+                    None => {}
+                },
                 _ => {}
             },
         }
@@ -835,6 +854,15 @@ mod tests {
         assert_eq!(at_end("before_save :sa"), None);
         assert_eq!(at_end("$wid"), None);
         assert_eq!(at_end("x = 1."), None, "a float being typed");
+        // The code a string interpolates is code.
+        assert_eq!(at_end("\"a #{@wi"), Some(("@wi".into(), Context::Variable)));
+        assert_eq!(at_end("\"#{x.map { |y| y }} w."), None);
+        assert_eq!(
+            at_end("\"#{x.map { \"}\" }.fi"),
+            Some(("fi".into(), Context::Member))
+        );
+        assert_eq!(at_end("'#{w."), None);
+        assert_eq!(at_end("\"#{w} # w."), None);
         // A `#` inside a string is not a comment.
         assert!(at_end("puts '#'; w.").is_some());
     }
