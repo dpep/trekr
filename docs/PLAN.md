@@ -307,6 +307,37 @@ Each ends in something runnable; earlier phases don't assume later ones.
   method no one else calls is not listed at all. Calls from inside a
   candidate's own span, on an implicit or `self` receiver, should not count.
 
+From the 0.12.0 user tests and hunt (2026-12-17), deferred with their repro:
+
+- **A mixin sent in a loop, under a guard, by `constantize` or by a splat
+  leaves the chain short but `resolved`.** `[M4, M5].each { |m| Gadget.include m }`
+  in a `to_prepare` block: `--ancestors Gadget` omits them and the card says
+  `no_such_method` (certain, exit 1) for `m4`. DEC-901 leaves such mixins out of
+  the chain; recording them as "may be mixed in" would make the chain
+  incomplete instead (a store VERSION bump).
+- **A prepended concern's `ClassMethods` go ahead of a later
+  `singleton_class.prepend`**, and a concern's `included do extend X` applies
+  on `prepend`, where Rails runs only `prepended do`. Ordering needs each
+  singleton prepend's position stored (the tree snapshot keeps none). Rare:
+  about 10 `singleton_class.prepend` across rails, discourse and mastodon.
+- **Minitest's `test "x" do` without gems indexed lands on `Kernel#test`**, so
+  `on_class_itself` takes the block for the class's and a route helper in it
+  becomes a residue. With the bundle indexed it resolves.
+- **`include url_helpers` answers for every class in its file** (DEC-902),
+  not only the class that includes it: right for one class per file.
+- **`--refs` from an ivar's write omits readers in subclasses**, and an ivar
+  read in a concern or a parent that a subclass writes says "no assignment
+  found".
+- **`super` inside `class_methods do` stays a residue** where the instance-side
+  `super` in a concern resolves.
+- **Shared groups nested only in a group nothing includes, and lets made by
+  macros (`fab!`, `let_it_be`) make a route helper `ambiguous`** in specs.
+- **Columns are bytes** (OUTPUT.md says so). Taking characters in
+  `FILE:LINE:COL` would match what an editor shows.
+- **Editor:** definitions written in an unsaved buffer are not found until
+  save (ARCHITECTURE, DEC-321); completion lags a save by the reindex
+  (DEC-323); `resources :posts` as a symbol goes to `User#posts`.
+
 Rough total to a usable, measurably-better engine: ~3 months of focused solo work,
 front-loaded on measurement. rwr's seed and rq's store/identity code are what make the
 middle phases weeks rather than months.

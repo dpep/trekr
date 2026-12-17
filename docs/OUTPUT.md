@@ -163,6 +163,10 @@ its RBI describes — is its own signature, so `signatures` then repeats that
 
 ## `--def`
 
+**Columns count bytes**, from 1, in a position asked and in every answer: on a
+line with multibyte text before the name, an editor's character column is
+smaller. `--lsp` converts to and from the client's UTF-16 itself.
+
 **Snapping.** If the column holds no name, trekr answers for the nearest one
 on that line and adds `snapped_to` — the name it picked, its column, and the
 line's other names as `alternatives` (text says it on the line under the
