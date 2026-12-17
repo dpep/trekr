@@ -142,9 +142,9 @@ A residue — trekr unsure — carries a confidence counted on gold sets (DEC-44
 0.7 when the call is on `self` or the name has at most three definitions, 0.2
 otherwise. The LSP returns a residue's guesses only at 0.5 or above (DEC-443).
 Of the sites it declines for that reason, the guess would have been wrong at 38
-of 42 on discourse and 68 of 82 on mastodon. The 0.7 is generous to a call on
+of 42 on discourse and 68 of 82 on mastodon. The 0.7 was generous to a call on
 `self` when no candidate belongs to that class: all 16 in the fourth row
-carried it.
+carried it. After 0.11.1, one on a `self` nothing names carries 0.2 (DEC-900).
 
 ## Reading the numbers
 

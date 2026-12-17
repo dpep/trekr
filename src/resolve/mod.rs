@@ -3290,8 +3290,7 @@ fn residue(
         reason.to_string()
     };
 
-    let typed = receiver.as_ref().is_some_and(|r| r.via != "self");
-    let (confidence, agreement) = residue_confidence(call, total, typed);
+    let (confidence, agreement) = residue_confidence(call, total, receiver.as_ref());
     MethodAnswer {
         status: Status::Residue,
         confidence,
@@ -3492,20 +3491,27 @@ const FEW_DEFINITIONS: usize = 3;
 /// `self` is ranked by its own class's ancestors and namespace, and a name
 /// with few definitions leaves little to choose between; either is right
 /// about seven times in ten. A name many classes define, called on a
-/// receiver nothing typed, about once in six.
+/// receiver nothing typed, about once in six; and on a `self` no class here
+/// names (a routes file, an example), about once in five (DEC-900).
 ///
 /// A receiver whose type is known and lacks the name leaves a guess among
 /// other classes: 3 of 13 such residues ran the first candidate (DEC-442
 /// addendum).
-fn residue_confidence(call: &Call, definitions: usize, typed: bool) -> (f64, Option<String>) {
-    let on_self = matches!(call.recv, RecvShape::Implicit | RecvShape::SelfRecv);
+fn residue_confidence(
+    call: &Call,
+    definitions: usize,
+    receiver: Option<&Receiver>,
+) -> (f64, Option<String>) {
+    let implicit = matches!(call.recv, RecvShape::Implicit | RecvShape::SelfRecv);
+    let typed = !implicit && receiver.is_some_and(|r| r.via != "self");
+    let on_self = implicit && receiver.is_some_and(|r| r.fqn != rspec::EXAMPLE_GROUP);
     let shared = match definitions {
         1 => "1 definition has the name".to_string(),
         n => format!("{n} definitions share the name"),
     };
     match definitions {
         0 => (0.0, None),
-        _ if typed && !on_self => (
+        _ if typed => (
             0.2,
             Some(format!(
                 "the receiver's type is known and lacks the name; {shared}; 0.2 of such \
@@ -3529,8 +3535,8 @@ fn residue_confidence(call: &Call, definitions: usize, typed: bool) -> (f64, Opt
         _ => (
             0.2,
             Some(format!(
-                "{shared}; 0.2 of residues with more than {FEW_DEFINITIONS}, on an untyped \
-                 receiver, ran the first candidate, on the gold sets"
+                "{shared}; 0.2 of residues with more than {FEW_DEFINITIONS}, on a receiver \
+                 nothing here types, ran the first candidate, on the gold sets"
             )),
         ),
     }
@@ -4283,6 +4289,8 @@ mod tests {
             &format!("{}class W\n  def go\n    save\n  end\nend\n", defs(4)),
             "save",
         );
+        let nowhere = answer(&format!("{}draw do\n  save\nend\n", defs(4)), "save");
+        assert_eq!(nowhere.confidence, 0.2, "no class says what `self` is");
         let none = answer("class W\n  def go\n    thing.save\n  end\nend\n", "save");
         assert_eq!(
             [

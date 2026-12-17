@@ -29,6 +29,9 @@
   does: trekr had them reversed, and answered B's method where both define it.
   A module the class already has keeps its place, and an `extend` of what the
   superclass already extends changes nothing.
+- **A guess for a call on a `self` trekr cannot name says 0.2, not 0.7**, where
+  more than three definitions share the name: `get` in a routes file, a Rails
+  helper in an RSpec example. Go to Definition no longer offers those guesses.
 - **An instance variable belongs to the object its block runs on**, for Go to
   Definition, references, hover and completion. `@total` in a `Struct.new do`,
   `Class.new do` or `class_methods do` block is not the surrounding class's,

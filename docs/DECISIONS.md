@@ -19512,3 +19512,27 @@ load order, and no file says that. It is every one of the 399 small programs
 still apart, of 3,000. Also left: a hook run by a mixin into a singleton class,
 from another hook: 19 of 10,600 calls, in programs far denser with hooks than
 real ones.
+
+## DEC-900 — A residue on a `self` no class names is graded as an untyped one
+
+**Decided.** DEC-442 gave any residue on `self` 0.7, on the ground that the
+call's own class ranks the candidates. Where no class says what `self` is there
+is none to rank by: a routes file's `get`, an RSpec example's `redirect_to`.
+Those are now graded by how many definitions share the name, as a call on an
+untyped receiver is: 0.7 for at most three, else 0.2.
+
+**Counted** on 15,000 gold sites of discourse, mastodon and widget_shop, the
+first candidate being what Ruby ran:
+
+| on `self`, more than three definitions | discourse | mastodon |
+| --- | ---: | ---: |
+| the class is named | 388 of 433 | 36 of 52 |
+| an example group, or nothing | 2 of 14 | 19 of 89 |
+
+With at most three definitions both kinds hold 0.7 or better, so nothing moves
+there. The LSP, which shows a residue's guesses at 0.5 and up, stops offering
+`ActivityTracker#get` for a route's `get`.
+
+**Left:** a block whose `self` is a class the block makes (discourse's `params
+do` contract) is still graded by the class around it. Its sites are in the
+first row, and most of them are right.
