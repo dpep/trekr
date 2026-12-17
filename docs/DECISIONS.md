@@ -19488,3 +19488,27 @@ table of bodies.
 **Left where they were.** An unnamed `Module.new do` is mostly mixed into the
 class around it, and `base.class_eval do` in a hook reopens the module's
 includer, so both stay with the class they are written in.
+
+## DEC-899 — Mixins go in by Ruby's own rule, in the order it applies them
+
+**Found** by generating mixin programs, running each in Ruby 3.4, and comparing
+every chain, method and `super`. Of 1,500 small programs 419 disagreed, for
+three reasons:
+
+- **`include A, B` was reversed.** Ruby applies B, then A. The extractor
+  recorded that order and the store read the edges back by line and column.
+  Every unit test passed, since a tree built in memory never asks the store.
+  Edges are now read in the order they were recorded.
+- **A module already in the chain** stays where it is, and what comes with it
+  goes in behind it. trekr pulled a prepended one to the front, and put an
+  included one's company ahead of it. Both now follow `include_modules_at`.
+- **A class side** was flattened nearest-first, so a subclass that extends what
+  its superclass has already ran the module's method over the superclass's own.
+  It is built by the same rule now, and reaches `Object`'s own class methods.
+
+**Left:** a module given a mixin after it was itself mixed in. Ruby 3 adds the
+new one to the classes that have it, sometimes a second time, which depends on
+load order, and no file says that. It is every one of the 399 small programs
+still apart, of 3,000. Also left: a hook run by a mixin into a singleton class,
+from another hook: 19 of 10,600 calls, in programs far denser with hooks than
+real ones.

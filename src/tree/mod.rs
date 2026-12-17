@@ -988,6 +988,24 @@ pub(crate) fn whole_name(written: &str) -> String {
         .fold(String::new(), |scope, segment| qualify(&scope, segment))
 }
 
+/// Insert a mixed-in chain into `list`, the part of an ancestry its kind of
+/// mixin goes to. A module `ahead` of that part, or `behind` it, is in the
+/// ancestry already, and no place to insert after.
+fn mix_in<T: PartialEq>(list: &mut Vec<T>, ids: Vec<T>, ahead: &[T], behind: &[T]) {
+    let mut at = 0;
+    for id in ids {
+        if ahead.contains(&id) {
+            continue;
+        }
+        if let Some(found) = list.iter().position(|there| *there == id) {
+            at = at.max(found + 1);
+        } else if !behind.contains(&id) {
+            list.insert(at, id);
+            at += 1;
+        }
+    }
+}
+
 /// The scopes a superclass of `class` is looked up in. Ruby evaluates it
 /// before the constant being defined exists, so `class SchemaDumper <
 /// SchemaDumper` inside `Adapters` means an outer `SchemaDumper`: the scopes
@@ -2058,19 +2076,15 @@ impl Tree {
         LINEARIZING.with_borrow(|frames| frames.iter().any(|frame| frame.tree == self.id))
     }
 
-    /// Ruby's linearization, and the one place where prepend and include are
-    /// genuinely not symmetrical.
+    /// Ruby's linearization, as `include_modules_at` in its `class.c` builds
+    /// it: each module of the mixed-in chain goes in after the one before it,
+    /// and one already there stays put and moves the insertion point past it.
     ///
-    /// * **includes dedup, first-wins**: a module already reachable through a
-    ///   prepend, an earlier include, or the superclass chain is dropped from
-    ///   the new include, keeping its original deeper position.
-    /// * **prepends re-order, last-wins**: an already-present module is pulled
-    ///   out and re-inserted at the front — unless the whole prepend would be a
-    ///   no-op, in which case it is skipped so existing order survives.
-    ///
-    /// The asymmetry is real Ruby, not an artifact: `prepend A; include A` puts
-    /// `A` once in front, while `include A; prepend A` puts it in *both* places.
-    /// A single "seen" set gets that wrong and looks right on every simple case.
+    /// An include looks for a module in the whole chain, superclass's and
+    /// prepends included; a prepend only among the prepends. So `prepend A;
+    /// include A` puts `A` once in front, while `include A; prepend A` puts it
+    /// in *both* places. A single "seen" set gets that wrong and looks right
+    /// on every simple case.
     ///
     /// Works on the innermost frame's lists, which are what a lookup that
     /// comes back to this name sees as its chain so far.
@@ -2125,31 +2139,11 @@ impl Tree {
             mixins.extend(made.into_iter().map(|target| (kind, target)));
         }
         for (kind, target) in mixins {
-            let mut ids = self.chain_of(&target, out);
+            let ids = self.chain_of(&target, out);
             self.innermost(|frame| match kind {
-                MixinKind::Prepend => {
-                    let prepends = &mut frame.prepends;
-                    // Last wins: an existing entry is pulled out and re-inserted
-                    // at the front — unless the whole prepend is a no-op, when
-                    // skipping it preserves the order already established.
-                    if ids.iter().any(|id| !prepends.contains(id)) {
-                        prepends.retain(|id| !ids.contains(id));
-                        for id in ids.into_iter().rev() {
-                            prepends.insert(0, id);
-                        }
-                    }
-                }
+                MixinKind::Prepend => mix_in(&mut frame.prepends, ids, &[], &[]),
                 MixinKind::Include => {
-                    // First wins: anything already reachable keeps its deeper
-                    // position instead of being pulled forward.
-                    ids.retain(|id| {
-                        !frame.prepends.contains(id)
-                            && !frame.includes.contains(id)
-                            && !frame.parent.contains(id)
-                    });
-                    for id in ids.into_iter().rev() {
-                        frame.includes.insert(0, id);
-                    }
+                    mix_in(&mut frame.includes, ids, &frame.prepends, &frame.parent)
                 }
             });
         }
@@ -3088,6 +3082,29 @@ end
         );
     }
 
+    /// A module already there moves where the rest of its chain goes in.
+    #[test]
+    fn a_module_goes_in_behind_the_one_it_prepends() {
+        let chains = |mixins: &str| {
+            let tree = one(&format!(
+                "module A\nend\nmodule B\n  prepend A\nend\nmodule X\nend\n\
+                 class C\n  {mixins}\nend\n"
+            ));
+            chain(&tree, "C")
+        };
+        // What Ruby 3.4 answers for each.
+        assert_eq!(chains("include A; include B"), ["C", "A", "B"]);
+        assert_eq!(
+            chains("include A; include X; include B"),
+            ["C", "X", "A", "B"]
+        );
+        assert_eq!(
+            chains("prepend A; prepend X; prepend B"),
+            ["X", "A", "B", "C"]
+        );
+        assert_eq!(chains("prepend A; prepend X; prepend A"), ["X", "A", "C"]);
+    }
+
     #[test]
     fn prepend_and_include_of_the_same_module_are_not_symmetrical() {
         // The case a single "seen" set gets wrong while looking right
@@ -3808,85 +3825,87 @@ impl Tree {
     }
 
     fn class_side(&self, fqn: &str, as_self: bool) -> Vec<(Fqn, bool)> {
-        let mut chain = Vec::new();
-        let mut seen = HashSet::new();
-        for class in self.superclass_chain(fqn) {
-            let entry = self.names.get(&class);
-            // The last prepended runs first, ahead of the class's own.
-            let prepends = entry.map(EntryRef::singleton_prepends).unwrap_or_default();
-            for target in prepends.iter().rev() {
-                let Some(module) = self.resolve_lexical(target.name, &target.nesting) else {
-                    continue;
-                };
-                for ancestor in &self.ancestors(&self.namespace_of(&module)).chain {
-                    if seen.insert((ancestor.clone(), false)) {
-                        chain.push((ancestor.clone(), false));
-                    }
-                }
-            }
-            let own = Fqn::from(class.as_str());
-            if seen.insert((own.clone(), true)) {
-                chain.push((own, true));
-            }
-            // Ruby's `extend` puts the module ahead of what the class
-            // extended before, and ActiveSupport::Concern extends a module's
-            // nested `ClassMethods` into whatever includes it, when the
-            // include runs: of the two, the later written comes first.
-            // That is a *tree* fact — the module and the class that includes
-            // it are different blobs — and it is how most Rails class
-            // methods come to exist. Not into a concern: it defers its own
-            // and its dependencies' to its includer (DEC-105).
-            let concerns = as_self || !self.is_concern(&class);
-            let ancestry = concerns.then(|| self.ancestors(&class));
-            let (mixins, mut extends) = self.mixed_in(&class);
-            extends.sort_by_key(|(after, _)| *after);
-            let mut extends = extends.into_iter().peekable();
-            let mut reached = HashSet::from([class.clone()]);
-            let mut extended = Vec::new();
-            for (at, target) in mixins.iter().enumerate() {
-                while let Some((_, target)) = extends.next_if(|(after, _)| *after as usize <= at) {
-                    extended.extend(self.extended_module(&class, &target));
-                }
-                if let Some(ancestry) = &ancestry {
-                    self.class_methods_through(
-                        target,
-                        &ancestry.chain,
-                        &mut reached,
-                        &mut extended,
-                    );
-                }
-            }
-            for (_, target) in extends {
-                extended.extend(self.extended_module(&class, &target));
-            }
-            if concerns {
-                extended.extend(self.concern_class_methods(&class));
-            }
-            for module in extended.iter().rev() {
-                for ancestor in &self.ancestors(module).chain {
-                    if seen.insert((ancestor.clone(), false)) {
-                        chain.push((ancestor.clone(), false));
-                    }
-                }
-            }
-        }
-
+        let instances = |module: &str| -> Vec<(Fqn, bool)> {
+            let ancestry = self.ancestors(module);
+            ancestry.chain.iter().map(|a| (a.clone(), false)).collect()
+        };
+        let mut classes = self.superclass_chain(fqn);
         // `Foo.singleton_class.ancestors` does not stop at the superclass
         // walk: it continues into Class, Module, Object, Kernel, BasicObject as
         // ordinary instance methods. That tail is how `Foo.new` finds
         // `Class#new` and a class body's `prepend` finds `Module#prepend`.
-        let tail = match self.kind_of(fqn) {
-            Some("class") => "Class",
-            // A module has no singleton superclass chain of its own.
-            Some("module") => "Module",
-            _ => return chain,
-        };
-        for ancestor in &self.ancestors(tail).chain {
-            if seen.insert((ancestor.clone(), false)) {
-                chain.push((ancestor.clone(), false));
+        let mut chain = match self.kind_of(fqn) {
+            Some("class") => {
+                let root = classes.last().expect("a class is in its own chain");
+                if self.inherits_object(root, self.names.get(root)) {
+                    classes.push(OBJECT.to_string());
+                }
+                instances("Class")
             }
+            // A module has no singleton superclass chain of its own.
+            Some("module") => instances("Module"),
+            _ => Vec::new(),
+        };
+        // A class's side goes ahead of its superclass's, and an `extend` of
+        // what that has already is a no-op, as an `include` is (`linearize`).
+        for class in classes.iter().rev() {
+            let parent = chain;
+            let mut prepends = Vec::new();
+            let prepended = self.names.get(class).map(EntryRef::singleton_prepends);
+            for target in prepended.unwrap_or_default() {
+                if let Some(module) = self.resolve_lexical(target.name, &target.nesting) {
+                    mix_in(
+                        &mut prepends,
+                        instances(&self.namespace_of(&module)),
+                        &[],
+                        &[],
+                    );
+                }
+            }
+            let mut extends = Vec::new();
+            for module in self.extends_of(class, as_self) {
+                mix_in(&mut extends, instances(&module), &prepends, &parent);
+            }
+            chain = prepends;
+            chain.push((Fqn::from(class.as_str()), true));
+            chain.extend(extends);
+            chain.extend(parent);
         }
         chain
+    }
+
+    /// The modules `class` is extended with, oldest first.
+    ///
+    /// Ruby's `extend` puts the module ahead of what the class extended
+    /// before, and ActiveSupport::Concern extends a module's nested
+    /// `ClassMethods` into whatever includes it, when the include runs: of the
+    /// two, the later written comes first. That is a *tree* fact — the module
+    /// and the class that includes it are different blobs — and it is how most
+    /// Rails class methods come to exist. Not into a concern: it defers its
+    /// own and its dependencies' to its includer (DEC-105).
+    fn extends_of(&self, class: &str, as_self: bool) -> Vec<String> {
+        let concerns = as_self || !self.is_concern(class);
+        let ancestry = concerns.then(|| self.ancestors(class));
+        let (mixins, mut extends) = self.mixed_in(class);
+        extends.sort_by_key(|(after, _)| *after);
+        let mut extends = extends.into_iter().peekable();
+        let mut reached = HashSet::from([class.to_string()]);
+        let mut extended = Vec::new();
+        for (at, target) in mixins.iter().enumerate() {
+            while let Some((_, target)) = extends.next_if(|(after, _)| *after as usize <= at) {
+                extended.extend(self.extended_module(class, &target));
+            }
+            if let Some(ancestry) = &ancestry {
+                self.class_methods_through(target, &ancestry.chain, &mut reached, &mut extended);
+            }
+        }
+        for (_, target) in extends {
+            extended.extend(self.extended_module(class, &target));
+        }
+        if concerns {
+            extended.extend(self.concern_class_methods(class));
+        }
+        extended
     }
 
     /// What `class` mixes in, in source order: its includes and prepends,

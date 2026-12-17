@@ -181,16 +181,19 @@ one constant has one name and one set of mentions (`tree::qualify`, and
 `tree::whole_name` for a whole name asked).
 
 **Linearization** is `[prepends, self, includes, superclass's whole chain]`,
-and prepend/include are **not** symmetrical:
-
-- an *include* dedups first-wins against prepends, earlier includes, and the
-  parent chain — anything already reachable keeps its deeper position;
-- a *prepend* re-orders last-wins, pulling an existing entry to the front, and
-  does **not** dedup against includes.
+built as Ruby builds it (`tree::mix_in`, DEC-899): each module of a mixed-in
+chain goes in after the one before it, and one already there stays put and
+moves the insertion point past it. Prepend and include are **not**
+symmetrical, for an *include* looks for a module in the whole chain, and a
+*prepend* only among the prepends.
 
 So `prepend A; include A` gives `[A, Foo]` while `include A; prepend A` gives
 `[A, Foo, A]`. A single "seen" set gets that wrong and looks right on every
 simple case; the ported Rubydex torture tests in `src/tree/mod.rs` pin it.
+A class side is built by the same rule, its superclass's side being what an
+`extend` finds already there. Edges reach the tree in the order Ruby applies
+them, which is the order they were recorded and not their positions:
+`include A, B` applies B first.
 
 Every name's chain is memoized, sub-chains included, so a checkout is
 linearized once however many classes share a parent (DEC-200). A cycle —

@@ -1314,8 +1314,9 @@ impl Store {
         Ok(found.into_iter().map(|(_, row)| row).collect())
     }
 
-    /// Every ancestry edge in a checkout, in source order — which is the order
-    /// Ruby applies them in, and therefore the order linearization reverses.
+    /// Every ancestry edge in a checkout, in the order Ruby applies them,
+    /// which linearization reverses. Within a file that is the order they were
+    /// recorded, not their positions: `include A, B` applies B first.
     pub(crate) fn ancestry(&self, roots: &Roots) -> Result<Vec<EdgeRow>> {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT a.owner, a.relation, a.target, c.root || '/' || f.path, a.line
@@ -1323,7 +1324,7 @@ impl Store {
                JOIN file f ON f.blob_id = a.blob_id
                JOIN checkout c ON c.id = f.checkout_id
               WHERE c.root IN ({}) AND a.relation NOT IN ('dynamic', 'macro')
-              ORDER BY {}, f.path, a.line, a.col",
+              ORDER BY {}, f.path, a.rowid",
             numbered(1, roots.list.len()),
             layered(roots.list.len())
         ))?;
@@ -1341,7 +1342,7 @@ impl Store {
                JOIN file f ON f.blob_id = a.blob_id
                JOIN checkout c ON c.id = f.checkout_id
               WHERE c.root IN ({}) AND a.relation = 'macro'
-              ORDER BY {}, f.path, a.line, a.col",
+              ORDER BY {}, f.path, a.rowid",
             numbered(1, count),
             layered(count)
         ))?;
