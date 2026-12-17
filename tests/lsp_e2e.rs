@@ -433,6 +433,11 @@ fn slow_git(dir: &Path, delay: &str) -> PathBuf {
     let real = fs::canonicalize(support::git_only().join("git")).unwrap();
     let wait = match delay {
         "hang" => "exec /bin/sleep 3600".to_string(),
+        // Until a test writes `open` beside it, or the directory goes.
+        "gate" => format!(
+            "while [ ! -e '{0}/open' ] && [ -d '{0}' ]; do /bin/sleep 0.05; done",
+            slow.display()
+        ),
         seconds => format!("/bin/sleep {seconds}"),
     };
     let wrapper = slow.join("git");
@@ -527,23 +532,13 @@ fn finds(session: &mut Session, dir: &Path, line: u32, file: &str) -> bool {
 /// answers, however late, and requests meanwhile are answered at once.
 #[test]
 fn a_file_lands_once_a_slow_git_places_it() {
-    for (delay, secs) in [
-        ("0", 0.0_f64),
-        ("0.95", 0.95),
-        ("1.05", 1.05),
-        ("1.2", 1.2),
-        ("3", 3.0),
-    ] {
+    for (delay, gated) in [("0", false), ("gate", true)] {
         let (dir, _db, mut session) = opened_behind_slow_git(&format!("admit-{delay}"), delay, "");
-        let started = std::time::Instant::now();
-        finds_fresh(&mut session, &dir);
-        let answered = started.elapsed().as_secs_f64();
-        // Whether the first answer has the file is git's race with `ASIDE`,
-        // which a loaded machine loses; that it never waits on git is not.
-        assert!(
-            answered < secs.max(1.0),
-            "delay {delay}: answered in {answered:.2} s, not after git"
-        );
+        // Answered at all with the gate shut: nothing waits on git. Ungated,
+        // the first answer may or may not have the file.
+        let early = finds_fresh(&mut session, &dir);
+        assert!(!(gated && early), "found before git placed it");
+        fs::write(dir.with_extension("slow-git").join("open"), "").unwrap();
         let landed = (0..40).any(|_| {
             finds_fresh(&mut session, &dir) || {
                 std::thread::sleep(std::time::Duration::from_millis(250));
