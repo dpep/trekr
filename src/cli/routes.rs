@@ -60,7 +60,7 @@ impl Routes {
         let mut routes = Routes::default();
         for path in crate::scan::listed(root, &["config/routes.rb", "*/config/routes.rb"]) {
             // A dummy app's routes are a test's (`spec/dummy`, `test/dummy`).
-            if super::dead_consts::in_tests(&path) {
+            if crate::core::paths::in_tests(&path) {
                 continue;
             }
             routes.concerns.clear();

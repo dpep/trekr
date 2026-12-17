@@ -3,6 +3,7 @@
 //! classes, modules and constants in `dead_consts`.
 
 use super::*;
+use crate::core::paths::in_tests;
 use crate::core::ruby::{BY_NAME, SENDS};
 use crate::resolve::refs;
 use entry_points::EntryPoint;
@@ -738,8 +739,7 @@ fn dead_in(
     // More written calls than this and a name is plainly used — unless the
     // tests write every one, when it may be test-only (DEC-652).
     const PLAINLY_USED: i64 = 8;
-    let written_calls =
-        store.written_calls(&root_str, &names, PLAINLY_USED + 1, &dead_consts::in_tests)?;
+    let written_calls = store.written_calls(&root_str, &names, PLAINLY_USED + 1, &in_tests)?;
     let relative = |file: &str| {
         Path::new(file)
             .strip_prefix(root)
@@ -946,8 +946,8 @@ fn dead_in(
         // A Ruby script the index does not read (`exe/tool`) writing its
         // name is untyped, as a view's word is: a caveat below, not a way in.
         let tests_only = !ways_in.is_empty()
-            && ways_in.iter().all(|r| dead_consts::in_tests(&r.path))
-            && !dead_consts::in_tests(&relative(file));
+            && ways_in.iter().all(|r| in_tests(&r.path))
+            && !in_tests(&relative(file));
         let seen = live.tier.map(DeadTier::from);
         // A name plainly used by its count was searched only in case the
         // tests are all that use it: any other answer stays as the count had it.
@@ -1435,10 +1435,7 @@ fn dead_in(
                 symbol_refs: live.by_symbol,
                 super_refs: live.by_super,
                 super_from: live.super_from,
-                test_refs: ways_in
-                    .iter()
-                    .filter(|r| dead_consts::in_tests(&r.path))
-                    .count(),
+                test_refs: ways_in.iter().filter(|r| in_tests(&r.path)).count(),
                 mentions_by_name: written,
                 overrides,
                 overridden_by: shadowing,

@@ -103,7 +103,7 @@ impl Gems {
         if root.join("config/application.rb").is_file()
             || (!self.has_gemspec(root)
                 && (root.join("app").is_dir() || root.join("config.ru").is_file()))
-            || super::dead_consts::in_tests(&relative.to_string_lossy())
+            || crate::core::paths::in_tests(&relative.to_string_lossy())
         {
             return false;
         }

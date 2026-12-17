@@ -15,7 +15,7 @@
 // Scans Ruby as text: a str slice must say why its offset is a char boundary (DEC-835).
 #![deny(clippy::string_slice)]
 
-use super::dead_consts::{in_db, in_tests};
+use crate::core::paths::{in_db, in_tests};
 use crate::core::ruby::BY_NAME;
 use crate::core::{SentName, SentTo};
 use crate::tree::Tree;

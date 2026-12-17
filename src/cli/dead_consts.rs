@@ -6,6 +6,7 @@
 //! segment are told apart. A reference to `A::B` is a use of `A`, which holds
 //! it; a reference written inside the constant's own body is not a use of it.
 
+use crate::core::paths::{in_db, in_tests, set_apart};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -50,12 +51,6 @@ impl Uses {
     }
 }
 
-/// A spec or a test, by a directory on its path relative to the checkout:
-/// what `--dead` counts as a test's reference, and never as a way in.
-pub(super) fn in_tests(path: &str) -> bool {
-    set_apart(path, &["spec", "test", "tests"])
-}
-
 /// The classes a test case inherits, whose runner finds it.
 const TEST_CASES: [&str; 4] = [
     "Minitest::Test",
@@ -96,27 +91,6 @@ pub(super) fn runs_test_methods(tree: &Tree, fqn: &str, relative: &str) -> bool 
         || !unresolved.is_empty()
             && set_apart(relative, &["test", "tests"])
             && (file.starts_with("test_") || file.ends_with("_test.rb"))
-}
-
-/// A database's migrations and seeds, by a directory on its path relative to
-/// the checkout: run by file name, so no name built there is a way in and no
-/// constant declared there a candidate.
-pub(super) fn in_db(path: &str) -> bool {
-    set_apart(path, &["db"])
-}
-
-/// Whether a directory on `path`, the file's name aside, is one of `dirs` at
-/// the checkout's root or a nested package's (`plugins/chat/spec/`,
-/// `engines/billing/db/`). One under `lib/` or `app/` is the code's own
-/// namespace: rack-test's whole library is `lib/rack/test/`.
-fn set_apart(path: &str, dirs: &[&str]) -> bool {
-    let Some((parents, _)) = path.rsplit_once('/') else {
-        return false;
-    };
-    parents
-        .split('/')
-        .take_while(|dir| !matches!(*dir, "lib" | "app"))
-        .any(|dir| dirs.contains(&dir))
 }
 
 /// `A::B::C` and each namespace above it: `A::B`, `A`.
@@ -699,21 +673,5 @@ mod tests {
             Some("Alpha::Beta")
         );
         assert_eq!(zeitwerk_name("config/application.rb"), None);
-    }
-
-    #[test]
-    fn a_spec_directory_at_a_packages_root_makes_a_test() {
-        assert!(in_tests("spec/models/widget_spec.rb"));
-        assert!(in_tests("spec/dummy/app/models/widget.rb"));
-        assert!(in_tests("plugins/chat/spec/x_spec.rb"));
-        assert!(in_tests("plugins/chat/test/x.rb"));
-        assert!(!in_tests("app/models/spec.rb"));
-        assert!(!in_tests("lib/rack/test/utils.rb"));
-        assert!(!in_tests("app/models/test/result.rb"));
-        assert!(!in_tests("plugins/chat/lib/chat/test/x.rb"));
-        assert!(in_db("db/migrate/20240101_add_score.rb"));
-        assert!(in_db("engines/billing/db/seeds.rb"));
-        assert!(!in_db("app/models/db.rb"));
-        assert!(!in_db("lib/store/db/pool.rb"));
     }
 }
