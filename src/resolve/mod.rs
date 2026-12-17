@@ -789,7 +789,7 @@ pub(super) fn relation_model(
     }
     let reader = before.lookup(tree, &previous.name, tree.loaded_for(path))?;
     let records = reader.records.as_deref()?;
-    tree.returned_class(&reader, records)
+    tree.written_class(&reader, records)
 }
 
 /// A call that lands on a `delegate … to: :x`: the method `x`'s type runs,
@@ -877,7 +877,7 @@ pub(super) fn forwarded(
         .and_then(|reader| {
             let returns = reader.returns_for(Some(0), false)?.to_string();
             let on = (receiver.fqn.as_str(), receiver.singleton);
-            returned_on(tree, on, &reader, &returns)
+            tree.returned_on(on, &reader, &returns)
         });
     let Some(fqn) = typed else {
         return Some(residue(
@@ -2310,57 +2310,6 @@ fn let_typed(
     })
 }
 
-/// What `X.new` makes (DEC-133): an instance of `X`, unless the class side
-/// of `X` has a `new` of its own that says it returns something else — by a
-/// `sig`, or by what it returns. `None` when that is nothing the index can
-/// place, or when its paths disagree (DEC-165): `made_by_new_all` has each.
-pub(super) fn made_by_new(tree: &Tree, class: &str) -> Option<String> {
-    match made_by_new_all(tree, class).as_slice() {
-        [only] => Some(only.clone()),
-        _ => None,
-    }
-}
-
-/// Every class `X.new` can make: a `new` that returns `super` makes what the
-/// next `new` up the class side makes, down to `Class#new`'s `X` (DEC-165).
-/// Empty when a path names a class the index cannot place.
-pub(super) fn made_by_new_all(tree: &Tree, class: &str) -> Vec<String> {
-    let mut made: Vec<String> = Vec::new();
-    let mut new = tree.lookup(class, true, "new");
-    // A chain of `super`s ends at core; the bound only guards a cycle.
-    for _ in 0..8 {
-        let Some(found) = new.take() else {
-            break;
-        };
-        if crate::tree::is_core(&found.site.path) {
-            break;
-        }
-        let Some(written) = found.returns_for(None, false) else {
-            break;
-        };
-        let mut follows = false;
-        for part in written.split('|') {
-            if part == "super" {
-                follows = true;
-                continue;
-            }
-            match tree.returned_class(&found, part) {
-                Some(other) if !made.contains(&other) => made.push(other),
-                Some(_) => {}
-                None => return Vec::new(),
-            }
-        }
-        if !follows {
-            return made;
-        }
-        new = tree.after_on_class_side(class, &found, "new");
-    }
-    if !made.iter().any(|m| m == class) {
-        made.insert(0, class.to_string());
-    }
-    made
-}
-
 /// RSpec's implicit `subject`, when no group in reach writes one: an instance
 /// of the class the innermost group describes, or the module itself, as
 /// `MemoizedHelpers#subject` makes it (DEC-114).
@@ -2369,7 +2318,7 @@ fn implicit_subject(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> Opti
     let singleton = tree.kind_of(&described) != Some("class");
     let fqn = match singleton {
         true => described,
-        false => made_by_new(tree, &described)?,
+        false => tree.made_by_new(&described)?,
     };
     Some(Receiver {
         singleton,
@@ -2481,29 +2430,13 @@ fn returned_by(
     // subclass, so whether the type is a bound carries over.
     if previous.name == "new" && receiver.singleton {
         return Some(Receiver {
-            fqn: made_by_new(tree, &receiver.fqn)?,
+            fqn: tree.made_by_new(&receiver.fqn)?,
             singleton: false,
             via: "chain",
             ..receiver
         });
     }
     returned_from(tree, receiver, previous)
-}
-
-/// The class `method` returns when it declares `returns` and is called on
-/// `on`, a class and whether its class side: `instance` is that class, as its
-/// `new` makes it (DEC-897).
-pub(super) fn returned_on(
-    tree: &Tree,
-    on: (&str, bool),
-    method: &crate::tree::MethodDef,
-    returns: &str,
-) -> Option<String> {
-    match (returns, on) {
-        (crate::core::INSTANCE, (class, true)) => made_by_new(tree, class),
-        (crate::core::INSTANCE, _) => None,
-        _ => tree.returned_class(method, returns),
-    }
 }
 
 /// What `previous`'s method on `receiver` returns, when a signature says.
@@ -2514,7 +2447,7 @@ fn returned_from(tree: &Tree, receiver: Receiver, previous: &Call) -> Option<Rec
         None => tree.declared_returns(&method, previous.argc, previous.block)?,
     };
     let on = (receiver.fqn.as_str(), receiver.singleton);
-    let fqn = returned_on(tree, on, &declarer, &returns)?;
+    let fqn = tree.returned_on(on, &declarer, &returns)?;
     // `self` may be a subclass, whose own reader is the one that runs.
     if receiver.via == "self" && overridden_apart(tree, &receiver, &method, &fqn, previous) {
         return None;
@@ -2546,7 +2479,7 @@ fn overridden_apart(
             && tree.inherits(&other.owner, &receiver.fqn)
             && other
                 .returns_for(previous.argc, previous.block)
-                .and_then(|returns| tree.returned_class(other, returns))
+                .and_then(|returns| tree.written_class(other, returns))
                 .is_none_or(|class| class != returned && !tree.inherits(&class, returned))
     })
 }
@@ -2731,7 +2664,7 @@ fn from_assignments(
         if let ValueShape::New(name) = &assign.value
             && let Some(class) = class_named(tree, name, &assign.nesting)
         {
-            let made = made_by_new_all(tree, &class);
+            let made = tree.made_by_new_all(&class);
             if made.len() > 1 {
                 votes.extend(made.into_iter().map(|fqn| (fqn, false, "local:new")));
                 continue;
@@ -2857,7 +2790,7 @@ fn type_of(
     match value {
         ValueShape::New(name) => {
             let class = class_named(tree, name, nesting)?;
-            Some((made_by_new(tree, &class)?, false, "local:new"))
+            Some((tree.made_by_new(&class)?, false, "local:new"))
         }
         ValueShape::Rescued(name) => {
             Some((class_named(tree, name, nesting)?, false, "local:rescue"))
@@ -2887,7 +2820,7 @@ fn type_of(
                     type_of(tree, facts, Written::by(assign), path, depth + 1, steps + 1)?;
                 let method = tree.lookup(&owner, singleton, name)?;
                 let returns = method.declares()?;
-                let class = returned_on(tree, (&owner, singleton), &method, returns)?;
+                let class = tree.returned_on((&owner, singleton), &method, returns)?;
                 Some((class, false, "sig:step"))
             };
             stepped().or_else(|| assigned_chain(tree, facts, (*called)?, path, depth))
@@ -2904,11 +2837,11 @@ fn type_of(
             }
             let scope = tree.scope_fqn(nesting)?;
             if name == "new" && singleton {
-                return Some((made_by_new(tree, &scope)?, false, "local:new"));
+                return Some((tree.made_by_new(&scope)?, false, "local:new"));
             }
             let method = tree.lookup(&scope, singleton, name)?;
             let returns = method.declares()?;
-            let class = returned_on(tree, (&scope, singleton), &method, returns)?;
+            let class = tree.returned_on((&scope, singleton), &method, returns)?;
             Some((class, false, "sig"))
         }
         ValueShape::ConstCall { recv, name, at } => {
@@ -2918,7 +2851,7 @@ fn type_of(
             if let Some(method) = tree.lookup(&owner, true, name)
                 && let Some(returns) = method.declares()
             {
-                let class = returned_on(tree, (&owner, true), &method, returns)?;
+                let class = tree.returned_on((&owner, true), &method, returns)?;
                 return Some((class, false, "sig"));
             }
             // ActiveRecord's finders return an instance of the class they are

@@ -1306,8 +1306,7 @@ pub(super) fn delegated(
     let reader = tree.lookup(&receiver.fqn, receiver.singleton, to);
     if let Some(reader) = &reader
         && let Some(returns) = reader.returns_for(Some(0), false)
-        && let Some(fqn) =
-            super::returned_on(tree, (&receiver.fqn, receiver.singleton), reader, returns)
+        && let Some(fqn) = tree.returned_on((&receiver.fqn, receiver.singleton), reader, returns)
     {
         return Some(Delegated::To { fqn, bound: true });
     }

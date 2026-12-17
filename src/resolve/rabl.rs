@@ -261,13 +261,13 @@ fn class_of(
             let parent = class_of(tree, facts, parent, path, depth)?;
             let reader = tree.lookup(&parent, false, name)?;
             if let Some(records) = reader.records.as_deref() {
-                return tree.returned_class(&reader, records);
+                return tree.written_class(&reader, records);
             }
             let (declarer, returns) = match reader.returns_for(Some(0), false) {
                 Some(returns) => (reader.clone(), returns.to_string()),
                 None => tree.declared_returns(&reader, Some(0), false)?,
             };
-            tree.returned_class(&declarer, &returns)
+            tree.returned_on((&parent, false), &declarer, &returns)
         }
     }
 }

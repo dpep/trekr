@@ -2341,9 +2341,77 @@ impl Tree {
         self.resolve_from(written, written_nesting, None)
     }
 
-    /// The class a return type `method` declares denotes, looked up where
-    /// that type was written rather than where the method is called.
-    pub(crate) fn returned_class(&self, method: &MethodDef, written: &str) -> Option<String> {
+    /// What `X.new` makes (DEC-133): an instance of `X`, unless the class side
+    /// of `X` has a `new` of its own that says it returns something else — by a
+    /// `sig`, or by what it returns. `None` when that is nothing the index can
+    /// place, or when its paths disagree (DEC-165): `made_by_new_all` has each.
+    pub(crate) fn made_by_new(&self, class: &str) -> Option<String> {
+        match self.made_by_new_all(class).as_slice() {
+            [only] => Some(only.clone()),
+            _ => None,
+        }
+    }
+
+    /// Every class `X.new` can make: a `new` that returns `super` makes what the
+    /// next `new` up the class side makes, down to `Class#new`'s `X` (DEC-165).
+    /// Empty when a path names a class the index cannot place.
+    pub(crate) fn made_by_new_all(&self, class: &str) -> Vec<String> {
+        let mut made: Vec<String> = Vec::new();
+        let mut new = self.lookup(class, true, "new");
+        // A chain of `super`s ends at core; the bound only guards a cycle.
+        for _ in 0..8 {
+            let Some(found) = new.take() else {
+                break;
+            };
+            if corelib::is_core(&found.site.path) {
+                break;
+            }
+            let Some(written) = found.returns_for(None, false) else {
+                break;
+            };
+            let mut follows = false;
+            for part in written.split('|') {
+                if part == "super" {
+                    follows = true;
+                    continue;
+                }
+                match self.written_class(&found, part) {
+                    Some(other) if !made.contains(&other) => made.push(other),
+                    Some(_) => {}
+                    None => return Vec::new(),
+                }
+            }
+            if !follows {
+                return made;
+            }
+            new = self.after_on_class_side(class, &found, "new");
+        }
+        if !made.iter().any(|m| m == class) {
+            made.insert(0, class.to_string());
+        }
+        made
+    }
+
+    /// The class `method` returns when it declares `returns` and is called on
+    /// `on`, a class and whether its class side: `instance` is that class, as its
+    /// `new` makes it (DEC-897).
+    pub(crate) fn returned_on(
+        &self,
+        on: (&str, bool),
+        method: &MethodDef,
+        returns: &str,
+    ) -> Option<String> {
+        match (returns, on) {
+            (crate::core::INSTANCE, (class, true)) => self.made_by_new(class),
+            (crate::core::INSTANCE, _) => None,
+            _ => self.written_class(method, returns),
+        }
+    }
+
+    /// The class a type written on `method` names, looked up where it was
+    /// written rather than where the method is called. What a method
+    /// *returns* is `returned_on`'s, which a type may leave to the receiver.
+    pub(crate) fn written_class(&self, method: &MethodDef, written: &str) -> Option<String> {
         // Rails finds an association's class from the model's name
         // (`compute_type`), so `class Admin::Post` still sees `Admin::User`.
         let nesting = if matches!(
@@ -4322,10 +4390,10 @@ impl Tree {
 
     fn vote_on_return(&self, name: &str, argc: Option<u32>, block: bool) -> Option<AgreedReturn> {
         let returned = |method: &MethodDef| match method.returns_for(argc, block) {
-            Some(returns) => self.returned_class(method, returns),
+            Some(returns) => self.written_class(method, returns),
             None => self
                 .declared_returns(method, argc, block)
-                .and_then(|(declarer, returns)| self.returned_class(&declarer, &returns)),
+                .and_then(|(declarer, returns)| self.written_class(&declarer, &returns)),
         };
         let named = self.named(name);
         let (singletons, instances): (Vec<_>, Vec<_>) = named.iter().partition(|m| m.singleton);
