@@ -30,7 +30,7 @@ it can answer and hiding that in the first-query number would flatter it as
 badly as counting it as latency would condemn it.
 """
 
-import argparse, collections, json, os, random, re, select, shutil, statistics, subprocess, sys, threading, time
+import argparse, collections, json, os, queue, random, re, shutil, statistics, subprocess, sys, threading, time
 from urllib.parse import quote, unquote, urlparse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -161,6 +161,8 @@ class Lsp:
         self.settled_on = None
         self.peak_kb = 0
         self.sampling = True
+        self.inbox = queue.Queue()
+        threading.Thread(target=self._receive, daemon=True).start()
         threading.Thread(target=self._sample_rss, daemon=True).start()
 
     def _sample_rss(self):
@@ -200,8 +202,25 @@ class Lsp:
         self.proc.stdin.flush()
         return None if notify else self.id
 
-    def read(self):
-        """One message off the wire, or None at EOF."""
+    def _receive(self):
+        """Queue every message, then None at EOF.
+
+        A thread, because `select` on the pipe cannot see a message already
+        sitting in the read buffer: two sent in one write looked like one.
+        """
+        message = True
+        while message is not None:
+            try:
+                message = self._frame()
+            except (OSError, ValueError):
+                message = None
+            self.inbox.put(message)
+
+    def read(self, timeout):
+        """The next message, or None at EOF. Raises queue.Empty on a timeout."""
+        return self.inbox.get(timeout=max(timeout, 0))
+
+    def _frame(self):
         length = None
         while True:
             line = self.proc.stdout.readline()
@@ -231,15 +250,17 @@ class Lsp:
         """Send and wait for *this* id, dropping the server's own chatter."""
         want = self.send(method, params)
         deadline = time.monotonic() + self.timeout
-        while time.monotonic() < deadline:
-            message = self.read()
+        while True:
+            try:
+                message = self.read(deadline - time.monotonic())
+            except queue.Empty:
+                return None
             if message is None:
                 return None
             if message.get("id") == want:
                 return message.get("result")
             if "id" in message and "method" in message:
                 self.answer(message)
-        return None
 
     def settle(self, budget, quiet_for):
         """Wait until the server has finished preparing to answer.
@@ -248,18 +269,19 @@ class Lsp:
         in the background; Sorbet does the same. Asking before that finishes
         gets an honest empty answer to a question the engine had not been given
         a chance to answer, and publishing it would be the harness's fault
-        rather than the engine's. Ends on the first `$/progress` `end`, or on
-        silence.
+        rather than the engine's. Ends on the first `$/progress` `end`, or, if
+        no progress was ever begun, on silence.
         """
         started = last = time.monotonic()
-        heard = False
+        heard = working = False
         while time.monotonic() - started < budget:
-            ready, _, _ = select.select([self.proc.stdout], [], [], 1.0)
-            if not ready:
-                if time.monotonic() - last > quiet_for:
+            try:
+                message = self.read(1.0)
+            except queue.Empty:
+                # Quiet with a progress open is an index on a busy machine.
+                if not working and time.monotonic() - last > quiet_for:
                     break
                 continue
-            message = self.read()
             last = time.monotonic()
             heard = True
             if message is None:
@@ -267,6 +289,7 @@ class Lsp:
             if "id" in message and "method" in message:
                 self.answer(message)
             elif message.get("method") == "$/progress":
+                working = True
                 if message.get("params", {}).get("value", {}).get("kind") == "end":
                     self.settled_on = "progress"
                     break
@@ -319,9 +342,10 @@ def locations(result):
     return out
 
 
-# A file inside one gem version (the last `/gems/<name-version>/`), or inside
-# one Ruby ABI's stdlib (`/lib/ruby/3.4.0/`), named apart from where it lives.
-SHARED_FILE = [re.compile(r".*/gems/([^/]+)/(.+)$"), re.compile(r".*/lib/ruby/(\d+\.\d+\.\d+)/(.+)$")]
+# A file inside one gem version (the last `/gems/<name-version>/`, whichever
+# platform it was built for), or inside one Ruby ABI's stdlib
+# (`/lib/ruby/3.4.0/`), named apart from where it lives.
+SHARED_FILE = [re.compile(r".*/gems/([^/]+?)(?:-(?:arm64|x86_64|universal)-darwin[^/]*)?/(.+)$"), re.compile(r".*/lib/ruby/(\d+\.\d+\.\d+)/(.+)$")]
 
 
 def same_file(a, b):
