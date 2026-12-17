@@ -47,7 +47,8 @@
 - **`include A, B`, `prepend A, B` and `extend A, B` put A first**, as Ruby
   does: trekr had them reversed, and answered B's method where both define it.
   A module the class already has keeps its place, and an `extend` of what the
-  superclass already extends changes nothing.
+  superclass already extends changes nothing. The concerns a concern includes
+  go in as `ActiveSupport::Concern` sends them, one at a time.
 - **A guess for a call on a `self` trekr cannot name says 0.2, not 0.7**, where
   more than three definitions share the name: `get` in a routes file, a Rails
   helper in an RSpec example. Go to Definition no longer offers those guesses.

@@ -2133,22 +2133,38 @@ impl Tree {
         };
         self.innermost(|frame| frame.parent = parent);
 
-        let mut mixins = entry.map(EntryRef::mixins).unwrap_or_default();
-        for (how, kind) in [
-            (crate::core::Relation::Include, MixinKind::Include),
-            (crate::core::Relation::Prepend, MixinKind::Prepend),
-        ] {
-            let made = self.macro_mixins_of(fqn, how);
-            mixins.extend(made.into_iter().map(|target| (kind, target)));
-        }
-        for (kind, target) in mixins {
-            let ids = self.chain_of(&target, out);
-            self.innermost(|frame| match kind {
-                MixinKind::Prepend => mix_in(&mut frame.prepends, ids, &[], &[]),
-                MixinKind::Include => {
-                    mix_in(&mut frame.includes, ids, &frame.prepends, &frame.parent)
-                }
-            });
+        // A concern leaves the concerns it includes to whoever includes it.
+        let applies = !self.is_concern(fqn);
+        for (kind, target) in self.mixins_of(fqn) {
+            let Some(module) = self.mixed_module(&target, out) else {
+                continue;
+            };
+            let mut steps = Vec::new();
+            if applies && self.is_concern(&module) {
+                let mut met = HashSet::from([fqn.to_string()]);
+                self.concern_steps(&module, &mut met, &mut steps, out);
+            } else {
+                steps.push((module, None));
+            }
+            for (module, own) in steps {
+                // Concern asks `base < self` first, so a second is a no-op.
+                let there = |frame: &mut Frame| {
+                    [&frame.prepends, &frame.includes, &frame.parent]
+                        .iter()
+                        .any(|list| list.iter().any(|id| id.as_str() == module))
+                };
+                let ids = match own {
+                    Some(_) if self.innermost(there) => continue,
+                    Some(own) => own,
+                    None => self.sub_chain(&module, out),
+                };
+                self.innermost(|frame| match kind {
+                    MixinKind::Prepend => mix_in(&mut frame.prepends, ids, &[], &[]),
+                    MixinKind::Include => {
+                        mix_in(&mut frame.includes, ids, &frame.prepends, &frame.parent)
+                    }
+                });
+            }
         }
 
         self.innermost(|frame| {
@@ -2158,6 +2174,55 @@ impl Tree {
             chain.append(&mut frame.parent);
             chain
         })
+    }
+
+    /// What `fqn` includes and prepends, as written, oldest first; a macro's
+    /// come after what the body writes.
+    fn mixins_of(&self, fqn: &str) -> Vec<(MixinKind, Written<'_>)> {
+        let entry = self.names.get(fqn);
+        let mut mixins = entry.map(EntryRef::mixins).unwrap_or_default();
+        for (how, kind) in [
+            (crate::core::Relation::Include, MixinKind::Include),
+            (crate::core::Relation::Prepend, MixinKind::Prepend),
+        ] {
+            let made = self.macro_mixins_of(fqn, how);
+            mixins.extend(made.into_iter().map(|target| (kind, target)));
+        }
+        mixins
+    }
+
+    /// The mixins an `include` of `concern` makes, in the order they run, each
+    /// with the chain it brings: `ActiveSupport::Concern` mixes the concerns
+    /// this one includes into the base first, one `include` each, and then the
+    /// module with only its plain mixins behind it.
+    fn concern_steps(
+        &self,
+        concern: &str,
+        met: &mut HashSet<String>,
+        steps: &mut Vec<(String, Option<Vec<Fqn>>)>,
+        out: &mut Ancestry,
+    ) {
+        if !met.insert(concern.to_string()) {
+            return;
+        }
+        let (mut prepends, mut includes) = (Vec::new(), Vec::new());
+        for (kind, target) in self.mixins_of(concern) {
+            let Some(module) = self.mixed_module(&target, out) else {
+                continue;
+            };
+            if self.is_concern(&module) {
+                self.concern_steps(&module, met, steps, out);
+                continue;
+            }
+            let ids = self.sub_chain(&module, out);
+            match kind {
+                MixinKind::Prepend => mix_in(&mut prepends, ids, &[], &[]),
+                MixinKind::Include => mix_in(&mut includes, ids, &prepends, &[]),
+            }
+        }
+        prepends.push(concern.into());
+        prepends.append(&mut includes);
+        steps.push((concern.to_string(), Some(prepends)));
     }
 
     /// The frame `linearize` is working in: the last one, since every frame
@@ -2191,21 +2256,14 @@ impl Tree {
             && self.names.contains(OBJECT)
     }
 
-    /// One mixin or superclass target: its own whole chain, or nothing plus a
-    /// note that we could not see it.
-    fn chain_of(&self, target: &Written, out: &mut Ancestry) -> Vec<Fqn> {
-        match self.resolve_lexical(target.name, &target.nesting) {
-            Some(fqn) => {
-                let fqn = self.namespace_of(&fqn);
-                self.sub_chain(&fqn, out)
-            }
-            // `class Widget < ActiveRecord::Base` in a checkout with no gems
-            // indexed. The chain stops here, and the answer says so.
-            None => {
-                out.note_unresolved(target.name);
-                Vec::new()
-            }
+    /// The module a mixin names, or nothing plus a note that the index does
+    /// not hold it: the chain is short there, and the answer says so.
+    fn mixed_module(&self, target: &Written, out: &mut Ancestry) -> Option<String> {
+        let found = self.resolve_lexical(target.name, &target.nesting);
+        if found.is_none() {
+            out.note_unresolved(target.name);
         }
+        found.map(|fqn| self.namespace_of(&fqn))
     }
 
     /// The constant a superclass as written names, looked up as Ruby looks

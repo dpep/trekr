@@ -19510,6 +19510,13 @@ three reasons:
   its superclass has already ran the module's method over the superclass's own.
   It is built by the same rule now, and reaches `Object`'s own class methods.
 
+**A concern is not one chain.** `ActiveSupport::Concern` holds back the
+concerns a concern includes, mixes each into the base by its own `include`, and
+then mixes in the module with only its plain mixins behind it; and it skips a
+concern the base has already. Taken as one chain, a plain module the class
+already had pulled the others behind it. `concern_steps` gives the includes as
+they run.
+
 **Left:** a module given a mixin after it was itself mixed in. Ruby 3 adds the
 new one to the classes that have it, sometimes a second time, which depends on
 load order, and no file says that. It is every one of the 399 small programs
@@ -19553,6 +19560,11 @@ does any other block inside (`on(:event) { … }`).
 
 `initializer do` stays out: DEC-098 measured one whose mixin landed after the
 class had been used.
+
+Its mixin goes in after every one sent as the files load, whichever file sorts
+first. Two blocks by those names are not at boot: a model's `after_initialize`
+(written in a class, or sent to one), which runs for each record, and one that
+leaves early (`next unless …`), whose mixins may never go in.
 
 **Counted** on the gold sets. discourse: 5,123 sites right to 5,139, and 909
 whose method was nowhere in the answer to 905; mastodon 3,766 to 3,768. One
