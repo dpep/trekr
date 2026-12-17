@@ -670,8 +670,7 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
     // the includer's modules defines is one it can reach: a module calling
     // what it expects its includer to provide.
     if receiver.via == "self"
-        && !receiver.singleton
-        && !query.singleton
+        && receiver.singleton == query.singleton
         && !matches
         && tree.kind_of(&receiver.fqn) == Some("module")
         && target.is_some_and(|target| {

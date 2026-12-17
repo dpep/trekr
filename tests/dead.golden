@@ -24,6 +24,7 @@
 1045-object-class-eval-is-one-method-with-a-top-level-def cb310a3ba5d89fef
 1064-a-module-mixed-in-at-boot-is-used 7e93f2a453bfbe46
 1065-routes-read-in-part-say-so 48b5e9b27c86974e
+1068-a-concerns-included-block-calls-its-includers-class f44fa3dfe49001dc
 122-a-class-eval-string-is-read-as-code 3977f0a5676a712e
 126-a-call-typed-as-an-ancestor-reaches-an-override d7bfdab23ce13b00
 130-a-string-of-code-is-read-with-the-names-it-is-handed 1fba2bb7631967d1
@@ -35,7 +36,7 @@
 315-dead-says-what-it-cannot-see b33e15b4d6454ae1
 316-an-aliases-calls-reach-its-target 23a4138469eb4187
 340-a-symbol-an-option-names-is-a-reference fb4c8d88f3427957
-342-a-block-rails-runs-on-the-instance-calls-the-instance 089b4378c52a1cb3
+342-a-block-rails-runs-on-the-instance-calls-the-instance d0828917a54618eb
 343-a-symbol-read-as-no-name-is-said e4ed82a1f4f996aa
 344-a-route-reaches-a-controller-action 537859ccceaa554a
 345-routes-not-all-read-are-said a3d92d55d8d5a4e4

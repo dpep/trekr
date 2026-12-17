@@ -82,6 +82,10 @@
 - `--dead` no longer calls a module unused that mixes itself into a class in a
   `to_prepare` or `after_initialize` block, and says when a `scope module:`
   built at runtime hides which controllers its routes reach.
+- **`--dead` counts a call from a concern's `included do` or `prepended do`**
+  as a possible call of the class method an includer inherits there
+  (`before_save_hook { … }` on the app's base class): it was `unreferenced`,
+  clear, and `--refs` excluded the call.
 - **`render :edit` goes to the template**, not to the action of that name.
 - A route helper's plain answer names the action it runs on a second line,
   and a helper no route makes says so. `--ancestors` says where the chain is
