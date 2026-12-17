@@ -192,7 +192,7 @@ fn locate(
         };
         def::reach(template, &facts, &located.root, &located.relative, tree).map(Some)
     })?;
-    let (located, sites, name_len) = match (subject, located) {
+    let locations: Vec<Location> = match (subject, located) {
         (Subject::Require(require), _) => {
             crate::usage::flag("require");
             let required = required(session, &file, require);
@@ -219,13 +219,20 @@ fn locate(
             }
             let written = position::at_facts(&facts, at.line, at.col);
             let len = written.map_or(0, |under| last_segment(under.name()).len());
-            let sites = reached.files.into_iter().map(|file| (file, 1, 1)).collect();
-            (located, sites, len)
+            let root = &located.root;
+            let files = reached.files.iter();
+            files
+                .filter_map(|file| location(root, file, 1, 1, len, None))
+                .collect()
         }
         (Subject::Fact(under), Some(located)) => {
             let len = last_segment(under.name()).len();
             let sites = resolve_at(session, &located, &facts, under, asked)?;
-            (located, sites, len)
+            let root = &located.root;
+            let sites = sites.iter();
+            sites
+                .filter_map(|s| location(root, &s.path, s.line, s.col, len, None))
+                .collect()
         }
         // `super` and a symbol name no definition to go to, and an editor
         // never snaps (DEC-036).
@@ -234,10 +241,6 @@ fn locate(
             return Ok(None);
         }
     };
-    let locations: Vec<Location> = sites
-        .into_iter()
-        .filter_map(|(p, line, col)| location(&located.root, &p, line, col, name_len, None))
-        .collect();
     Ok((!locations.is_empty()).then_some(GotoDefinitionResponse::Array(locations)))
 }
 
@@ -490,7 +493,7 @@ fn resolve_at(
     facts: &crate::core::Facts,
     under: Under,
     asked: Asked,
-) -> anyhow::Result<Vec<(String, u32, u32)>> {
+) -> anyhow::Result<Vec<crate::tree::Site>> {
     let path = located.relative.clone();
     let unresolved = session.unresolved;
     Ok(match under {
@@ -509,15 +512,11 @@ fn resolve_at(
                 }
                 _ => Vec::new(),
             };
-            let sites = if signatures.is_empty() {
+            if signatures.is_empty() {
                 vec![here]
             } else {
                 signatures.into_iter().map(|at| at.site).collect()
-            };
-            sites
-                .into_iter()
-                .map(|site| (site.path, site.line, site.col))
-                .collect()
+            }
         }
         Under::Constant(reference) => {
             let sites = session
@@ -528,9 +527,6 @@ fn resolve_at(
                 super::miss::why(format!("constant `{}` not found", reference.name));
             }
             locations::answering(asked, sites, |site| ((), site))
-                .into_iter()
-                .map(|site| (site.path, site.line, site.col))
-                .collect()
         }
         Under::Call(call) => {
             let answer = method_answer(session, located, facts, &call)?;
@@ -541,7 +537,7 @@ fn resolve_at(
                 // method it reaches — and a signature is only its own's.
                 locations::answering(asked, sites, |at| (at.method.clone(), &at.site))
                     .into_iter()
-                    .map(|at| (at.site.path, at.site.line, at.site.col))
+                    .map(|at| at.site)
                     .collect()
             } else {
                 // Residue is not "nothing known": the ranked candidates are an
@@ -559,7 +555,7 @@ fn resolve_at(
                 candidates
                     .into_iter()
                     .take(MAX_GUESSES.min(keep))
-                    .map(|candidate| (candidate.site.path, candidate.site.line, candidate.site.col))
+                    .map(|candidate| candidate.site)
                     .collect()
             }
         }
