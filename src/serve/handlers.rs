@@ -605,8 +605,9 @@ pub(super) fn index_free(why: &str) -> bool {
 }
 
 /// A call answer short of certain is counted `uncertain`, with its reason
-/// noted for the miss log — the same rule for definition and hover.
-fn note_uncertain(answer: &crate::resolve::MethodAnswer) {
+/// noted for the miss log — the same rule for definition, hover and
+/// signature help.
+pub(super) fn note_uncertain(answer: &crate::resolve::MethodAnswer) {
     use crate::tree::Status;
     if answer.status == Status::Resolved && answer.confidence >= crate::usage::LOW_CONFIDENCE {
         return;
@@ -1853,7 +1854,7 @@ fn hover_call(
     call: &crate::core::Call,
 ) -> anyhow::Result<Card> {
     let root = &located.root;
-    let landed = match landed(session, located, facts, call)? {
+    let landed = match landed(session, located, facts, call, note_uncertain)? {
         Ok(landed) => landed,
         Err(words) => {
             return Ok(Card {
@@ -1917,18 +1918,20 @@ impl Landed {
     }
 }
 
-/// Where a call lands, or a residue in words.
+/// Where a call lands, or a residue in words. `note` sees the answer: how
+/// sure it is, is the request's own outcome only where it is what was asked.
 pub(super) fn landed(
     session: &mut Session,
     located: &Located,
     facts: &crate::core::Facts,
     call: &crate::core::Call,
+    note: fn(&crate::resolve::MethodAnswer),
 ) -> anyhow::Result<Result<Landed, String>> {
     use crate::tree::Status;
     let root = &located.root;
     let tree = session.tree(root)?;
     let answer = crate::resolve::method_at(tree, facts, call, &located.relative);
-    note_uncertain(&answer);
+    note(&answer);
     // An `X.new` lands on the `initialize` it runs (DEC-541): that is the
     // method to describe, not an `X#new` no class defines.
     let (name, _) = crate::resolve::asked_at(tree, call, &answer);

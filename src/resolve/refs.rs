@@ -646,7 +646,7 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
     // `self` is typed as the class the call is written in, but runs as any
     // subclass: Base#run calling `setup` reaches Child#setup. The template
     // method pattern, and a hook the base never defines is the same shape.
-    if receiver.via == "self"
+    if receiver.on_self()
         && !matches
         && target.is_some_and(|target| {
             receiver.singleton == query.singleton && tree.inherits(target, &receiver.fqn)

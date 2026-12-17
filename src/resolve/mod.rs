@@ -49,22 +49,25 @@ pub(super) struct Receiver {
 }
 
 impl Receiver {
+    /// Is this the `self` of a method of its class, so perhaps a subclass's?
+    /// A component's template is compiled into one (DEC-644).
+    pub(super) fn on_self(&self) -> bool {
+        matches!(self.via, "self" | "sidecar")
+    }
+
     /// The method this receiver runs: through `self`'s chain when the
-    /// receiver is the scope the call is written in (DEC-105). `tests` is
-    /// whether what the tests mix in is loaded (DEC-896).
+    /// receiver is the scope the call is written in (DEC-105).
     pub(super) fn lookup(
         &self,
         tree: &Tree,
         name: &str,
         loaded: Loaded,
     ) -> Option<crate::tree::MethodDef> {
-        let on_self = matches!(self.via, "self" | "sidecar");
+        let on_self = self.on_self();
         if loaded == Loaded::Tests && !matches!(self.via, "view" | "rabl" | "main") {
             return tree.lookup_loaded(&self.fqn, self.singleton, name, on_self, loaded);
         }
         match self.via {
-            // A component's template is compiled into a method of it, so it
-            // calls as its body does: private methods too (DEC-644).
             _ if on_self => tree.lookup_self(&self.fqn, self.singleton, name),
             // A view's `self`: the app's helpers, then ActionView's — or the
             // controller a `helper_method` sends the name to (DEC-521).
@@ -336,9 +339,9 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
                     {
                         sites.push(MethodSite::bare(at));
                     }
-                    let overrides = match receiver.via {
-                        "self" => self_overrides(tree, &receiver, &call.name, &found),
-                        _ => Vec::new(),
+                    let overrides = match receiver.on_self() {
+                        true => self_overrides(tree, &receiver, &call.name, &found),
+                        false => Vec::new(),
                     };
                     MethodAnswer {
                         status: if receiver.ambiguous || !overrides.is_empty() {
@@ -2423,10 +2426,9 @@ fn returned_by(
     {
         return Some(Receiver {
             singleton: true,
-            via: if receiver.via == "self" {
-                "self"
-            } else {
-                "chain"
+            via: match receiver.on_self() {
+                true => receiver.via,
+                false => "chain",
             },
             ..receiver
         });
@@ -2454,7 +2456,7 @@ fn returned_from(tree: &Tree, receiver: Receiver, previous: &Call) -> Option<Rec
     let on = (receiver.fqn.as_str(), receiver.singleton);
     let fqn = tree.returned_on(on, &declarer, &returns)?;
     // `self` may be a subclass, whose own reader is the one that runs.
-    if receiver.via == "self" && overridden_apart(tree, &receiver, &method, &fqn, previous) {
+    if receiver.on_self() && overridden_apart(tree, &receiver, &method, &fqn, previous) {
         return None;
     }
     Some(Receiver {

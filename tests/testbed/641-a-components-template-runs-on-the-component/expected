@@ -11,3 +11,7 @@ dead app/components/badge_component.rb BadgeComponent#badge_text=single-caller~
 dead app/components/gadget.rb Gadget#label=unreferenced~template Gadget#title=unreferenced~
 refs CardComponent#title confirmed=1
 hover app/components/badge_component.html.erb:1:11 Defined in
+# Its `self` may be a subclass that overrides the method, as in the class's
+# own methods.
+def app/components/chip_component.html.erb:1:5 status=ambiguous owner=ChipComponent via=sidecar
+refs LoudChipComponent#label possible=2 confirmed=0

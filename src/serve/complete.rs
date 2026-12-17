@@ -272,6 +272,10 @@ pub(crate) fn completion(
                 }
                 incomplete |= bases.count() > MIXERS_OFFERED;
             } else if call.nesting.is_empty()
+                && let Some(class) = tree.sidecar_class(&located.relative)
+            {
+                add_methods(&mut list, tree, members, &class, false, true, 1);
+            } else if call.nesting.is_empty()
                 && let Some(engine) = view_self(&located.relative)
             {
                 // A template's `self` is its view context (DEC-521): what
@@ -279,7 +283,13 @@ pub(crate) fn completion(
                 add_view_context(&mut list, tree, members, engine);
             } else if let Some(fqn) = tree.scope_fqn(&call.nesting) {
                 let fqn = tree.variant_at(&fqn, &located.relative);
-                add_methods(&mut list, tree, members, &fqn, call.singleton, true, 1);
+                // A callback's block is in the class body and runs on an
+                // instance.
+                let singleton =
+                    crate::resolve::receiver_type(tree, &facts, &call, &located.relative)
+                        .filter(|receiver| receiver.fqn == fqn)
+                        .map_or(call.singleton, |receiver| receiver.singleton);
+                add_methods(&mut list, tree, members, &fqn, singleton, true, 1);
                 // In a module `self` is what mixes it in — an `included do`
                 // block, an `on_load` hook's body, a module method — so the
                 // mixers' methods are callable too, after the module's own
@@ -287,7 +297,7 @@ pub(crate) fn completion(
                 if tree.kind_of(&fqn) == Some("module") {
                     let mixers = tree.mixers_of(&fqn);
                     for class in mixers.iter().take(MIXERS_OFFERED) {
-                        add_methods(&mut list, tree, members, class, call.singleton, true, 2);
+                        add_methods(&mut list, tree, members, class, singleton, true, 2);
                     }
                     incomplete |= mixers.len() > MIXERS_OFFERED;
                 }

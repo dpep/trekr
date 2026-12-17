@@ -4627,6 +4627,51 @@ fn completion_in_a_module_offers_what_its_includers_have() {
 /// it on that class's instances, so a bare word there completes from the
 /// class's methods, not `Object`'s (DEC-214).
 #[test]
+fn completion_in_a_callbacks_block_offers_the_instances_methods() {
+    let source = concat!(
+        "class PostsController\n",         // 0
+        "  def self.authorize_all; end\n", // 1
+        "  def authorize!; end\n",         // 2
+        "  before_action do\n",            // 3
+        "    auth\n",                      // 4
+        "  end\n",                         // 5
+        "  auth\n",                        // 6
+        "end\n",                           // 7
+    );
+    let (dir, mut session) = completion_session("complete-callback", source);
+    let (labels, _) = complete(&mut session, &dir, source, 4, 2);
+    assert_eq!(labels, ["authorize!"], "in the block");
+    let (labels, _) = complete(&mut session, &dir, source, 6, 3);
+    assert_eq!(labels, ["authorize_all"], "in the class body");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_completion_that_asks_for_keywords_is_not_counted_uncertain() {
+    let source = "class Widget\n  def save(now:); end\nend\nclass Job\n  def save(now:); end\nend\ndef go(thing)\n  nothing = 1\n  thing.save(no)\nend\n";
+    let (dir, db, mut session) = indexed_session("complete-counted", source);
+    session.request(
+        "textDocument/completion",
+        serde_json::json!({
+            "textDocument": {"uri": uri_of(&dir, "app.rb")},
+            "position": {"line": 8, "character": 15},
+        }),
+    );
+    session.stop();
+    let rows = usage_rows(&db);
+    let completions = |outcome: &str| {
+        let matching = [
+            ("feature", "completion".into()),
+            ("outcome", outcome.to_string().into()),
+        ];
+        counted(&rows, &matching)
+    };
+    assert_eq!(completions("uncertain"), 0, "{rows:?}");
+    assert!(completions("hit") > 0, "{rows:?}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn completion_in_an_on_load_block_offers_the_hooked_classs_methods() {
     let source = concat!(
         "module ActiveSupport\n",                                // 0

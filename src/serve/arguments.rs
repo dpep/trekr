@@ -274,6 +274,7 @@ fn definition_of(
     path: &str,
     text: &str,
     open: &OpenCall,
+    note: fn(&crate::resolve::MethodAnswer),
 ) -> anyhow::Result<Option<(Landed, handlers::Described)>> {
     let facts: Facts = crate::extract::extract_file(path, text.as_bytes());
     let before = text.as_bytes().get(..open.name).unwrap_or_default();
@@ -296,7 +297,7 @@ fn definition_of(
     };
     // More may follow, so the count so far rules no method out.
     call.argc = None;
-    let Ok(landed) = handlers::landed(session, located, &facts, &call)? else {
+    let Ok(landed) = handlers::landed(session, located, &facts, &call, note)? else {
         return Ok(None);
     };
     let described = landed.describe(session, &located.root);
@@ -353,7 +354,8 @@ pub(super) fn keywords(
         return none;
     }
     let patched = with(text, word, &argument);
-    let Some((landed, described)) = definition_of(session, located, path, &patched, &open)? else {
+    let Some((landed, described)) = definition_of(session, located, path, &patched, &open, |_| ())?
+    else {
         return none;
     };
     let takes = &described.takes;
@@ -413,7 +415,14 @@ pub(crate) fn signature_help(
     let Some(located) = session.locate_query(&path) else {
         return Ok(None);
     };
-    let Some((landed, described)) = definition_of(session, &located, &name, &patched, &open)?
+    let Some((landed, described)) = definition_of(
+        session,
+        &located,
+        &name,
+        &patched,
+        &open,
+        handlers::note_uncertain,
+    )?
     else {
         return Ok(None);
     };

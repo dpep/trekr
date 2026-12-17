@@ -14305,7 +14305,8 @@ The first is a path rule plus one lookup: a class whose last segment
 folds to the stem and that the index places in that file
 (`tree::views::sidecars`, `Tree::sidecar_class`). A bare call there is a
 call on `self` in a method of the class (`resolved_via: sidecar`): it
-finds private methods, and `--refs`/`--dead` tier it as typed. It needs
+finds private methods, is `ambiguous` where a subclass overrides the one it
+finds, and `--refs`/`--dead` tier it as typed. It needs
 no ViewComponent indexed and covers any sidecar convention; with
 ViewComponent's own chain missing, a call of one of its helpers says
 what was checked, as any call on a class with an unindexed ancestor.
