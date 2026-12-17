@@ -741,8 +741,14 @@ impl Chain {
 /// then singleton.
 type Owners = HashMap<String, [Vec<usize>; 2]>;
 
-/// A lookup, as `lookup_along` keys it: (fqn, singleton, name, as_self,
-/// placing).
+/// Which of a checkout's files are loaded where a call runs: a test's has
+/// the app's and what the tests mix in and reopen over them (DEC-896).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Loaded {
+    App,
+    Tests,
+}
+
 /// The stdlib's Singleton modules, each with the module its `included` hook
 /// extends the class with: named by a method, where no reader of the hook
 /// finds it (DEC-897).
@@ -754,7 +760,15 @@ const SINGLETONS: [(&str, &str); 2] = [
     ),
 ];
 
-type LookupKey = (String, bool, String, bool, bool, bool);
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct LookupKey {
+    fqn: String,
+    singleton: bool,
+    name: String,
+    as_self: bool,
+    loaded: Loaded,
+    placing: bool,
+}
 
 /// A call to a name, as `agreed_return` keys it: (name, argc, block).
 type ReturnKey = (String, Option<u32>, bool);
@@ -3940,36 +3954,25 @@ impl Tree {
     /// chain that defines the name. Ruby's own rule, so within the indexed set
     /// this is exact rather than a guess.
     pub(crate) fn lookup(&self, fqn: &str, singleton: bool, name: &str) -> Option<MethodDef> {
-        self.lookup_along(fqn, singleton, name, false, false)
+        self.lookup_loaded(fqn, singleton, name, false, Loaded::App)
     }
 
     /// `lookup` for a call on `self` written in `fqn`'s body (DEC-105).
     pub(crate) fn lookup_self(&self, fqn: &str, singleton: bool, name: &str) -> Option<MethodDef> {
-        self.lookup_along(fqn, singleton, name, true, false)
+        self.lookup_loaded(fqn, singleton, name, true, Loaded::App)
     }
 
-    /// `lookup`, or `lookup_self`, for a call written in a test, which runs
-    /// with what the tests mix in and reopen loaded.
-    pub(crate) fn lookup_in_tests(
+    /// `lookup`, or `lookup_self`, with what is `loaded`.
+    pub(crate) fn lookup_loaded(
         &self,
         fqn: &str,
         singleton: bool,
         name: &str,
         as_self: bool,
-    ) -> Option<MethodDef> {
-        self.lookup_along(fqn, singleton, name, as_self, true)
-    }
-
-    fn lookup_along(
-        &self,
-        fqn: &str,
-        singleton: bool,
-        name: &str,
-        as_self: bool,
-        tests: bool,
+        loaded: Loaded,
     ) -> Option<MethodDef> {
         let defs = self.ensure(name);
-        self.landing(fqn, singleton, name, as_self, tests)
+        self.landing(fqn, singleton, name, as_self, loaded)
             .map(|landing| land(&defs, &landing))
     }
 
@@ -3979,21 +3982,21 @@ impl Tree {
         singleton: bool,
         name: &str,
         as_self: bool,
-        tests: bool,
+        loaded: Loaded,
     ) -> Option<Landing> {
         let defs = self.ensure(name);
-        let key = (
-            fqn.to_string(),
+        let key = LookupKey {
+            fqn: fqn.to_string(),
             singleton,
-            name.to_string(),
+            name: name.to_string(),
             as_self,
-            tests,
-            self.placing(),
-        );
+            loaded,
+            placing: self.placing(),
+        };
         if let Some(found) = self.lookups.get(&key) {
             return found;
         }
-        let found = self.look_along(&defs, fqn, singleton, name, as_self, tests);
+        let found = self.look_along(&defs, fqn, singleton, name, as_self, loaded);
         self.lookups.publish(key, found)
     }
 
@@ -4004,7 +4007,7 @@ impl Tree {
         singleton: bool,
         name: &str,
         as_self: bool,
-        tests: bool,
+        loaded: Loaded,
     ) -> Option<Landing> {
         // A split name asked about as itself runs whichever variant is loaded,
         // so it has an answer only when every variant gives the same one.
@@ -4012,7 +4015,7 @@ impl Tree {
         if !variants.is_empty() {
             let found: Vec<Option<Landing>> = variants
                 .iter()
-                .map(|variant| self.landing(variant, singleton, name, as_self, tests))
+                .map(|variant| self.landing(variant, singleton, name, as_self, loaded))
                 .collect();
             let first = found.first()?.as_ref()?;
             let site = &defs.at(first).site;
@@ -4029,7 +4032,7 @@ impl Tree {
         // The app runs without its tests: a helper they mix in over a method,
         // or a class they reopen, is not what its calls reach (DEC-896). A
         // class only the tests define has nothing but theirs.
-        if !tests
+        if loaded == Loaded::App
             && found
                 .as_ref()
                 .is_some_and(|l| self.is_test(&defs.at(l).site))
@@ -4041,13 +4044,21 @@ impl Tree {
         found.or_else(|| self.made_along(&chain, name))
     }
 
+    /// What a call written in `path` runs with.
+    pub(crate) fn loaded_for(&self, path: &str) -> Loaded {
+        match self.in_tests(path) {
+            true => Loaded::Tests,
+            false => Loaded::App,
+        }
+    }
+
     fn is_test(&self, site: &Site) -> bool {
         self.in_tests(&site.path)
     }
 
     /// Is this file, as a site or relative to the checkout, in one of the
     /// checkout's test directories?
-    pub(crate) fn in_tests(&self, path: &str) -> bool {
+    fn in_tests(&self, path: &str) -> bool {
         let relative = path
             .strip_prefix(&self.root)
             .map_or(path, |rest| rest.trim_start_matches('/'));

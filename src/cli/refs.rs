@@ -404,11 +404,7 @@ fn gather_constructions(
     let owner = target.unwrap_or_default();
     // What an `initialize` is defined on is not asked: `--dead` reports none
     // defined on an object, and the calls here are `super`s and `new`s.
-    let asked = refs::Target {
-        query,
-        owner: target,
-        on: Vec::new(),
-    };
+    let asked = refs::Target::new(tree, query, target, Vec::new());
     let mut found = Vec::new();
     let mut counts = refs::Counts::default();
     let keep = |counts: &mut refs::Counts,

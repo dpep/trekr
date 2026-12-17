@@ -22,7 +22,7 @@ pub(crate) mod views;
 pub(crate) const RABL_ENGINE: &str = rabl::ENGINE;
 
 use crate::core::{Assign, Call, Def, Facts, Pos, RecvShape, RecvValue, ValueShape, rspec, ruby};
-use crate::tree::{Kind, Site, Status, Tree};
+use crate::tree::{Kind, Loaded, Site, Status, Tree};
 use serde::Serialize;
 
 /// How the receiver's type was established, and how strongly.
@@ -56,11 +56,11 @@ impl Receiver {
         &self,
         tree: &Tree,
         name: &str,
-        tests: bool,
+        loaded: Loaded,
     ) -> Option<crate::tree::MethodDef> {
         let on_self = matches!(self.via, "self" | "sidecar");
-        if tests && !matches!(self.via, "view" | "rabl" | "main") {
-            return tree.lookup_in_tests(&self.fqn, self.singleton, name, on_self);
+        if loaded == Loaded::Tests && !matches!(self.via, "view" | "rabl" | "main") {
+            return tree.lookup_loaded(&self.fqn, self.singleton, name, on_self, loaded);
         }
         match self.via {
             // A component's template is compiled into a method of it, so it
@@ -280,15 +280,15 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
         return symbol_answer(tree, facts, call, target, path);
     }
     let shape = call.recv.as_str();
-    let tests = tree.in_tests(path);
-    match receiver_of(tree, facts, call, path).map(|r| rival_with(tree, call, r, tests)) {
+    let loaded = tree.loaded_for(path);
+    match receiver_of(tree, facts, call, path).map(|r| rival_with(tree, call, r, loaded)) {
         Some(receiver) => {
             if let Some(predicate) = &call.stands_for
                 && answered_by_matchers(tree, &receiver, &call.name)
             {
                 return predicate_answer(tree, facts, call, predicate, path);
             }
-            match lookup_on(tree, call, &receiver, tests)
+            match lookup_on(tree, call, &receiver, loaded)
                 .map(|found| initialize_for(tree, call, &receiver, &found).unwrap_or(found))
                 .or_else(|| constructed_without_core(tree, call, &receiver))
             {
@@ -679,9 +679,9 @@ pub(super) fn lookup_on(
     tree: &Tree,
     call: &Call,
     receiver: &Receiver,
-    tests: bool,
+    loaded: Loaded,
 ) -> Option<crate::tree::MethodDef> {
-    let found = receiver.lookup(tree, &call.name, tests)?;
+    let found = receiver.lookup(tree, &call.name, loaded)?;
     if receiver.via != "scope" || !crate::tree::is_core(&found.site.path) {
         return Some(found);
     }
@@ -787,7 +787,7 @@ pub(super) fn relation_model(
     if let Some(model) = relation_model(tree, facts, previous, path, &before, depth + 1) {
         return Some(model);
     }
-    let reader = before.lookup(tree, &previous.name, tree.in_tests(path))?;
+    let reader = before.lookup(tree, &previous.name, tree.loaded_for(path))?;
     let records = reader.records.as_deref()?;
     tree.returned_class(&reader, records)
 }
@@ -2159,7 +2159,7 @@ fn keeps_self(tree: &Tree, facts: &Facts, owner: &Call, path: &str) -> bool {
     let rubys =
         |site: &crate::tree::Site| crate::tree::is_core(&site.path) || tree.in_stdlib(&site.path);
     match receiver_of(tree, facts, owner, path) {
-        Some(receiver) => lookup_on(tree, owner, &receiver, tree.in_tests(path))
+        Some(receiver) => lookup_on(tree, owner, &receiver, tree.loaded_for(path))
             .is_some_and(|found| rubys(&found.site)),
         // An untyped value's method: an iterator, when Ruby has one by the name.
         None => tree
@@ -3170,8 +3170,8 @@ impl MethodAnswer {
 /// A receiver whose writes disagree, when the type they most agree on lacks
 /// the name and another has it: that one, still ambiguous, since the value
 /// may be either (DEC-165).
-pub(super) fn rival_with(tree: &Tree, call: &Call, receiver: Receiver, tests: bool) -> Receiver {
-    if receiver.rivals.is_empty() || lookup_on(tree, call, &receiver, tests).is_some() {
+pub(super) fn rival_with(tree: &Tree, call: &Call, receiver: Receiver, loaded: Loaded) -> Receiver {
+    if receiver.rivals.is_empty() || lookup_on(tree, call, &receiver, loaded).is_some() {
         return receiver;
     }
     let Some(at) = receiver
