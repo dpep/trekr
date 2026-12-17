@@ -1896,6 +1896,105 @@ struct Mention {
     col: u32,
     /// `read` or `write`.
     kind: &'static str,
+    /// What a write is, and whether `initialize` makes it.
+    #[serde(skip)]
+    set: Option<crate::extract::vars::Binding>,
+    #[serde(skip)]
+    constructs: bool,
+}
+
+impl Mention {
+    fn of(path: &str, text: &[u8], found: &crate::extract::vars::Occurrence) -> Mention {
+        let at = crate::extract::LineIndex::new(text).pos(found.span.start);
+        Mention {
+            path: path.to_string(),
+            line: at.line,
+            col: at.col,
+            kind: if found.is_write() { "write" } else { "read" },
+            set: found.write,
+            constructs: found.method.as_deref() == Some("initialize"),
+        }
+    }
+}
+
+/// Every mention of an instance or class variable in the files that open its
+/// class or an ancestor (`query::variables`), `path`'s own from `source`.
+/// `None` when the class cannot be named, and that file is all there is.
+fn class_mentions(
+    tree: &crate::tree::Tree,
+    path: &str,
+    source: &[u8],
+    here: &crate::extract::vars::Vars,
+    want: &crate::extract::vars::Occurrence,
+) -> Option<Vec<Mention>> {
+    let scope = crate::query::variables::ClassScope::of(tree, path, here.owner(want)?, want.sigil)?;
+    let mentions = |file: &str, text: &[u8], vars: &crate::extract::vars::Vars| {
+        scope
+            .mentions(vars, want, |nesting| scope.holds(tree, nesting))
+            .into_iter()
+            .map(|o| Mention::of(file, text, o))
+            .collect::<Vec<_>>()
+    };
+    let mut rows = mentions(path, source, here);
+    for other in scope.files.iter().filter(|other| *other != path) {
+        let Ok(raw) = crate::scan::read_source(other) else {
+            continue;
+        };
+        let text = crate::extract::ruby_source(other, &raw);
+        rows.extend(mentions(
+            other,
+            &text,
+            &crate::extract::vars::analyze(&text),
+        ));
+    }
+    Some(rows)
+}
+
+/// Where an instance or class variable is set, across its class's files and
+/// its ancestors', in the editor's order: `initialize` first. `None` when the
+/// file is all there is to read: a local, a variable in no named class, a
+/// checkout with no index. `Err` is the command's exit.
+fn class_writes(
+    out: Output,
+    checkout: &mut Option<(PathBuf, Store)>,
+    asked: &Path,
+    file: &str,
+    source: &[u8],
+    vars: &crate::extract::vars::Vars,
+    want: &crate::extract::vars::Occurrence,
+) -> anyhow::Result<Result<Option<Vec<Mention>>, ExitCode>> {
+    let in_a_class = vars.owner(want).is_some_and(|o| !o.nesting.is_empty());
+    let member = want.sigil != crate::extract::vars::Sigil::Local && in_a_class;
+    let Some((root, store)) = checkout.as_mut().filter(|_| member) else {
+        return Ok(Ok(None));
+    };
+    if let Some(code) = autoindex::ensure(out, store, root, Need::File(asked))? {
+        return Ok(Err(code));
+    }
+    let root_str = root.to_string_lossy().into_owned();
+    if !store.has_checkout(&root_str)? {
+        return Ok(Ok(None));
+    }
+    answering_in(store, &root_str);
+    let writes = |tree: &Tree| {
+        let mut rows = class_mentions(tree, file, source, vars, want)?;
+        rows.retain(|row| row.set.is_some());
+        rows.sort_by(|a, b| {
+            (!a.constructs, &a.path, a.line, a.col).cmp(&(!b.constructs, &b.path, b.line, b.col))
+        });
+        Some(rows)
+    };
+    let mut found = writes(&*fresh_tree(out, store, root, Some(asked))?);
+    let any = found.as_ref().is_some_and(|rows| !rows.is_empty());
+    match autoindex::after_partial(out, store, root, any)? {
+        Then::Keep => {}
+        Then::Exit(code) => return Ok(Err(code)),
+        Then::Again => {
+            rewarm(store, &root_str);
+            found = writes(&*build_tree(store, &root_str)?);
+        }
+    }
+    Ok(Ok(found))
 }
 
 /// The variable at a position and every mention of it: a local's in its
@@ -1917,51 +2016,22 @@ fn variable_mentions(
     let want = crate::query::position::variable_at(facts, &source, &here, line, col)?.clone();
     let head = position::variable_answer(&source, &here, &want, &path);
     crate::usage::flag("variable");
-    let relative = |p: &str| {
-        p.strip_prefix(root_str)
-            .and_then(|r| r.strip_prefix('/'))
-            .unwrap_or(p)
-            .to_string()
-    };
-    let mention = |path: &str, text: &[u8], o: &vars::Occurrence| {
-        let at = crate::extract::LineIndex::new(text).pos(o.span.start);
-        Mention {
-            path: relative(path),
-            line: at.line,
-            col: at.col,
-            kind: if o.is_write() { "write" } else { "read" },
-        }
-    };
-    let scope = match want.sigil {
+    let mut rows = match want.sigil {
         Sigil::Local => None,
         Sigil::Instance | Sigil::Class => {
-            let owner = here.owner(&want)?;
-            crate::query::variables::ClassScope::of(tree, &path, owner, want.sigil)
+            here.owner(&want)?;
+            class_mentions(tree, &path, &source, &here, &want)
         }
-    };
-    let mut rows: Vec<Mention> = match scope {
-        None => here
-            .same(&want)
-            .into_iter()
-            .map(|o| mention(&path, &source, o))
-            .collect(),
-        Some(scope) => scope
-            .files
-            .iter()
-            .filter_map(|other| {
-                let raw = crate::scan::read_source(other).ok()?;
-                let text = crate::extract::ruby_source(other, &raw).into_owned();
-                let found = vars::analyze(&text);
-                let rows: Vec<Mention> = scope
-                    .mentions(&found, &want, |nesting| scope.holds(tree, nesting))
-                    .into_iter()
-                    .map(|o| mention(other, &text, o))
-                    .collect();
-                Some(rows)
-            })
-            .flatten()
-            .collect(),
-    };
+    }
+    .unwrap_or_else(|| {
+        let mentions = here.same(&want).into_iter();
+        mentions.map(|o| Mention::of(&path, &source, o)).collect()
+    });
+    for row in &mut rows {
+        if let Some(relative) = row.path.strip_prefix(root_str) {
+            row.path = relative.trim_start_matches('/').to_string();
+        }
+    }
     rows.sort_by(|a, b| (&a.path, a.line, a.col).cmp(&(&b.path, b.line, b.col)));
     rows.dedup_by(|a, b| (&a.path, a.line, a.col) == (&b.path, b.line, b.col));
     let counts = crate::resolve::refs::Counts {
@@ -2535,6 +2605,15 @@ fn cmd_def(
             crate::usage::flag("variable");
             let no_template = unreached.as_ref().map(template);
             let mut answer = position::variable_answer(&source, &vars, &occurrence, &file);
+            let path = Path::new(&spec.path);
+            let class_writes =
+                match class_writes(out, &mut checkout, path, &file, &source, &vars, &occurrence)? {
+                    Ok(writes) => writes,
+                    Err(code) => return Ok(code),
+                };
+            if let Some(writes) = &class_writes {
+                position::set_across_the_class(&mut answer, writes);
+            }
             // A template's `@ivar` with no write of its own is set by the
             // controller that renders it (DEC-522).
             let unset_in_template = answer["variable"] == "ivar"
@@ -2554,7 +2633,9 @@ fn cmd_def(
                     crate::resolve::views::template_ivar_writes(&tree, &relative, &name);
             }
             if from_controller.is_empty() {
-                file_alone(&checkout);
+                if class_writes.is_none() {
+                    file_alone(&checkout);
+                }
             } else {
                 // Read from the tree: its paths are the checkout's, and an index
                 // still filling it may not hold the write yet.

@@ -1054,9 +1054,10 @@ the subject from its own reads. A call is answered by
 `query::def::method_answer` in both: the receiver ladder, then a shared
 group's includers (DEC-490, DEC-856). A variable is answered from the file's flow
 (`extract/vars.rs`, DEC-064) before anything snaps: a local or parameter with
-the writes its read can see, an ivar or cvar with its writes in the file — the
-class's other files are the LSP's to read, and the answer says they were not
-searched.
+the writes its read can see. An ivar or cvar is answered, in both fronts, with
+its writes in every file that opens its class or an ancestor
+(`query/variables.rs`); where the class cannot be named or nothing is indexed,
+with the file's own, and the answer says so.
 
 Every answer carries `status` (`resolved`, `ambiguous`, `residue`, or why
 there is no answer yet) and `confidence`. For

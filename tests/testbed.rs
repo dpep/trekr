@@ -905,6 +905,16 @@ fn check_def(
                     site["line"]
                 )
             }
+            "sites" => answer["definition"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|site| {
+                    let path = site["path"].as_str().unwrap_or("<none>");
+                    format!("{path}:{}", site["line"])
+                })
+                .collect::<Vec<_>>()
+                .join(","),
             other => {
                 fail(format!("unknown key `{other}`"));
                 continue;
@@ -1768,13 +1778,11 @@ fn caret_sweep(db: &Path, dir: &Path, label: &str, checks: &mut usize, failures:
                     .clone();
                 let definition = cli_sites(dir, &answer, "definition");
                 let signatures = cli_sites(dir, &answer, "signatures");
-                let member = matches!(answer["variable"].as_str(), Some("ivar" | "cvar"));
                 let placed = matches!(answer["status"].as_str(), Some("resolved" | "ambiguous"));
                 let nothing = answer["snapped_to"].is_object()
                     || (answer["definition"].as_array().is_none_or(Vec::is_empty)
                         && answer["candidates"].as_array().is_none_or(Vec::is_empty));
                 let (owed, every) = match (definition, signatures) {
-                    _ if nothing && member => continue,
                     _ if nothing => ((Vec::new(), Vec::new()), Vec::new()),
                     (Some(definition), Some(signatures)) if placed => {
                         (editor_owes(&definition, &signatures), definition)
@@ -1793,11 +1801,7 @@ fn caret_sweep(db: &Path, dir: &Path, label: &str, checks: &mut usize, failures:
                     // `editor_owes` takes one method's sites; an answer that
                     // reaches several (a delegate and its target) is owed
                     // per method, which only the editor can tell apart.
-                    let agrees = match member {
-                        true => owed.iter().all(|site| got.contains(site)),
-                        false => got == *owed || got == every,
-                    };
-                    if !agrees {
+                    if got != *owed && got != every {
                         failures.push(format!(
                             "{label}: caret {file}:{line}:{} (--def {at}): the editor's \
                              {method} listed {got:?}, --def owes {owed:?}",

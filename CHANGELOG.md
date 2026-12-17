@@ -26,6 +26,9 @@
 - `trekr --usage` counts a script under the name it gives in `TREKR_CALLER`, or
   `RQ_CALLER` if that is unset.
 
+- **`--def` on an `@ivar` or `@@cvar` finds where its class's other files and
+  its ancestors set it**, as Go to Definition does, `initialize` first.
+
 ### Fixed
 
 - **`include A, B`, `prepend A, B` and `extend A, B` put A first**, as Ruby

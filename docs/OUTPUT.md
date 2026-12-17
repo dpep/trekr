@@ -188,7 +188,7 @@ its value can come from (`kind: assigned`).
 | `variable` | where the writes come from |
 | --- | --- |
 | `local`, `parameter` | flow through the method: both branches of an `if`, a loop's later write, the parameter itself |
-| `ivar`, `cvar` | the writes to that `@x` or `@@x` in this file only, and `reason` says so. The LSP also searches the class's other files and its ancestors. |
+| `ivar`, `cvar` | every write to that `@x` or `@@x` in the files of the checkout that open its class or an ancestor, `initialize`'s first. Where the class cannot be named, or the checkout is not indexed, this file's writes only, and `reason` says so. |
 
 **`super`** answers the method it runs: the next definition after the
 method's owner in the ancestors (prepends, the class, includes, the

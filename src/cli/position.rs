@@ -130,7 +130,7 @@ pub(crate) fn variable_answer(
     let reason = match (under.sigil, writes.is_empty()) {
         (Sigil::Local, true) => Some("no write to this local reaches here"),
         (Sigil::Local, false) => None,
-        // The class's other files are the LSP's to read; say where we looked.
+        // Until `set_across_the_class` reads the others: say where we looked.
         (_, true) => Some("not set in this file; its class's other files were not searched"),
         (_, false) => Some("writes in this file; its class's other files were not searched"),
     };
@@ -138,6 +138,29 @@ pub(crate) fn variable_answer(
         object.insert("reason".into(), reason.into());
     }
     answer
+}
+
+/// A member's answer, once its class's other files are read: `writes` in
+/// place of the ones in the file at hand.
+pub(super) fn set_across_the_class(answer: &mut serde_json::Value, writes: &[super::Mention]) {
+    let found = !writes.is_empty();
+    answer["definition"] = writes
+        .iter()
+        .map(|w| {
+            serde_json::json!({
+                "path": w.path, "line": w.line, "col": w.col,
+                "kind": w.set.map_or("assigned", crate::extract::vars::Binding::describe),
+            })
+        })
+        .collect();
+    answer["status"] = if found { "resolved" } else { "residue" }.into();
+    answer["confidence"] = if found { 1.0 } else { 0.0 }.into();
+    if let Some(object) = answer.as_object_mut() {
+        object.remove("reason");
+    }
+    if !found {
+        answer["reason"] = "not set by its class or an ancestor in the checkout's files".into();
+    }
 }
 
 #[cfg(test)]
