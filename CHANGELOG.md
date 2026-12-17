@@ -86,6 +86,9 @@
   as a possible call of the class method an includer inherits there
   (`before_save_hook { … }` on the app's base class): it was `unreferenced`,
   clear, and `--refs` excluded the call.
+- **`--dead` lowers a constant a computed name may reach**: the namespace a
+  `"Handlers::#{n}".constantize` goes through, and a constant of the class
+  that sends `const_get("Kind#{n}")`. Both were `unreferenced`, clear.
 - **`render :edit` goes to the template**, not to the action of that name.
 - A route helper's plain answer names the action it runs on a second line,
   and a helper no route makes says so. `--ancestors` says where the chain is

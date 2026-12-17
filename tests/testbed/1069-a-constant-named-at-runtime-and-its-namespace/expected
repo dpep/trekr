@@ -1,0 +1,4 @@
+# A name built at runtime may be a constant of its shape, and the shape's
+# namespace is looked up to find it; `const_get` with no receiver looks in the
+# class it is called on. Both were unreferenced, clear.
+dead app Gizmo::KindA=unreferenced~runtime Handlers=unreferenced~runtime Handlers::Alpha=unreferenced~runtime Gizmo::Unused=unreferenced~ Orphans=unreferenced~ Orphans::Lost=unreferenced~

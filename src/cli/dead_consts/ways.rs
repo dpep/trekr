@@ -694,7 +694,10 @@ impl Ways<'_> {
             .named
             .shapes
             .iter()
-            .find(|(shape, _)| crate::core::shape_matches(shape, fqn))
+            .find(|(shape, _)| {
+                // A namespace the lookup goes through is reached too.
+                crate::core::shape_matches(shape, fqn) || shape.starts_with(&format!("{fqn}::"))
+            })
         {
             caveats.push(format!(
                 "a name of its shape is built at runtime (`{shape}` at {}:{})",

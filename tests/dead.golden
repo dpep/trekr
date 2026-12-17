@@ -25,6 +25,7 @@
 1064-a-module-mixed-in-at-boot-is-used 7e93f2a453bfbe46
 1065-routes-read-in-part-say-so 48b5e9b27c86974e
 1068-a-concerns-included-block-calls-its-includers-class f44fa3dfe49001dc
+1069-a-constant-named-at-runtime-and-its-namespace 55631b181c660e17
 122-a-class-eval-string-is-read-as-code 3977f0a5676a712e
 126-a-call-typed-as-an-ancestor-reaches-an-override d7bfdab23ce13b00
 130-a-string-of-code-is-read-with-the-names-it-is-handed 1fba2bb7631967d1
@@ -122,7 +123,7 @@
 659-dead-reads-each-spelling-of-an-object-constant ed8d9cdcad693936
 660-a-constant-no-lookup-can-reach-is-clear 4ccea82b23510b50
 661-a-computed-const-get-lowers-its-namespace-only d248769384b47062
-662-a-built-shape-lowers-what-fits-only 287a6e2a782e0e56
+662-a-built-shape-lowers-what-fits-only 942f3e7d02fc9548
 663-a-name-computed-whole-may-reach-any-constant 5cedee073415c3d2
 665-a-method-only-specs-call-is-test-only 5182ecc29ca0ded4
 666-a-super-in-a-nested-def-is-the-nested-defs af69418d3f28af9f
@@ -131,7 +132,7 @@
 669-a-test-directory-under-lib-or-app-is-production d5128fe6a743f968
 670-a-super-in-a-define-method-block-is-the-defined-methods 5c1b0a59facac5cf
 671-a-name-a-ruby-script-writes-lowers-its-row bcd7591b1b0aeacf
-680-a-two-letter-namespace-bounds-a-built-shape ae8e27f0a29e82ed
+680-a-two-letter-namespace-bounds-a-built-shape acad0d00cf48e649
 681-a-heredocs-text-looks-nothing-up 849030f9633afbe7
 682-object-space-lists-a-bases-subclasses 42b6e3f31e0699bb
 683-object-space-lists-any-class a61c6ebef634b66b

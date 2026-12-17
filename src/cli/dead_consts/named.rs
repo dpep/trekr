@@ -384,6 +384,11 @@ impl Named {
                             if content.contains(".name}") || content.contains(".class}") {
                                 self.class_shapes.push((shape.clone(), at()));
                             }
+                            // `const_get("Kind#{n}")` looks in the class it is
+                            // sent to; `constantize` only from the top.
+                            if line.contains("const_get(") && !shape.contains("::") {
+                                self.shapes.push((format!("*::{shape}"), at()));
+                            }
                             self.shapes.push((shape, at()));
                         }
                     } else if is_constant_path(content)
