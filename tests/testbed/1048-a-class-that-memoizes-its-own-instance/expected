@@ -1,0 +1,3 @@
+# `@swapped` is also given another class's, and an instance has no `new`.
+def app.rb:61:15 status=residue
+def app.rb:63:17 status=residue
