@@ -1366,17 +1366,14 @@ fn dead_in(
             (_, Some(caller)) if caller.tier == refs::Tier::Confirmed => {
                 format!("one call, at {}", at_line(&caller.path, caller.line))
             }
-            // A call found by where it runs says how (DEC-499).
-            (_, Some(caller)) if let Some(r) = single_call.filter(|r| r.from.is_some()) => {
-                format!(
-                    "one possible call, at {}: {}",
-                    at_line(&caller.path, caller.line),
-                    r.why
-                )
-            }
             (_, Some(caller)) => format!(
-                "one possible call, at {}: its receiver is untyped",
-                at_line(&caller.path, caller.line)
+                "one possible call, at {}: {}",
+                at_line(&caller.path, caller.line),
+                match single_call {
+                    // A call found by where it runs says how (DEC-499).
+                    Some(r) if r.from.is_some() || r.receiver_type.is_some() => r.why,
+                    _ => "its receiver is untyped",
+                }
             ),
             _ => String::new(),
         };

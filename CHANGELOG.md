@@ -82,6 +82,11 @@
 - `--dead` no longer calls a module unused that mixes itself into a class in a
   `to_prepare` or `after_initialize` block, and says when a `scope module:`
   built at runtime hides which controllers its routes reach.
+- **`render :edit` goes to the template**, not to the action of that name.
+- A route helper's plain answer names the action it runs on a second line,
+  and a helper no route makes says so. `--ancestors` says where the chain is
+  cut by an ancestor trekr has not indexed, and `--dead` says why a single
+  call is only possible where it used to say "its receiver is untyped".
 - Completion in a callback's block (`before_action do`) offers the instance's
   methods, and in a component's template the component's.
 - Completion reads a name with a combining accent or an emoji whole.

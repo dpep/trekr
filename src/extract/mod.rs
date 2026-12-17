@@ -6106,6 +6106,13 @@ impl<'pr> Extractor<'_> {
             node.as_string_node()
                 .and_then(|s| String::from_utf8(s.unescaped().to_vec()).ok())
         };
+        // `render :edit`, `render action: :edit`.
+        let action = |node: &Node<'pr>| {
+            string(node).or_else(|| {
+                let symbol = node.as_symbol_node()?;
+                String::from_utf8(symbol.unescaped().to_vec()).ok()
+            })
+        };
         let value_text = |node: &Node<'pr>| {
             (node.as_instance_variable_read_node().is_some()
                 || node.as_local_variable_read_node().is_some())
@@ -6154,6 +6161,11 @@ impl<'pr> Extractor<'_> {
                                 }
                             }
                         },
+                        ("render", Some("action")) => {
+                            if let Some(s) = action(&value) {
+                                found.push((span(&value), Named::Render(s)));
+                            }
+                        }
                         ("render", Some("template" | "layout")) => {
                             if let Some(s) = string(&value) {
                                 found.push((span(&value), Named::Template(s)));
@@ -6200,8 +6212,11 @@ impl<'pr> Extractor<'_> {
             if index > 0 {
                 continue;
             }
+            if let ("render", Some(s)) = (name, action(arg)) {
+                found.push((span(arg), Named::Render(s)));
+                continue;
+            }
             match (name, string(arg)) {
-                ("render", Some(s)) => found.push((span(arg), Named::Render(s))),
                 ("extends", Some(s)) => found.push((span(arg), Named::Template(s))),
                 ("partial", Some(s)) => found.push((span(arg), Named::Template(s))),
                 ("render", None) => {

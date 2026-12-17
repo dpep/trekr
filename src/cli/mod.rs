@@ -1221,6 +1221,7 @@ fn cmd_card(out: Output, text: &str, context: Option<&Path>) -> anyhow::Result<E
                     "status": "residue",
                     "confidence": 0.0,
                     "scopes_tried": resolution.scopes_tried,
+                    "reason": format!("no indexed constant named {}", query.name),
                 }),
                 false,
                 &format!("no indexed constant named {}", query.name),
@@ -2916,6 +2917,16 @@ fn cmd_def(
     };
     // Beside the answer, not on stderr: an answer about a name the caller
     // did not point at has to say so where it is read.
+    let text = match (&answer["resolved_via"], &answer["definition"][1]) {
+        (via, action) if via == "route" && action.is_object() => format!(
+            "{text}\n{}:{}:{}  {}",
+            shown(action["path"].as_str().unwrap_or_default()),
+            action["line"],
+            action["col"],
+            answer["reason"].as_str().unwrap_or_default(),
+        ),
+        _ => text,
+    };
     let text = match &snapped {
         Some(snapped) => {
             let others = match snapped.alternatives.len() {
@@ -3066,6 +3077,7 @@ fn cmd_ancestors(out: Output, name: &str, context: Option<&Path>) -> anyhow::Res
                 "status": "residue",
                 "confidence": 0.0,
                 "scopes_tried": resolution.scopes_tried,
+                "reason": format!("no indexed constant named {name}"),
             }),
             false,
             &format!("no indexed constant named {name}"),
@@ -3077,7 +3089,13 @@ fn cmd_ancestors(out: Output, name: &str, context: Option<&Path>) -> anyhow::Res
         return split_ancestors(out, &tree, name, &fqn, &variants);
     }
     let ancestors = public_chain(&chain.chain);
-    let text = ancestors.join("\n");
+    let mut text = ancestors.join("\n");
+    if !chain.unresolved.is_empty() {
+        text.push_str(&format!(
+            "\n  not indexed: {}, so the chain may be longer",
+            chain.unresolved.join(", ")
+        ));
+    }
     report(
         out,
         serde_json::json!({

@@ -2,6 +2,7 @@
 # Regenerate: UPDATE_GOLDEN=1 cargo test --lib extraction_matches_its_golden
 version 84
 erb tests/testbed/1058-a-route-helper-goes-to-its-route/app/views/posts/show.html.erb 5e6f51e250165b3e
+erb tests/testbed/1067-render-of-a-symbol-names-a-template/app/views/posts/edit.html.erb cc463c8566791699
 erb tests/testbed/315-dead-says-what-it-cannot-see/app/views/widgets/index.html.erb fb6993b57ce1afc0
 erb tests/testbed/430-a-view-or-a-script-references-a-constant/app/views/widgets/index.html.erb df75e9ccc30b1507
 erb tests/testbed/520-an-erb-templates-calls-are-call-sites/app/views/widgets/show.html.erb 7d61239ea66915a3
@@ -354,6 +355,8 @@ ruby tests/testbed/1066-a-route-helper-is-an-instances/app/controllers/posts_con
 ruby tests/testbed/1066-a-route-helper-is-an-instances/config/routes.rb a142efc8970b96cb
 ruby tests/testbed/1066-a-route-helper-is-an-instances/spec/models/post_spec.rb 913b6e7b70e47aa8
 ruby tests/testbed/1066-a-route-helper-is-an-instances/spec/support/labels.rb c7dd8b08a132c721
+ruby tests/testbed/1067-render-of-a-symbol-names-a-template/app/controllers/posts_controller.rb a31e3323a3945b0c
+ruby tests/testbed/1067-render-of-a-symbol-names-a-template/config/routes.rb a142efc8970b96cb
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b

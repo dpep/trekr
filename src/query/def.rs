@@ -75,9 +75,16 @@ fn route_answer(
         };
         (vec![set], true)
     };
-    let route = sets
+    let found = sets
         .into_iter()
-        .find_map(|set| drawn.meant(&call.name, set, relative))?;
+        .find_map(|set| drawn.meant(&call.name, set, relative));
+    let Some(route) = found else {
+        let unmade = sure && answer.candidates.is_empty() && drawn.files > 0;
+        return unmade.then(|| crate::resolve::MethodAnswer {
+            reason: Some("no route trekr read makes a helper by this name".to_string()),
+            ..answer.clone()
+        });
+    };
     let drawn_at = crate::resolve::MethodSite::bare(crate::tree::Site {
         path: tree.site_path(&route.path),
         line: route.pos.line,
@@ -309,13 +316,17 @@ pub(crate) fn subject(
     {
         // One that reaches no file leaves the variable it is written as to
         // answer: `render item`, its class unknown.
-        return Ok(match (reached.files.is_empty(), variable()) {
-            (true, Some(occurrence)) => Subject::Variable {
-                occurrence,
-                unreached: Some(reached),
-            },
-            _ => Subject::Template(reached),
-        });
+        match (reached.files.is_empty(), variable()) {
+            (true, Some(occurrence)) => {
+                return Ok(Subject::Variable {
+                    occurrence,
+                    unreached: Some(reached),
+                });
+            }
+            // `render :index` with no such template, in what is no controller.
+            (true, None) if position::at_facts(facts, line, col).is_some() => {}
+            _ => return Ok(Subject::Template(reached)),
+        }
     }
     if let Some(occurrence) = variable() {
         return Ok(Subject::Variable {

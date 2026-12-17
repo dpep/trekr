@@ -1,0 +1,6 @@
+# `render :edit` renders the template; the action of the name does not run.
+def app/controllers/posts_controller.rb:5:13 status=resolved via=render sites=app/views/posts/edit.html.erb:1
+def app/controllers/posts_controller.rb:6:21 status=resolved via=render sites=app/views/posts/edit.html.erb:1
+def app/controllers/posts_controller.rb:7:21 status=resolved via=render sites=app/views/posts/edit.html.erb:1
+# `only:` leaves `index` out, so no route makes the helper, and that is why.
+def app/controllers/posts_controller.rb:8:17 status=residue reason=route

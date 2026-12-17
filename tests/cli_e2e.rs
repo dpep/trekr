@@ -8014,3 +8014,39 @@ fn a_gem_line_two_manifests_reach_is_graded_once() {
     assert_eq!(rows[1]["needed_by"], serde_json::json!([]), "{answer}");
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// What `--json` says in a field, a line of text says too.
+#[test]
+fn text_says_what_a_route_runs_and_where_a_chain_is_cut() {
+    let (dir, db) = ruby_scratch("text-says");
+    git(&dir, &["init", "-q"]);
+    for (path, source) in [
+        (
+            "config/routes.rb",
+            "Rails.application.routes.draw do\n  resources :posts\nend\n",
+        ),
+        (
+            "app/controllers/posts_controller.rb",
+            "class PostsController < ActionController::Base\n  def index\n    posts_path\n  end\nend\n",
+        ),
+    ] {
+        let file = dir.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, source).unwrap();
+    }
+    commit_all(&dir);
+    let says = |args: &[&str]| String::from_utf8(trekr(&db, &dir, args).stdout).unwrap();
+    assert_eq!(
+        says(&["--def", "app/controllers/posts_controller.rb:3:5"]),
+        "config/routes.rb:2:3  posts_path\napp/controllers/posts_controller.rb:2:7  \
+         A request to it runs `PostsController#index`\n"
+    );
+    assert_eq!(
+        says(&["--ancestors", "PostsController"]),
+        "PostsController\n  not indexed: ActionController::Base, so the chain may be longer\n"
+    );
+    let typo: serde_json::Value =
+        serde_json::from_str(&says(&["--ancestors", "PostsControler", "--json"])).unwrap();
+    assert_eq!(typo["reason"], "no indexed constant named PostsControler");
+    let _ = fs::remove_dir_all(&dir);
+}
