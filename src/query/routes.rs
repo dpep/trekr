@@ -7,9 +7,9 @@
 //! `controller:`/`action:`, a bare path `'c/a'`, `resources`/`resource` with
 //! their default actions less `only:`/`except:`, `member`/`collection`,
 //! `concern`/`concerns`, `with_options`, and the module `namespace` and
-//! `scope module:` nest a controller in. A route it cannot read — a name built at runtime, a
-//! `:controller` segment — is listed, so a row can say routes were not all
-//! read rather than that none reaches it.
+//! `scope module:` nest a controller in. A route it cannot read — a name built
+//! at runtime, a `:controller` segment — is listed, so a row can say routes
+//! were not all read rather than that none reaches it.
 
 // Scans Ruby as text: a str slice must say why its offset is a char boundary (DEC-835).
 #![deny(clippy::string_slice)]
@@ -19,7 +19,7 @@ use crate::extract::line_index::LineIndex;
 use crate::inflect::{plural, singular};
 use crate::tree::{MethodDef, Tree};
 use ruby_prism::{Node, Visit};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Where a route is written: the file, relative to the checkout, and line.
@@ -41,6 +41,12 @@ pub(crate) struct Routes {
     /// byte before the block blanked, so a re-read keeps its lines. A route
     /// set's, not a file's: the files it `draw`s use them too.
     concerns: HashMap<String, (String, Vec<u8>)>,
+    /// Each helper's name with its route set: first come, first served.
+    named: HashSet<(String, Option<String>, String)>,
+    /// Each engine (`Billing`) with a name it is mounted under.
+    mounts: Vec<(String, String)>,
+    /// The concerns and drawn files read so far.
+    rereads: usize,
 }
 
 pub(crate) struct Route {
@@ -75,24 +81,45 @@ type Source<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 const RESOURCES: [&str; 7] = [
     "index", "create", "new", "edit", "show", "update", "destroy",
 ];
-/// Devise's routes (`ActionDispatch::Routing::Mapper#devise_for`): each
-/// helper's name around the model's, its controller and action.
-const DEVISE: [(&str, &str, &str, &str); 14] = [
-    ("new_", "session", "sessions", "new"),
-    ("", "session", "sessions", "create"),
-    ("destroy_", "session", "sessions", "destroy"),
-    ("new_", "password", "passwords", "new"),
-    ("edit_", "password", "passwords", "edit"),
-    ("", "password", "passwords", "update"),
-    ("cancel_", "registration", "registrations", "cancel"),
-    ("new_", "registration", "registrations", "new"),
-    ("edit_", "registration", "registrations", "edit"),
-    ("", "registration", "registrations", "update"),
-    ("new_", "confirmation", "confirmations", "new"),
-    ("", "confirmation", "confirmations", "show"),
-    ("new_", "unlock", "unlocks", "new"),
-    ("", "unlock", "unlocks", "show"),
+/// One of Devise's routes (`devise_session` and its kin): what its helpers and
+/// its controller are named for, each helper's prefix with its action, and the
+/// actions no helper is named by.
+type DeviseRoute = (
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    &'static [&'static str],
+);
+const DEVISE: [DeviseRoute; 5] = [
+    (
+        "session",
+        &[("new_", "new"), ("", "create"), ("destroy_", "destroy")],
+        &[],
+    ),
+    (
+        "password",
+        &[("new_", "new"), ("edit_", "edit"), ("", "update")],
+        &["create"],
+    ),
+    (
+        "registration",
+        &[
+            ("cancel_", "cancel"),
+            ("new_", "new"),
+            ("edit_", "edit"),
+            ("", "update"),
+        ],
+        &["create", "destroy"],
+    ),
+    (
+        "confirmation",
+        &[("new_", "new"), ("", "show")],
+        &["create"],
+    ),
+    ("unlock", &[("new_", "new"), ("", "show")], &["create"]),
 ];
+/// How many concerns and drawn files one read goes through: past any real
+/// app's, and short of the runaway one that uses itself is.
+const MAX_REREADS: usize = 2_000;
 const RESOURCE: [&str; 6] = ["create", "new", "edit", "show", "update", "destroy"];
 
 impl Routes {
@@ -129,6 +156,25 @@ impl Routes {
         self.helpers.iter().filter(|h| h.name == name).collect()
     }
 
+    /// The engine whose proxy `name` is: `billing` in `billing.invoices_path`,
+    /// by the name it is mounted under, or its own where no `mount` is read.
+    pub(crate) fn engine_mounted_as(&self, name: &str) -> Option<&str> {
+        if let Some((engine, _)) = self.mounts.iter().find(|(_, own)| own == name) {
+            return Some(engine);
+        }
+        let mounted = |engine: &str| self.mounts.iter().any(|(own, _)| own == engine);
+        self.helpers
+            .iter()
+            .filter_map(|h| h.engine.as_deref())
+            .find(|engine| mounted_names(engine).iter().any(|own| own == name) && !mounted(engine))
+    }
+
+    /// One more concern or drawn file to read, unless there have been too many.
+    fn reread(&mut self) -> bool {
+        self.rereads += 1;
+        self.rereads <= MAX_REREADS
+    }
+
     /// Read one routes file in `scope`. `depth` bounds `draw`s that draw.
     fn read_file(&mut self, files: Source<'_>, path: &str, scope: &Scope, depth: usize) {
         let Some(source) = files(path) else {
@@ -155,6 +201,7 @@ impl Routes {
             source,
             lines: &lines,
             scopes: vec![scope.clone()],
+            modules: Vec::new(),
             depth,
         };
         reader.visit(&parsed.node());
@@ -173,14 +220,6 @@ impl Routes {
 }
 
 impl Helper {
-    /// Is it in the route set `engine` names, as a call spells it: the proxy
-    /// `billing` for `Billing::Engine`?
-    pub(crate) fn in_engine(&self, engine: &str) -> bool {
-        self.engine
-            .as_deref()
-            .is_some_and(|own| mounted_name(own).as_deref() == Some(engine))
-    }
-
     /// The action a request to it runs, where this checkout defines it.
     pub(crate) fn action(&self, tree: &Tree) -> Option<MethodDef> {
         let engine = self.engine.as_deref();
@@ -188,25 +227,40 @@ impl Helper {
     }
 }
 
-/// Of the routes one helper name has, the one a call written in `path` on
-/// `receiver` means: the engine it is sent to, else the route set drawn
-/// nearest the file, which is an engine's own for its code, else the app's.
+/// The route set a helper is asked of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Set<'a> {
+    /// The app's: `main_app.posts_path`.
+    App,
+    /// An engine's, by its module: `billing.invoices_path`.
+    Engine(&'a str),
+    /// Whichever the code written there has.
+    Here,
+}
+
+/// Where a routes file's app or engine is: what its path has before `config/`.
+fn home(path: &str) -> &str {
+    path.rsplit_once("config/routes")
+        .map_or("", |(home, _)| home)
+}
+
+/// Of the routes one helper name has, the one a call in the file at `path`
+/// means: in the set it is asked of, the one drawn nearest the file, an
+/// engine's own for its code. An engine's is not there for code outside it.
 pub(crate) fn meant<'h>(
     mut helpers: Vec<&'h Helper>,
-    receiver: Option<&str>,
+    set: Set<'_>,
     path: &str,
 ) -> Option<&'h Helper> {
-    match receiver {
-        Some("main_app") => helpers.retain(|h| h.engine.is_none()),
-        Some(receiver) if helpers.iter().any(|h| h.in_engine(receiver)) => {
-            helpers.retain(|h| h.in_engine(receiver));
-        }
-        _ => {}
-    }
     let shared = |helper: &Helper| {
-        let home = helper.path.split("config/").next().unwrap_or_default();
+        let home = home(&helper.path);
         path.starts_with(home).then_some(home.len())
     };
+    helpers.retain(|h| match set {
+        Set::App => h.engine.is_none(),
+        Set::Engine(engine) => h.engine.as_deref() == Some(engine),
+        Set::Here => h.engine.is_none() || shared(h).is_some(),
+    });
     helpers.sort_by_key(|h| (std::cmp::Reverse(shared(h)), h.engine.is_some()));
     helpers.into_iter().next()
 }
@@ -275,6 +329,8 @@ struct Naming {
     shallow_depth: usize,
     level: Level,
     resource: Option<Resource>,
+    /// A block around has a name built at runtime, so nothing in it is named.
+    unread: bool,
 }
 
 /// The mapper's `scope_level`.
@@ -378,7 +434,7 @@ impl Naming {
     /// The name of a route written here: `as:` as written, and `action` the
     /// path or action it would otherwise be named for (`name_for_action`).
     fn name(&self, given: Option<&str>, action: Option<&str>) -> Option<String> {
-        if self.resource.is_some() && given.is_none() && action.is_none() {
+        if self.unread || (self.resource.is_some() && given.is_none() && action.is_none()) {
             return None;
         }
         let own_level = matches!(self.level, Level::Collection | Level::Member | Level::New);
@@ -413,8 +469,17 @@ impl Naming {
     }
 }
 
-/// The name an engine's `mount` and its proxy take: `Billing::Engine` is
-/// `billing`, `Sidekiq::Web` is `sidekiq_web`.
+/// The names the engine `Billing` may be mounted under: `billing` where it
+/// isolates its namespace, and `billing_engine`.
+fn mounted_names(engine: &str) -> Vec<String> {
+    let name = mounted_name(engine);
+    name.into_iter()
+        .flat_map(|name| [format!("{name}_engine"), name])
+        .collect()
+}
+
+/// The name a `mount` takes from a constant: `Billing::Engine` is `billing`,
+/// `Sidekiq::Web` is `sidekiq_web`.
 fn mounted_name(constant: &str) -> Option<String> {
     let constant = constant.trim_start_matches("::");
     let constant = constant.strip_suffix("::Engine").unwrap_or(constant);
@@ -436,6 +501,10 @@ struct Scope {
     /// the first that exists the one. As written: `module` is put to it where
     /// a route is, as a `namespace` in a resource's block moves its own.
     controller: Option<Vec<String>>,
+    /// The action a route that names none runs: `scope action:`.
+    action: Option<String>,
+    /// A module built at runtime is around: no controller can be named.
+    unread_module: bool,
     /// The engine whose `routes.draw` this is (`Billing::Engine`).
     engine: Option<String>,
     /// The options a `with_options` block hands every route in it, which
@@ -516,6 +585,9 @@ impl Scope {
             None => name.clone().filter(|_| keeps),
         };
         let naming = &mut self.naming;
+        naming.unread |= options
+            .get("as")
+            .is_some_and(|given| given.name().is_none());
         naming.prefix = merged(naming.prefix.take(), name);
         naming.shallow_prefix = merged(naming.shallow_prefix.take(), shallow);
     }
@@ -588,6 +660,9 @@ struct Reader<'r, 'a> {
     source: &'a [u8],
     lines: &'a LineIndex,
     scopes: Vec<Scope>,
+    /// The `module`s around, outermost first: `module Billing` is where
+    /// `Engine.routes` is `Billing`'s.
+    modules: Vec<String>,
     depth: usize,
 }
 
@@ -599,7 +674,7 @@ fn plain_path(path: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '/'))
 }
 
-/// The controllers a `devise_for` names in place of Devise's, by its own.
+/// The controllers a `devise_for` names in place of its module's, by theirs.
 fn devise_controllers(call: &ruby_prism::CallNode<'_>) -> HashMap<String, String> {
     let options = call.arguments().and_then(|args| {
         let args = args.arguments();
@@ -773,10 +848,11 @@ impl<'pr> Reader<'_, '_> {
         let Some(name) = name else {
             return;
         };
-        let known = |h: &Helper| h.name == name && h.engine == engine;
-        if self.routes.helpers.iter().any(known) {
+        let set = (name.clone(), engine.clone(), home(self.path).to_string());
+        if !self.routes.named.insert(set) {
             return;
         }
+        let reached = reached.filter(|_| !self.scope().unread_module);
         let (controllers, action) = reached.unwrap_or_default();
         self.routes.helpers.push(Helper {
             name,
@@ -855,18 +931,18 @@ impl<'pr> Reader<'_, '_> {
             let Value::String(to) = to else {
                 return None;
             };
-            let (controller, action) = to.split_once('#')?;
+            let Some((controller, action)) = to.split_once('#') else {
+                // `to: 'search', controller: 'posts'`.
+                return Some((self.default_controller(options)?, to));
+            };
             let controller = match controller {
                 "" => self.scope().around(),
                 written => Some(self.controller(written)),
             };
             return Some((controller?, action.to_string()));
         }
-        let controller = options
-            .get("controller")
-            .and_then(Value::literal)
-            .map(|c| self.controller(&c))
-            .or_else(|| self.scope().around())
+        let controller = self
+            .default_controller(options)
             // A `namespace`'s bare verb runs its module's controller.
             .or_else(|| {
                 let module = &self.scope().module;
@@ -900,8 +976,23 @@ impl<'pr> Reader<'_, '_> {
             }
             Some((_, action)) => Some((controller?, action.replace('-', "_"))),
             // A bare path is its controller's action.
-            None => Some((controller?, path.replace('-', "_"))),
+            None => Some((
+                controller?,
+                self.scope()
+                    .action
+                    .clone()
+                    .unwrap_or_else(|| path.replace('-', "_")),
+            )),
         }
+    }
+
+    /// The controller of a route whose target names none: its `controller:`,
+    /// or that of the block it is in.
+    fn default_controller(&self, options: &HashMap<String, Value>) -> Option<Vec<String>> {
+        let given = options.get("controller").and_then(Value::literal);
+        given
+            .map(|given| self.controller(&given))
+            .or_else(|| self.scope().around())
     }
 
     /// `resources :widgets` and `resource :profile`.
@@ -912,6 +1003,11 @@ impl<'pr> Reader<'_, '_> {
         for arg in Self::positional(call) {
             match self.scope().text(&arg) {
                 Some(name) => names.push(name),
+                // `resources :posts, options`: a concern's parameter, which
+                // its body read alone has as a call.
+                None if !names.is_empty()
+                    && (arg.as_local_variable_read_node().is_some()
+                        || arg.as_call_node().is_some_and(|c| c.is_variable_call())) => {}
                 None => {
                     self.unread(node, "a resource named at runtime");
                     return;
@@ -939,8 +1035,8 @@ impl<'pr> Reader<'_, '_> {
             .and_then(Value::literals)
             .unwrap_or_default();
         for name in names {
-            let called = options
-                .get("as")
+            let given = options.get("as");
+            let called = given
                 .and_then(Value::literal)
                 .unwrap_or_else(|| name.clone());
             // An app's own inflection may make the name its own plural.
@@ -960,6 +1056,7 @@ impl<'pr> Reader<'_, '_> {
                 scope.naming.shallow_prefix = merged(kept, prefix.name());
             }
             scope.naming = scope.naming.resource(&called, plural_form);
+            scope.naming.unread |= given.is_some_and(|given| given.name().is_none());
             if let Some(module) = options.get("module").and_then(Value::literal) {
                 scope.module.push(module);
             }
@@ -998,35 +1095,64 @@ impl<'pr> Reader<'_, '_> {
         }
     }
 
-    /// `devise_for :users`: the helpers Devise's own controllers are reached
-    /// by, or those `controllers:` names in their place.
+    /// `devise_for :users`: the routes of Devise's own controllers, those of
+    /// `module:`, or those `controllers:` names, which no module is put to.
     fn devise(&mut self, call: &ruby_prism::CallNode<'pr>) {
         let options = self.options(call);
         let own = devise_controllers(call);
+        let around = self.scope().module.join("/");
+        let module = match options.get("module").and_then(Value::literal) {
+            Some(given) => given,
+            None if around.is_empty() => "devise".to_string(),
+            None => around,
+        };
+        // `sessions` or `session`, one or a list; all where none can be read.
+        let listed = |key: &str, route: &str| {
+            let given = options.get(key)?.literals()?;
+            let named = |name: &String| name == "all" || singular(name) == route;
+            Some(given.iter().any(named))
+        };
+        let at = self.at(&call.as_node());
         for name in Self::positional(call).iter().filter_map(literal) {
             let given = options.get("as").and_then(Value::literal);
             let prefix = given.or_else(|| self.scope().naming.prefix.clone());
-            let Some(scoped) = joined(prefix.as_deref(), Some(&singular(&name))) else {
-                continue;
-            };
             let scoped = options
                 .get("singular")
                 .and_then(Value::literal)
-                .unwrap_or(scoped);
-            for (before, after, controller, action) in DEVISE {
-                let name = format!("{before}{scoped}_{after}");
-                let controller = match own.get(controller) {
-                    Some(own) => self.controller(own),
-                    None => vec![format!("devise/{controller}")],
+                .or_else(|| joined(prefix.as_deref(), Some(&singular(&name))));
+            let Some(scoped) = scoped.filter(|_| !self.scope().naming.unread) else {
+                continue;
+            };
+            for (route, helpers, others) in DEVISE {
+                let drawn = listed("only", route)
+                    .unwrap_or_else(|| !listed("skip", route).unwrap_or_default());
+                if !drawn {
+                    continue;
+                }
+                let controller = format!("{route}s");
+                let controller = match own.get(&controller) {
+                    Some(own) => own.clone(),
+                    None => format!("{module}/{controller}"),
                 };
-                self.helper(call, Some(name), Some((controller, action.to_string())));
+                let scope = self.scope().clone();
+                let actions = helpers.iter().map(|(_, action)| action).chain(others);
+                for action in actions {
+                    self.routes
+                        .push(&scope, vec![controller.clone()], action, &at);
+                }
+                for (before, action) in helpers {
+                    let name = format!("{before}{scoped}_{route}");
+                    let reached = (vec![controller.clone()], action.to_string());
+                    self.helper(call, Some(name), Some(reached));
+                }
             }
         }
     }
 
     /// `mount Billing::Engine => '/billing'`: named by `as:` or its constant.
     fn mount(&mut self, call: &ruby_prism::CallNode<'pr>) {
-        let given = self.options(call).get("as").and_then(Value::literal);
+        let options = self.options(call);
+        let given = options.get("as");
         let rocket = call
             .arguments()
             .and_then(|a| a.arguments().iter().next())
@@ -1037,15 +1163,36 @@ impl<'pr> Reader<'_, '_> {
                 }
                 None => Some(arg),
             });
-        let name = given.or_else(|| {
-            let at = rocket?.location();
+        let written = rocket.and_then(|node| {
+            let at = node.location();
             let written = self.source.get(at.start_offset()..at.end_offset())?;
-            mounted_name(std::str::from_utf8(written).ok()?)
+            String::from_utf8(written.to_vec()).ok()
         });
-        if let Some(name) = name {
-            let naming = self.scope().naming.verb();
-            self.helper(call, naming.name(Some(&name), None), None);
+        let engine = written.as_deref().and_then(|w| self.engine(w));
+        let names = match (given, &engine, &written) {
+            (Some(given), ..) => given.literal().into_iter().collect(),
+            (None, Some(engine), _) => mounted_names(engine),
+            (None, None, Some(written)) => mounted_name(written).into_iter().collect(),
+            (None, None, None) => Vec::new(),
+        };
+        let naming = self.scope().naming.verb();
+        for name in names {
+            let name = naming.name(Some(&name), None);
+            if let (Some(engine), Some(name)) = (&engine, &name) {
+                self.routes.mounts.push((engine.clone(), name.clone()));
+            }
+            self.helper(call, name, None);
         }
+    }
+
+    /// The engine `written` names, by its module: `Billing` for
+    /// `Billing::Engine`, or for an `Engine` inside `module Billing`.
+    fn engine(&self, written: &str) -> Option<String> {
+        let engine = match written.trim_start_matches("::") {
+            "Engine" => self.modules.join("::"),
+            written => written.strip_suffix("::Engine")?.to_string(),
+        };
+        (!engine.is_empty()).then_some(engine)
     }
 
     /// A `concern`'s block, read again in `scope`, where it is written.
@@ -1054,7 +1201,7 @@ impl<'pr> Reader<'_, '_> {
             return;
         };
         // A concern that uses itself.
-        if self.depth > 8 {
+        if self.depth > 8 || !self.routes.reread() {
             return;
         }
         let parsed = ruby_prism::parse(&source);
@@ -1066,6 +1213,7 @@ impl<'pr> Reader<'_, '_> {
             source: &source,
             lines: &lines,
             scopes: vec![scope],
+            modules: self.modules.clone(),
             depth: self.depth + 1,
         };
         reader.visit(&parsed.node());
@@ -1080,7 +1228,7 @@ impl<'pr> Reader<'_, '_> {
             self.unread(node, "a `draw` named at runtime");
             return;
         };
-        if self.depth > 8 {
+        if self.depth > 8 || !self.routes.reread() {
             return;
         }
         // Rails' `config/routes/`, beside the app's or engine's routes.rb.
@@ -1097,6 +1245,15 @@ impl<'pr> Reader<'_, '_> {
 }
 
 impl<'pr> Visit<'pr> for Reader<'_, '_> {
+    fn visit_module_node(&mut self, module: &ruby_prism::ModuleNode<'pr>) {
+        let at = module.constant_path().location();
+        let name = &self.source[at.start_offset()..at.end_offset()];
+        self.modules
+            .push(String::from_utf8_lossy(name).into_owned());
+        ruby_prism::visit_module_node(self, module);
+        self.modules.pop();
+    }
+
     fn visit_call_node(&mut self, call: &ruby_prism::CallNode<'pr>) {
         let name = String::from_utf8_lossy(call.name().as_slice()).into_owned();
         let node = call.as_node();
@@ -1109,11 +1266,9 @@ impl<'pr> Visit<'pr> for Reader<'_, '_> {
                     String::from_utf8_lossy(&self.source[at.start_offset()..at.end_offset()])
                         .into_owned()
                 });
-                if let Some(engine) = receiver
-                    .as_deref()
-                    .and_then(|r| r.strip_suffix("::Engine.routes"))
-                {
-                    scope.engine = Some(engine.trim_start_matches("::").to_string());
+                let drawn = receiver.as_deref().and_then(|r| r.strip_suffix(".routes"));
+                if let Some(engine) = drawn.and_then(|r| self.engine(r)) {
+                    scope.engine = Some(engine);
                 }
                 self.within(call, scope);
                 return;
@@ -1146,20 +1301,28 @@ impl<'pr> Visit<'pr> for Reader<'_, '_> {
                 });
                 match module {
                     Some(module) => scope.module.push(module),
-                    None => self.unread(&node, "a namespace named at runtime"),
+                    None => {
+                        scope.unread_module = true;
+                        self.unread(&node, "a namespace named at runtime");
+                    }
                 }
                 scope.naming = scope.naming.outside();
                 let own = Self::positional(call)
                     .first()
                     .and_then(|name| self.scope().text(name));
+                scope.naming.unread |= own.is_none() && !options.contains_key("as");
                 scope.enter(&options, own);
                 self.within(call, scope);
             }
             "scope" => {
                 let options = self.options(call);
                 let mut scope = self.scope().clone();
-                if let Some(module) = options.get("module").and_then(Value::literal) {
-                    scope.module.push(module);
+                match options.get("module") {
+                    Some(Value::Unread) => scope.unread_module = true,
+                    given => scope.module.extend(given.and_then(Value::literal)),
+                }
+                if let Some(action) = options.get("action").and_then(Value::literal) {
+                    scope.action = Some(action);
                 }
                 if let Some(controller) = options.get("controller").and_then(Value::literal) {
                     scope.controller = Some(vec![controller]);
@@ -1501,7 +1664,13 @@ mod tests {
             (
                 "mount Billing::Engine => '/billing'\nmount Sidekiq::Web, at: '/jobs'\n\
                  direct(:homepage) { 'https://example.com' }\nget 'old', to: redirect('/new')",
-                &["billing #", "sidekiq_web #", "homepage #", "old #"],
+                &[
+                    "billing_engine #",
+                    "billing #",
+                    "sidekiq_web #",
+                    "homepage #",
+                    "old #",
+                ],
             ),
             // A name built at runtime, and a path that is, give none.
             (
@@ -1519,5 +1688,108 @@ mod tests {
         let names = named("devise_for :users, controllers: { sessions: 'auth/sessions' }");
         assert!(names.contains(&"new_user_session auth/sessions#new".to_string()));
         assert!(names.contains(&"edit_user_password devise/passwords#edit".to_string()));
+
+        // A module around is Devise's in place of its own; not put to
+        // `controllers:`, which are as written.
+        let names = named(
+            "namespace :admin do\n  devise_for :users, skip: [:passwords], \
+             controllers: { sessions: 'auth/sessions' }\nend\n\
+             devise_for :clerks, only: :sessions, module: 'desk'",
+        );
+        let of = |name: &str| {
+            let name = format!("{name} ");
+            names.iter().find_map(|n| n.strip_prefix(&name))
+        };
+        assert_eq!(of("new_admin_user_session"), Some("auth/sessions#new"));
+        assert_eq!(
+            of("edit_admin_user_registration"),
+            Some("admin/registrations#edit")
+        );
+        assert_eq!(of("new_admin_user_password"), None);
+        assert_eq!(of("new_clerk_session"), Some("desk/sessions#new"));
+        assert_eq!(of("new_clerk_password"), None);
+    }
+
+    #[test]
+    fn a_name_around_a_route_built_at_runtime_leaves_it_unnamed() {
+        let source = "names.each do |n|\n  scope(as: n) { get 'login', to: 'x#y' }\n  \
+                      namespace(n) { get 'login', to: 'x#y' }\n  \
+                      resources :posts, as: n\nend\n\
+                      get 'login', to: 'a#new'\n\
+                      scope(module: mod) { get 'out', to: 'a#out' }";
+        assert_eq!(named(source), ["login a#new", "out #"]);
+    }
+
+    #[test]
+    fn a_route_runs_the_action_its_options_and_scope_give() {
+        let source = "get 'a', to: 'go', controller: 'cats'\n\
+                      scope(controller: :posts, action: :show) { get 'b' }\n\
+                      concern(:c) { |options| resources :notes, options }\n\
+                      concerns :c, only: :index";
+        let names = named(source);
+        assert_eq!(
+            names[..3],
+            ["a cats#go", "b posts#show", "notes notes#index"]
+        );
+    }
+
+    #[test]
+    fn concerns_that_use_each_other_are_read_so_far() {
+        let uses = "concerns :a\n".repeat(6);
+        let source = format!("concern(:a) do\n{uses}get 'x', to: 'a#x'\nend\nconcerns :a");
+        assert_eq!(named(&source), ["x a#x"]);
+    }
+
+    /// The route a name means, as `path:line`, over several routes files.
+    fn means(files: &[(&str, &str)], set: Set<'_>, path: &str) -> Option<String> {
+        let paths: Vec<String> = files.iter().map(|(path, _)| path.to_string()).collect();
+        let source = |path: &str| {
+            let (_, text) = files.iter().find(|(own, _)| *own == path)?;
+            Some(text.as_bytes().to_vec())
+        };
+        let routes = Routes::of(&paths, &source);
+        let helper = meant(routes.helpers("posts_path"), set, path)?;
+        Some(format!("{}:{}", helper.path, helper.pos.line))
+    }
+
+    #[test]
+    fn a_name_is_its_own_route_sets() {
+        let files = [
+            (
+                "apps/a/config/routes.rb",
+                "Rails.application.routes.draw do\n  resources :posts\nend\n",
+            ),
+            (
+                "apps/b/config/routes.rb",
+                "Rails.application.routes.draw do\n\n  get 'all', to: 'feed#all', as: :posts\nend\n",
+            ),
+            (
+                "engines/blog/config/routes.rb",
+                "module Blog\n  Engine.routes.draw do\n    resources :posts\n  end\nend\n",
+            ),
+        ];
+        let says = |set, path| means(&files, set, path);
+        let some = |at: &str| Some(at.to_string());
+        assert_eq!(
+            says(Set::Here, "apps/b/app/x.rb"),
+            some("apps/b/config/routes.rb:3")
+        );
+        assert_eq!(
+            says(Set::Here, "apps/a/app/x.rb"),
+            some("apps/a/config/routes.rb:2")
+        );
+        let in_engine = "engines/blog/app/x.rb";
+        assert_eq!(
+            says(Set::Here, in_engine),
+            some("engines/blog/config/routes.rb:3")
+        );
+        assert_eq!(says(Set::App, in_engine), some("apps/a/config/routes.rb:2"));
+        let engine = Set::Engine("Blog");
+        assert_eq!(
+            says(engine, "apps/a/app/x.rb"),
+            some("engines/blog/config/routes.rb:3")
+        );
+        // An engine's alone is not there for the app's code.
+        assert_eq!(means(&files[2..], Set::Here, "app/x.rb"), None);
     }
 }

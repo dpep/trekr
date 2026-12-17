@@ -10294,7 +10294,7 @@ controller's public instance method a route reaches is tiered
 `convention-only`, "named only by a route, at config/routes.rb:N", with
 `route: {path, line}` in JSON. It is evidence of a way in, as a symbol
 handed to a macro is, not a call: a routed action with one written caller
-is still `single-caller`. `cli::routes` reads, without running:
+is still `single-caller`. `query::routes` reads, without running:
 
 - a verb's target: `get 'x', to: 'c#a'`, `'x' => 'c#a'` (any path key, an
   interpolated one too), `controller:`/`action:`, `root 'c#a'`, a bare
@@ -19515,7 +19515,8 @@ concerns a concern includes, mixes each into the base by its own `include`, and
 then mixes in the module with only its plain mixins behind it; and it skips a
 concern the base has already. Taken as one chain, a plain module the class
 already had pulled the others behind it. `concern_steps` gives the includes as
-they run.
+they run. Against ActiveSupport, 800 generated classes: 316 wrong before this
+decision, 0 now.
 
 **Left:** a module given a mixin after it was itself mixed in. Ruby 3 adds the
 new one to the classes that have it, sometimes a second time, which depends on
@@ -19577,13 +19578,24 @@ methods the app does call.
 ## DEC-902 — A route helper is answered by its route
 
 **Decided.** `posts_path` and `posts_url` are methods Rails generates, so no
-source defines them and each was a residue. A residue on `self`, on
-`url_helpers`, `main_app`, `helpers`, `view_context` or `h`, or on an engine's
-proxy (`billing.invoices_path`), whose name is a route's, is now answered by
-the line that draws the route, then the action a request to it runs. Of several
-verbs on one name it is the one a GET reaches, where there is one. Two route
-sets with one name are told apart by the proxy, then by which is drawn nearest
-the calling file, so an engine's own code means the engine's.
+source defines them and each was a residue. One whose name is a route's is now
+answered by the line that draws the route, then the action a request to it
+runs. Of several verbs on one name it is the one a GET reaches, where there is
+one.
+
+**Where the source defines nothing instead.** A shared group's includers are
+asked first, so a `let` by the name wins. On `self`, the answer is `resolved`
+where Rails gives `self` the helpers: a controller, a view or its helper, a
+mailer, a test that makes requests, or a file that calls `url_helpers`.
+Anywhere else a method of the name in the source leaves the residue as it is,
+and with none the route is `ambiguous` at 0.96. On mastodon's gold set all 84
+such calls ran the route, as did all 187 called `resolved`; 0.96 is the 95%
+bound on 84 of 84.
+
+**In the route set it is asked of.** `main_app` is the app's, an engine's proxy
+goes by the name it is mounted as, and `Billing::Engine.routes.url_helpers` is
+that engine's. A bare name is the set drawn nearest the calling file, and an
+engine's is not offered to code outside the engine.
 
 **Read, not stored.** The routes files are read when a helper is asked about,
 from the editor's buffers where it has them: 10 ms, on mastodon and on
@@ -19592,21 +19604,23 @@ around it, which no one file's facts hold.
 
 **Names by Rails' own rule.** `Naming` follows the mapper's scope: its
 `scope_level`, `as`, `shallow_prefix` and parent resource. Checked by drawing
-the same files with ActionDispatch 8.1:
+the same files with ActionDispatch 8.1 and Devise 5.0:
 
 | | names Rails draws | found | of those, wrong action or line |
 | --- | ---: | ---: | ---: |
-| mastodon | 565 | 565 | 0 |
+| mastodon, but `devise_for` | 565 | 565 | 0 |
 | discourse and its plugins | 832 | 826 | 0 |
-| 3,407 generated files | 62,984 | 62,984 | 0 |
+| 4,335 generated files | 80,175 | 80,175 | 0 |
+| 331 generated files of `devise_for` | 6,952 | 6,952 | 0 |
 
 Discourse's six are written `get({ path => to }.merge(…))`, which Rails 8.2
-drops. Of 1,226 calls in mastodon of a name ending `_path` or `_url`, 976 were
-residues and 162 are; most of those are not routes (`account.inbox_url`).
+drops. The Devise row compares actions, not lines.
 
-**Left:** routes a gem draws (`use_doorkeeper`), `polymorphic_path`, and a name
-built at runtime. `devise_for` is a table of the names Devise 5.0 draws. `--refs` at a helper says which route makes it
-and points at the name's listing.
+**Left:** routes a gem draws (`use_doorkeeper`), OmniAuth's, `devise_for`
+inside a `resources` block, `polymorphic_path`, and a name built at runtime,
+which is left unnamed. Devise draws a route only where the model has its
+module, which is not read. `--refs` at a helper says which route makes it and
+points at the name's listing.
 
 **The gold set counts each as wrong**: what Ruby ran is Rails' own
 `route_set.rb`, for every route alike.

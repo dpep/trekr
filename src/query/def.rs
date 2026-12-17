@@ -14,10 +14,15 @@ use crate::tree::Tree;
 use std::ops::Deref;
 use std::path::Path;
 
+/// How often a name a route has, called on a `self` nothing says has the route
+/// helpers and defined nowhere in the source, is the route's: all 84 of them on
+/// the gold sets, so at least this often (the 95% bound, `1 - 3/84`).
+const NAMED_FOR_A_ROUTE: f64 = 0.96;
+
 /// A call nothing written defines, answered by the route Rails generates its
 /// method from: `post_path`, by the line that draws the route and the action a
 /// request to it runs (DEC-902). `None` where no route has the name, or where
-/// the call is on some other object that may have a method of its own by it.
+/// something the source does define may be what runs.
 fn route_answer(
     tree: &Tree,
     files: &super::members::CheckoutFiles<'_>,
@@ -26,32 +31,41 @@ fn route_answer(
     answer: &crate::resolve::MethodAnswer,
     relative: &str,
 ) -> Option<crate::resolve::MethodAnswer> {
-    use super::routes;
-    use crate::core::{RecvShape, RecvValue};
+    use super::routes::{self, Set};
+    use crate::core::RecvShape;
     use crate::resolve::members::Files;
-    if answer.status != crate::tree::Status::Residue {
+    use crate::tree::Status;
+    if answer.status != Status::Residue {
         return None;
     }
     routes::route_name(&call.name)?;
-    let on_self = matches!(call.recv, RecvShape::Implicit | RecvShape::SelfRecv);
-    // `helpers.post_path`, an engine's `billing.invoice_path`.
-    let receiver = match &call.recv_value {
-        Some(RecvValue::Call(at)) => facts.calls.iter().find(|c| c.pos == *at),
-        _ => None,
-    };
-    let receiver = receiver.map(|c| c.name.as_str());
     let drawn = routes::Routes::of(&files.calling("draw"), &|path| files.source(path));
-    let found = drawn.helpers(&call.name);
-    let has_helpers = receiver.is_some_and(|name| {
-        matches!(
-            name,
-            "url_helpers" | "main_app" | "helpers" | "view_context" | "h"
-        ) || found.iter().any(|h| h.in_engine(name))
-    });
-    if !on_self && !has_helpers {
-        return None;
-    }
-    let route = routes::meant(found, receiver, relative)?;
+    let on_self = matches!(call.recv, RecvShape::Implicit | RecvShape::SelfRecv);
+    let (set, sure) = if on_self {
+        let sure = has_route_helpers(tree, facts, call, answer, relative);
+        let rivals = match sure {
+            true => answer
+                .candidates
+                .iter()
+                .any(|c| is_a(tree, &c.owner, answer.receiver_type.as_deref())),
+            false => !answer.candidates.is_empty(),
+        };
+        if rivals {
+            return None;
+        }
+        (Set::Here, sure)
+    } else {
+        // `main_app.post_path`, an engine's `billing.invoice_path`.
+        let receiver = received(facts, call)?;
+        let set = match receiver.name.as_str() {
+            "main_app" => Set::App,
+            "url_helpers" => url_helpers_of(facts, receiver),
+            "helpers" | "view_context" | "h" if answer.candidates.is_empty() => Set::Here,
+            name => Set::Engine(drawn.engine_mounted_as(name)?),
+        };
+        (set, true)
+    };
+    let route = routes::meant(drawn.helpers(&call.name), set, relative)?;
     let drawn_at = crate::resolve::MethodSite::bare(crate::tree::Site {
         path: tree.site_path(&route.path),
         line: route.pos.line,
@@ -59,13 +73,19 @@ fn route_answer(
         kind: "route".to_string(),
     });
     let action = route.action(tree);
-    let reason = action
+    let runs = action
         .as_ref()
         .map(|action| format!("A request to it runs `{}#{}`", action.owner, action.name));
+    let guess = (!sure).then(|| "Nothing here says `self` has the route helpers".to_string());
+    let reasons: Vec<String> = runs.into_iter().chain(guess).collect();
     let action = action.as_ref().map(crate::resolve::MethodSite::of);
     Some(crate::resolve::MethodAnswer {
-        status: crate::tree::Status::Resolved,
-        confidence: 1.0,
+        status: if sure {
+            Status::Resolved
+        } else {
+            Status::Ambiguous
+        },
+        confidence: if sure { 1.0 } else { NAMED_FOR_A_ROUTE },
         resolved_via: Some("route".to_string()),
         kind: Some(crate::tree::Kind::Declaration),
         defined_via: Some(route.via.clone()),
@@ -73,9 +93,97 @@ fn route_answer(
         agreement: None,
         candidates: Vec::new(),
         unresolved_ancestors: Vec::new(),
-        reason,
+        reason: (!reasons.is_empty()).then(|| reasons.join(". ")),
         ..answer.clone()
     })
+}
+
+/// The call a call is sent to what it returns: `url_helpers`, in
+/// `url_helpers.post_path`.
+fn received<'f>(facts: &'f Facts, call: &crate::core::Call) -> Option<&'f crate::core::Call> {
+    match &call.recv_value {
+        Some(crate::core::RecvValue::Call(at)) => facts.calls.iter().find(|c| c.pos == *at),
+        _ => None,
+    }
+}
+
+/// Whose route set `url_helpers` is: `Billing::Engine.routes.url_helpers` is
+/// that engine's, and any other's the app's.
+fn url_helpers_of<'f>(
+    facts: &'f Facts,
+    url_helpers: &'f crate::core::Call,
+) -> super::routes::Set<'f> {
+    use super::routes::Set;
+    let Some(routes) = received(facts, url_helpers) else {
+        return Set::Here;
+    };
+    match routes
+        .recv_text
+        .as_deref()
+        .map(|owner| owner.trim_start_matches("::"))
+    {
+        // Its own, inside the engine.
+        Some("Engine") => Set::Here,
+        Some(owner) => owner.strip_suffix("::Engine").map_or(Set::App, Set::Engine),
+        None => Set::App,
+    }
+}
+
+/// Is `class` a `of`, or a module mixed into one?
+fn is_a(tree: &Tree, class: &str, of: Option<&str>) -> bool {
+    of.is_some_and(|of| tree.ancestors(class).chain.iter().any(|a| a.as_str() == of))
+}
+
+/// Does what is written say that `self` at `call` has the route helpers? Rails
+/// gives them to controllers, views and their helpers, mailers, and the tests
+/// that make requests; any other class includes `url_helpers`.
+fn has_route_helpers(
+    tree: &Tree,
+    facts: &Facts,
+    call: &crate::core::Call,
+    answer: &crate::resolve::MethodAnswer,
+    relative: &str,
+) -> bool {
+    if crate::tree::views::ViewTemplate::of(relative).is_some() {
+        return true;
+    }
+    if call.singleton {
+        return false;
+    }
+    const APP: [&str; 4] = ["controllers", "helpers", "mailers", "views"];
+    const TESTS: [&str; 8] = [
+        "controllers",
+        "features",
+        "helpers",
+        "integration",
+        "mailers",
+        "requests",
+        "system",
+        "views",
+    ];
+    let dirs: Vec<&str> = relative.split('/').collect();
+    let within = dirs.windows(2).any(|pair| match pair[0] {
+        "app" => APP.contains(&pair[1]),
+        "spec" | "test" => TESTS.contains(&pair[1]),
+        _ => false,
+    });
+    let gives = |name: &str| {
+        matches!(
+            name.trim_start_matches("::"),
+            "ActionController::Metal"
+                | "ActionController::API"
+                | "ActionController::Base"
+                | "ActionMailer::Base"
+                | "ActionView::Base"
+                | "ActionDispatch::IntegrationTest"
+        )
+    };
+    let inherits = answer.receiver_type.as_deref().is_some_and(|class| {
+        let ancestry = tree.ancestors(class);
+        ancestry.chain.iter().any(|a| gives(a.as_str()))
+            || ancestry.unresolved.iter().any(|a| gives(a))
+    });
+    within || inherits || facts.calls.iter().any(|c| c.name == "url_helpers")
 }
 
 /// The method the call `call` in the file at `relative` runs (DEC-856): by
@@ -89,13 +197,12 @@ pub(crate) fn method_answer(
     relative: &str,
 ) -> crate::resolve::MethodAnswer {
     let answer = crate::resolve::method_at(tree, facts, call, relative);
-    if let Some(route) = route_answer(tree, files, facts, call, &answer, relative) {
-        return route;
-    }
-    if !crate::resolve::members::includers_may_answer(call, &answer) {
-        return answer;
-    }
-    super::members::includer_answer(tree, files, relative, call, &answer).unwrap_or(answer)
+    let included = crate::resolve::members::includers_may_answer(call, &answer)
+        .then(|| super::members::includer_answer(tree, files, relative, call, &answer))
+        .flatten();
+    included
+        .or_else(|| route_answer(tree, files, facts, call, &answer, relative))
+        .unwrap_or(answer)
 }
 
 /// The files a `render` or `extends` names, checkout-relative, and the class

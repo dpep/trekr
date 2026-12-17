@@ -1949,7 +1949,7 @@ pub(super) fn landed(
         .filter(|method| method.name == *name)
         .map(|method| method.singleton);
     let caveat = match answer.status {
-        Status::Resolved if answer.resolved_via.as_deref() == Some("route") => {
+        _ if answer.resolved_via.as_deref() == Some("route") => {
             answer.reason.map(|reason| format!("{reason}."))
         }
         // Where the call really lands is the delegate; say so (DEC-211).

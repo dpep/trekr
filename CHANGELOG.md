@@ -33,10 +33,13 @@
   with the line of `config/routes.rb` that draws the route, then the action a
   request to it runs, in `--def`, hover and Go to Definition. Names follow
   Rails' rules (`namespace`, `shallow:`, `as:`, `on:`, `concern`, `devise_for`),
-  and an engine's are found through its proxy (`billing.invoices_path`). In
-  `--json`: `resolved_via` is `route`, and so is the route's `kind`.
+  and an engine's are found through its proxy (`billing.invoices_path`). A
+  method the source defines by the name comes first, and where nothing says
+  `self` has the route helpers the answer is `ambiguous`. In `--json`:
+  `resolved_via` is `route`, and so is the route's `kind`.
 - `--dead` reads more routes: those a literal list's `each` draws, a bare verb
-  in a `namespace`, and each path of `get :a, :b`.
+  in a `namespace`, each path of `get :a, :b`, a `to:` that names only the
+  action, and the controllers a `devise_for` names.
 - **A patch applied as the app boots is seen**: `Post.prepend(Voting)` in an
   `after_initialize` or `to_prepare` block, or Discourse's `reloadable_patch`,
   puts the module in `Post`'s ancestors, so its methods resolve and `--dead`
