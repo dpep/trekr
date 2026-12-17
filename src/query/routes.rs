@@ -166,6 +166,12 @@ impl Routes {
             let home = home(&helper.path);
             path.starts_with(home).then_some(home.len())
         };
+        // A bare name in an engine's code is its own, not the app's
+        // (`isolate_namespace`); `main_app.` still asks for the app's.
+        let in_engine = self
+            .helpers
+            .iter()
+            .any(|h| h.engine.is_some() && shared(h).is_some_and(|at| at > 0));
         let its_app = |h: &Helper| {
             shared(h).is_some() || app.is_none_or(|app| h.path.starts_with(app.as_str()))
         };
@@ -175,7 +181,7 @@ impl Routes {
             .filter(|h| match set {
                 Set::App => h.engine.is_none() && its_app(h),
                 Set::Engine(engine) => h.engine.as_deref() == Some(engine),
-                Set::Here if h.engine.is_none() => its_app(h),
+                Set::Here if h.engine.is_none() => !in_engine && its_app(h),
                 Set::Here => shared(h).is_some(),
             })
             .min_by_key(|h| (std::cmp::Reverse(shared(h)), h.engine.is_some()))

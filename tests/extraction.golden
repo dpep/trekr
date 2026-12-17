@@ -321,6 +321,7 @@ ruby tests/testbed/1058-a-route-helper-goes-to-its-route/app/controllers/posts_c
 ruby tests/testbed/1058-a-route-helper-goes-to-its-route/config/routes.rb 1160054a78ddee04
 ruby tests/testbed/1058-a-route-helper-goes-to-its-route/config/routes/admin.rb 165113a7ba55f3c9
 ruby tests/testbed/1058-a-route-helper-goes-to-its-route/engines/billing/app/controllers/billing/invoices_controller.rb 633fb33198a2ee71
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/engines/billing/app/controllers/billing/probes_controller.rb 27a5ab54a8857125
 ruby tests/testbed/1058-a-route-helper-goes-to-its-route/engines/billing/config/routes.rb 7b11088653a961f7
 ruby tests/testbed/1058-a-route-helper-goes-to-its-route/spec/requests/posts_spec.rb f84d12abf2a7fdb7
 ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/app/account.rb 25ba8b3c1753c651

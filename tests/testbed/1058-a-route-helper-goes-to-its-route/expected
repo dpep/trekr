@@ -23,3 +23,5 @@ def app/views/posts/show.html.erb:1:20 status=resolved via=route sites=config/ro
 def spec/requests/posts_spec.rb:2:12 status=resolved via=route sites=config/routes.rb:2,app/controllers/application_controller.rb:6
 hover app/controllers/posts_controller.rb:4:17 Declared by `resources` in
 hover app/controllers/posts_controller.rb:4:17 A request to it runs `PostsController#show`
+# Only the app draws this name, and an engine's code has the engine's helpers.
+def engines/billing/app/controllers/billing/probes_controller.rb:3:17 status=residue reason=route

@@ -19606,8 +19606,9 @@ bound on 84 of 84.
 **In the route set it is asked of.** `main_app` is the app's, an engine's proxy
 goes by the name it is mounted as, and `Billing::Engine.routes.url_helpers` is
 that engine's, called or included. A bare name is the set drawn nearest the
-calling file; an engine's is not offered to code outside the engine, nor one
-app's to another in the same repository.
+calling file; an engine's is not offered to code outside the engine, nor the
+app's to an engine's own code (`isolate_namespace` gives it only the engine's),
+nor one app's to another in the same repository.
 
 **Read, not stored.** The routes files are read when a helper is asked about,
 from the editor's buffers where it has them: 10 ms, on mastodon and on
