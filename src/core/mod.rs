@@ -575,6 +575,10 @@ pub(crate) fn returns_for<'a>(
         .then_some(first)
 }
 
+/// A return type that is an instance of the class the method is called on, as
+/// RBS spells it: `def self.instance = @instance ||= new` (DEC-897).
+pub(crate) const INSTANCE: &str = "instance";
+
 /// Methods that hand back their receiver unchanged, so the type survives them,
 /// in an assignment or a chain. From rwr's D61 measurement; `then` and
 /// `presence` are deliberately absent because they do not preserve the type.

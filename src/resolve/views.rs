@@ -7,7 +7,7 @@
 //! controller's file is read for those writes, and each is typed as an
 //! assignment there is, in that file.
 
-use super::{Receiver, declares_a_bound, type_of};
+use super::{Receiver, Written, declares_a_bound, type_of};
 use crate::core::{Assign, Call, Facts, Kind};
 use crate::tree::Tree;
 use crate::tree::views::ViewTemplate;
@@ -27,18 +27,7 @@ pub(super) fn view_ivar(tree: &Tree, call: &Call, path: &str) -> Option<Receiver
     let total = writes.len();
     let votes: Vec<(String, bool, &'static str)> = writes
         .iter()
-        .filter_map(|(file, facts, assign)| {
-            type_of(
-                tree,
-                facts,
-                &assign.value,
-                &assign.nesting,
-                assign.pos,
-                file,
-                0,
-                0,
-            )
-        })
+        .filter_map(|(file, facts, assign)| type_of(tree, facts, Written::by(assign), file, 0, 0))
         .collect();
     let (fqn, singleton, _) = votes
         .iter()

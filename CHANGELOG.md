@@ -19,6 +19,12 @@
   `Struct.new do` or `class_methods do` block counts as the class around it, and a
   `setup do` or `test do` block as the class body, as Go to Definition has it.
 
+- **`include Singleton` is understood**: `Tags.instance` goes to the stdlib's
+  method, and `Tags.instance.uri_for`, or a variable holding the instance, to
+  `Tags`. So is an instance a class keeps by hand (`@instance ||= new` in a
+  class method), and a class method that returns `new`. The index is rebuilt on
+  the first run.
+
 ### Fixed
 
 - **A helper the specs mix in no longer answers for the app's calls.** Where

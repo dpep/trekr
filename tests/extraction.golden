@@ -1,6 +1,6 @@
 # Each testbed input's stored facts, hashed, at the store version below.
 # Regenerate: UPDATE_GOLDEN=1 cargo test --lib extraction_matches_its_golden
-version 78
+version 79
 erb tests/testbed/315-dead-says-what-it-cannot-see/app/views/widgets/index.html.erb fb6993b57ce1afc0
 erb tests/testbed/430-a-view-or-a-script-references-a-constant/app/views/widgets/index.html.erb df75e9ccc30b1507
 erb tests/testbed/520-an-erb-templates-calls-are-call-sites/app/views/widgets/show.html.erb 7d61239ea66915a3
@@ -82,7 +82,7 @@ ruby tests/testbed/019-rbi-is-a-declaration/app.rb f137702224cc5886
 ruby tests/testbed/019-rbi-is-a-declaration/widget.rbi 092b61550e9d8ad2
 ruby tests/testbed/020-symbol-argument-invokes/app.rb b5c3b030cb8dec2e
 ruby tests/testbed/021-dead-candidates/app.rb ca42d25651f67dea
-ruby tests/testbed/022-super-follows-the-ancestor-chain/app.rb c3247ad395b320eb
+ruby tests/testbed/022-super-follows-the-ancestor-chain/app.rb 6aaa48d42af501ef
 ruby tests/testbed/022-super-follows-the-ancestor-chain/delegated.rb 2cb943464f2b8e55
 ruby tests/testbed/022-super-follows-the-ancestor-chain/evaluated.rb 45e3866733789a36
 ruby tests/testbed/023-dynamic-class-bodies/app.rb 2eab51b90d996cde
@@ -288,7 +288,7 @@ ruby tests/testbed/1047-include-singleton-types-instance/app.rb 6cbbe64609ec10a4
 ruby tests/testbed/1047-include-singleton-types-instance/ruby/arm64-darwin/rbconfig.rb cc463c8566791699
 ruby tests/testbed/1047-include-singleton-types-instance/ruby/singleton.rb 1a06a5ea2d858475
 ruby tests/testbed/1047-include-singleton-types-instance/tags.rb be0cb0a6be696c6d
-ruby tests/testbed/1048-a-class-that-memoizes-its-own-instance/app.rb d36d58e8530a8b89
+ruby tests/testbed/1048-a-class-that-memoizes-its-own-instance/app.rb 461cd9d8fd72d30a
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b
@@ -666,7 +666,7 @@ ruby tests/testbed/544-dead-initialize-nothing-constructs/lib/widgets.rb edb9f90
 ruby tests/testbed/560-a-superclass-named-like-its-class-is-the-outer-one/lib/adapters/pg/schema_dumper.rb bc91cf0947f8ee8f
 ruby tests/testbed/560-a-superclass-named-like-its-class-is-the-outer-one/lib/adapters/schema_dumper.rb fdae51c8bb26072d
 ruby tests/testbed/560-a-superclass-named-like-its-class-is-the-outer-one/lib/schema_dumper.rb 1ec2ef6b5802a348
-ruby tests/testbed/561-a-private-section-in-class-self-is-private/app.rb 67f432486dcfa071
+ruby tests/testbed/561-a-private-section-in-class-self-is-private/app.rb 8bf171f1d7e948b5
 ruby tests/testbed/562-a-def-in-a-block-that-may-rebind-self-is-not-the-scopes/hooks.rb bde1cdf070253ace
 ruby tests/testbed/562-a-def-in-a-block-that-may-rebind-self-is-not-the-scopes/widget_test.rb 579847479f03fbbe
 ruby tests/testbed/563-a-def-on-an-object-is-that-objects/clock.rb ede3c3b0a718f47a
@@ -746,7 +746,7 @@ ruby tests/testbed/653-a-checkout-copy-does-not-hide-the-stdlibs/ruby/benchmark.
 ruby tests/testbed/653-a-checkout-copy-does-not-hide-the-stdlibs/ruby/set.rb f94c1225cbeedad8
 ruby tests/testbed/653-a-checkout-copy-does-not-hide-the-stdlibs/test/benchmark.rb 2cba450d8a8db94a
 ruby tests/testbed/654-a-constant-in-class-self-is-the-singleton-classes/app.rb b313a81299f83d9a
-ruby tests/testbed/655-a-class-opened-in-class-self-is-queried-by-its-dead-name/app.rb 06e21a56dab7b4ae
+ruby tests/testbed/655-a-class-opened-in-class-self-is-queried-by-its-dead-name/app.rb 989e666a333a24c1
 ruby tests/testbed/656-a-scoped-lookup-skips-objects-constants/app.rb 93d2ad164c35be82
 ruby tests/testbed/657-a-constant-in-class-object-is-a-top-level-one/app.rb 628a3f203ce7c050
 ruby tests/testbed/658-whole-name-refs-reach-through-ancestors/app.rb 159c4e1746dc2cc7
@@ -1229,7 +1229,7 @@ ruby tests/testbed/913-a-concerns-class-methods-module-is-no-candidate/app/model
 ruby tests/testbed/913-a-concerns-class-methods-module-is-no-candidate/app/models/concerns/taggable.rb 24774377bd7bc65b
 ruby tests/testbed/913-a-concerns-class-methods-module-is-no-candidate/app/models/widget.rb b4624d2b0b3f951e
 ruby tests/testbed/930-a-test-only-methods-tests-name-their-example-and-group/config.ru da690933bdf4b18c
-ruby tests/testbed/930-a-test-only-methods-tests-name-their-example-and-group/lib/widget.rb d7f454e6b09ba148
+ruby tests/testbed/930-a-test-only-methods-tests-name-their-example-and-group/lib/widget.rb cfc90a2eca2cba47
 ruby tests/testbed/930-a-test-only-methods-tests-name-their-example-and-group/spec/gadget_spec.rb e4deed07336e2573
 ruby tests/testbed/930-a-test-only-methods-tests-name-their-example-and-group/spec/gizmo_spec.rb 83e222ffbcdb3ce1
 ruby tests/testbed/930-a-test-only-methods-tests-name-their-example-and-group/spec/widget_spec.rb 5f058f1b6282999e

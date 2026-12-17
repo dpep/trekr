@@ -299,12 +299,18 @@ impl MethodDef {
     /// The class a call with this many arguments, and a block or not,
     /// returns — when its `sig`s say so (DEC-077).
     pub(crate) fn returns_for(&self, argc: Option<u32>, block: bool) -> Option<&str> {
-        crate::core::returns_for(
-            self.sig_returns.as_deref(),
-            &self.sig_overloads,
-            argc,
-            block,
-        )
+        crate::core::returns_for(self.declares(), &self.sig_overloads, argc, block)
+    }
+
+    /// The return type it declares, or is known to have: the `instance` that
+    /// `include Singleton` gives a class makes that class, which its body
+    /// says through a Mutex (DEC-897).
+    pub(crate) fn declares(&self) -> Option<&str> {
+        let singletons =
+            || self.name == "instance" && SINGLETONS.iter().any(|(_, gives)| self.owner == *gives);
+        self.sig_returns
+            .as_deref()
+            .or_else(|| singletons().then_some(crate::core::INSTANCE))
     }
 
     /// Is the body at this location (DEC-034)?
@@ -737,6 +743,17 @@ type Owners = HashMap<String, [Vec<usize>; 2]>;
 
 /// A lookup, as `lookup_along` keys it: (fqn, singleton, name, as_self,
 /// placing).
+/// The stdlib's Singleton modules, each with the module its `included` hook
+/// extends the class with: named by a method, where no reader of the hook
+/// finds it (DEC-897).
+const SINGLETONS: [(&str, &str); 2] = [
+    ("Singleton", "Singleton::SingletonClassMethods"),
+    (
+        "RactorLocalSingleton",
+        "RactorLocalSingleton::RactorLocalSingletonClassMethods",
+    ),
+];
+
 type LookupKey = (String, bool, String, bool, bool, bool);
 
 /// A call to a name, as `agreed_return` keys it: (name, argc, block).
@@ -1457,6 +1474,21 @@ impl Tree {
                 false
             })
             .collect();
+        for (module, gives) in SINGLETONS {
+            if tree.names.building().contains_key(gives) {
+                mixed
+                    .entry(module.to_string())
+                    .or_default()
+                    .push(MixedEdge {
+                        how: "include".to_string(),
+                        relation: "extend".to_string(),
+                        target: Target {
+                            name: gives.to_string(),
+                            nesting: Vec::new(),
+                        },
+                    });
+            }
+        }
         let mut edges: Vec<(bool, PlacedEdge)> = edges
             .into_iter()
             .filter(|edge| edge.relation != "load_hooks")

@@ -211,7 +211,7 @@
 911-const-get-with-a-literal-names-the-constant 18b636381636a63a
 912-a-name-sent-from-a-literal-list-reaches-another-class 81e37bccf2f325d9
 913-a-concerns-class-methods-module-is-no-candidate 55fc35c42ab304ad
-930-a-test-only-methods-tests-name-their-example-and-group 78c75d70da7124e8
+930-a-test-only-methods-tests-name-their-example-and-group 2e13ee9b41c6fd6a
 940-a-nested-guard-only-under-validates d0077d05ca0ae951
 941-class-shift-onto-a-local da8f39fc75fc934d
 942-a-call-written-as-an-assignment-target d9e9a03582dd67b9

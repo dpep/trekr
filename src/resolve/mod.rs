@@ -877,7 +877,8 @@ pub(super) fn forwarded(
         .lookup(&receiver.fqn, receiver.singleton, target)
         .and_then(|reader| {
             let returns = reader.returns_for(Some(0), false)?.to_string();
-            tree.returned_class(&reader, &returns)
+            let on = (receiver.fqn.as_str(), receiver.singleton);
+            returned_on(tree, on, &reader, &returns)
         });
     let Some(fqn) = typed else {
         return Some(residue(
@@ -2266,18 +2267,7 @@ fn let_typed(
         None if call.name == "subject" => return implicit_subject(tree, facts, call, path),
         _ => return None,
     };
-    let typed = |def: &Def| {
-        type_of(
-            tree,
-            facts,
-            def.value.as_ref()?,
-            &def.nesting,
-            def.pos,
-            path,
-            depth,
-            0,
-        )
-    };
+    let typed = |def: &Def| type_of(tree, facts, Written::by_let(def)?, path, depth, 0);
     let (fqn, singleton, via) = typed(def)?;
     // A hook or a `let` runs in the groups nested in this one too, each with
     // its own `let`s; an example's block runs only here.
@@ -2501,6 +2491,22 @@ fn returned_by(
     returned_from(tree, receiver, previous)
 }
 
+/// The class `method` returns when it declares `returns` and is called on
+/// `on`, a class and whether its class side: `instance` is that class, as its
+/// `new` makes it (DEC-897).
+pub(super) fn returned_on(
+    tree: &Tree,
+    on: (&str, bool),
+    method: &crate::tree::MethodDef,
+    returns: &str,
+) -> Option<String> {
+    match (returns, on) {
+        (crate::core::INSTANCE, (class, true)) => made_by_new(tree, class),
+        (crate::core::INSTANCE, _) => None,
+        _ => tree.returned_class(method, returns),
+    }
+}
+
 /// What `previous`'s method on `receiver` returns, when a signature says.
 fn returned_from(tree: &Tree, receiver: Receiver, previous: &Call) -> Option<Receiver> {
     let method = tree.lookup(&receiver.fqn, receiver.singleton, &previous.name)?;
@@ -2508,7 +2514,8 @@ fn returned_from(tree: &Tree, receiver: Receiver, previous: &Call) -> Option<Rec
         Some(returns) => (method.clone(), returns.to_string()),
         None => tree.declared_returns(&method, previous.argc, previous.block)?,
     };
-    let fqn = tree.returned_class(&declarer, &returns)?;
+    let on = (receiver.fqn.as_str(), receiver.singleton);
+    let fqn = returned_on(tree, on, &declarer, &returns)?;
     // `self` may be a subclass, whose own reader is the one that runs.
     if receiver.via == "self" && overridden_apart(tree, &receiver, &method, &fqn, previous) {
         return None;
@@ -2731,16 +2738,7 @@ fn from_assignments(
                 continue;
             }
         }
-        if let Some(vote) = type_of(
-            tree,
-            facts,
-            &assign.value,
-            &assign.nesting,
-            assign.pos,
-            path,
-            depth,
-            0,
-        ) {
+        if let Some(vote) = type_of(tree, facts, Written::by(assign), path, depth, 0) {
             votes.push(vote);
         }
     }
@@ -2807,19 +2805,52 @@ fn reaching_writes(source: &[u8]) -> std::collections::HashMap<Pos, Vec<Pos>> {
         .collect()
 }
 
+/// A value, and where it is written.
+struct Written<'a> {
+    value: &'a ValueShape,
+    nesting: &'a [String],
+    /// Is `self` there the class?
+    singleton: bool,
+    /// A local it names was last set before here.
+    at: Pos,
+}
+
+impl Written<'_> {
+    fn by(assign: &Assign) -> Written<'_> {
+        Written {
+            value: &assign.value,
+            nesting: &assign.nesting,
+            singleton: assign.singleton,
+            at: assign.pos,
+        }
+    }
+
+    /// What a `let`'s block returns.
+    fn by_let(def: &Def) -> Option<Written<'_>> {
+        Some(Written {
+            value: def.value.as_ref()?,
+            nesting: &def.nesting,
+            singleton: false,
+            at: def.pos,
+        })
+    }
+}
+
 /// The class a value expression produces, if syntax or a `sig` names one.
-#[allow(clippy::too_many_arguments)]
 fn type_of(
     tree: &Tree,
     facts: &Facts,
-    value: &ValueShape,
-    nesting: &[String],
-    // Where the value is written: a local it names was last set before here.
-    at: Pos,
+    written: Written<'_>,
     path: &str,
     depth: usize,
     steps: usize,
 ) -> Option<(String, bool, &'static str)> {
+    let Written {
+        value,
+        nesting,
+        singleton,
+        at,
+    } = written;
     // `x = y; y = x` is legal Ruby and would otherwise spin.
     if depth > 4 {
         return None;
@@ -2836,16 +2867,7 @@ fn type_of(
         ValueShape::Const(name) => Some((class_named(tree, name, nesting)?, true, "local:const")),
         ValueShape::Same(other) => {
             let next = last_write_before(facts, other, at)?;
-            type_of(
-                tree,
-                facts,
-                &next.value,
-                &next.nesting,
-                next.pos,
-                path,
-                depth + 1,
-                steps,
-            )
+            type_of(tree, facts, Written::by(next), path, depth + 1, steps)
         }
         // Core knows what an Array is now, so `out = []` types `out`.
         ValueShape::Literal(class) => Some((tree.resolve(class, &[]).fqn?, false, "literal")),
@@ -2862,19 +2884,12 @@ fn type_of(
             }
             let stepped = || {
                 let assign = last_write_before(facts, recv, at)?;
-                let (owner, singleton, _) = type_of(
-                    tree,
-                    facts,
-                    &assign.value,
-                    &assign.nesting,
-                    assign.pos,
-                    path,
-                    depth + 1,
-                    steps + 1,
-                )?;
+                let (owner, singleton, _) =
+                    type_of(tree, facts, Written::by(assign), path, depth + 1, steps + 1)?;
                 let method = tree.lookup(&owner, singleton, name)?;
-                let returns = method.sig_returns.as_deref()?;
-                Some((tree.returned_class(&method, returns)?, false, "sig:step"))
+                let returns = method.declares()?;
+                let class = returned_on(tree, (&owner, singleton), &method, returns)?;
+                Some((class, false, "sig:step"))
             };
             stepped().or_else(|| assigned_chain(tree, facts, (*called)?, path, depth))
         }
@@ -2883,33 +2898,29 @@ fn type_of(
         ValueShape::SelfCall(name) => {
             // `widget = thing`, where `thing` is a `let` (DEC-096).
             if let Some(member) = visible_member(facts, nesting, name)
-                && let Some(value) = &member.value
+                && let Some(value) = Written::by_let(member)
             {
-                return type_of(
-                    tree,
-                    facts,
-                    value,
-                    &member.nesting,
-                    member.pos,
-                    path,
-                    depth + 1,
-                    steps,
-                )
-                .map(|(fqn, singleton, _)| (fqn, singleton, "let"));
+                return type_of(tree, facts, value, path, depth + 1, steps)
+                    .map(|(fqn, singleton, _)| (fqn, singleton, "let"));
             }
             let scope = tree.scope_fqn(nesting)?;
-            let method = tree.lookup(&scope, false, name)?;
-            let returns = method.sig_returns.as_deref()?;
-            Some((tree.returned_class(&method, returns)?, false, "sig"))
+            if name == "new" && singleton {
+                return Some((made_by_new(tree, &scope)?, false, "local:new"));
+            }
+            let method = tree.lookup(&scope, singleton, name)?;
+            let returns = method.declares()?;
+            let class = returned_on(tree, (&scope, singleton), &method, returns)?;
+            Some((class, false, "sig"))
         }
         ValueShape::ConstCall { recv, name, at } => {
             let owner = tree.resolve(recv, nesting).fqn?;
             // A declared return type is better evidence than a convention, so
             // it is tried first.
             if let Some(method) = tree.lookup(&owner, true, name)
-                && let Some(returns) = method.sig_returns.as_deref()
+                && let Some(returns) = method.declares()
             {
-                return Some((tree.returned_class(&method, returns)?, false, "sig"));
+                let class = returned_on(tree, (&owner, true), &method, returns)?;
+                return Some((class, false, "sig"));
             }
             // ActiveRecord's finders return an instance of the class they are
             // called on. This is a convention, not a signature — `find` given

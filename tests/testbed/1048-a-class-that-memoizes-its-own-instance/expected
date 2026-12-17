@@ -1,3 +1,12 @@
+# A class that keeps its one instance by hand: `@instance ||= new` in a class
+# method makes the class it is called on (DEC-897).
+def app.rb:54:19 status=resolved owner=Settings via=chain
+def app.rb:56:10 status=resolved owner=Settings
+def app.rb:57:22 status=resolved owner=SubSettings
+def app.rb:58:15 status=resolved owner=Cache
+def app.rb:59:13 status=resolved owner=Cache
+def app.rb:60:12 status=resolved owner=Cache
+def app.rb:62:17 status=resolved owner=Widget
 # `@swapped` is also given another class's, and an instance has no `new`.
 def app.rb:61:15 status=residue
 def app.rb:63:17 status=residue

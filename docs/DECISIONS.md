@@ -19428,3 +19428,28 @@ other's sake.
 **What is a test** is `--dead`'s rule (`core::paths::in_tests`): a `spec`,
 `test` or `tests` directory not under `lib/` or `app/`.
 
+## DEC-897 — `include Singleton`, and the one instance a class keeps by hand
+
+**Decided.** A class that includes the stdlib's `Singleton` extends
+`Singleton::SingletonClassMethods`, and that module's `instance` returns the
+class it is called on. Ten of mastodon's 90 unanswered gold sites were
+`.instance` or a call on it.
+
+**Written down, not read.** The hook is
+`klass.extend module_with_class_methods`, a method's return, and `instance`
+makes its object inside a `Mutex#synchronize`. The hook reader (DEC-102) takes
+a constant, and teaching it method returns would serve this one file, so the
+stdlib's two pairs are a table (`tree::SINGLETONS`), read only when the stdlib
+indexed has them. An app's own module of that name is untouched.
+
+**By hand.** A class method of one expression that is `new`, or a variable
+memoized with it (`@instance ||= new`), returns `instance`, RBS's word for the
+class it is called on, so a subclass's is the subclass. A variable another
+method gives something else stays untyped, as a reader does (DEC-392). A class
+variable is read from its memo alone, its other writes not being recorded.
+The method takes no parameters: DEC-392's rule, unchanged.
+
+**A value knows its side.** `x = instance`, or `x = new`, in a class method
+asked the instance side for the name. The assignment already recorded which
+side it was written on; the typing now reads it.
+

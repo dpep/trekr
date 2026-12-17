@@ -755,7 +755,10 @@ impl<'a> Extractor<'a> {
                 .filter(|a| a.target == ivar && same_side(&a.nesting, a.singleton))
                 .filter(|a| !self.nil_writes.contains(&a.pos))
                 .map(|a| match &a.value {
-                    ValueShape::New(class) => Some(class),
+                    ValueShape::New(class) => Some(class.as_str()),
+                    ValueShape::SelfCall(name) if name == "new" && on_a_class(reader) => {
+                        Some(crate::core::INSTANCE)
+                    }
                     _ => None,
                 });
             let Some(Some(first)) = made.next() else {
@@ -764,7 +767,7 @@ impl<'a> Extractor<'a> {
             if !made.all(|class| class == Some(first)) {
                 continue;
             }
-            let class = first.clone();
+            let class = first.to_string();
             for def in &mut self.facts.defs {
                 if def.pos == pos && def.kind == Kind::Method && def.sig_returns.is_none() {
                     def.sig_returns = Some(class.clone());
@@ -1904,6 +1907,9 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                 .map(|body| read_by(&body))
             {
                 Some(Some(Read::Made(class))) => def.sig_returns = Some(class),
+                Some(Some(Read::Own)) if on_a_class(&def) => {
+                    def.sig_returns = Some(crate::core::INSTANCE.to_string());
+                }
                 Some(Some(Read::Ivar(ivar))) => self.readers.push((def.pos, ivar)),
                 _ => {}
             }
@@ -6893,6 +6899,8 @@ fn made_by_new(body: &Node<'_>) -> Option<String> {
 /// reads — bare, or memoized with `||=` (DEC-392).
 enum Read {
     Made(String),
+    /// What a bare `new` makes.
+    Own,
     Ivar(String),
 }
 
@@ -6907,10 +6915,20 @@ fn read_by(body: &Node<'_>) -> Option<Read> {
             .ok()
             .map(Read::Ivar);
     }
-    match value_shape(body) {
+    // A class variable's other writes are not recorded, so only its memo's
+    // own value says.
+    let memo = body.as_class_variable_or_write_node().map(|m| m.value());
+    match value_shape(memo.as_ref().unwrap_or(body)) {
         ValueShape::New(class) => Some(Read::Made(class)),
+        ValueShape::SelfCall(name) if name == "new" => Some(Read::Own),
         _ => None,
     }
+}
+
+/// Is a method called on a class, where `new` makes one: its own, or one a
+/// concern's `ClassMethods` hands it?
+fn on_a_class(def: &Def) -> bool {
+    def.singleton || def.nesting.len() > 1 && def.nesting[0] == "ClassMethods"
 }
 
 /// A body of one expression, as written: not one a `rescue` or `ensure`
@@ -7052,6 +7070,9 @@ fn value_shape(node: &Node<'_>) -> ValueShape {
     };
     match call.receiver() {
         None => ValueShape::SelfCall(name.to_owned()),
+        Some(receiver) if name == "new" && receiver.as_self_node().is_some() => {
+            ValueShape::SelfCall(name.to_owned())
+        }
         Some(receiver) => {
             if crate::core::IDENTITY.contains(&name) {
                 // Whatever the receiver was, this still is.

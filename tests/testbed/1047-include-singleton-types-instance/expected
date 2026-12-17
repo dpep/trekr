@@ -1,2 +1,16 @@
+# `include Singleton` gives a class its `instance` from a hook that extends
+# what a method returns, so `Tags.instance` answered "nothing indexed
+# defines this name" and every call on it was untyped (DEC-897).
+def app.rb:7:10 status=resolved owner=Singleton::SingletonClassMethods site=singleton.rb:3
+def app.rb:7:19 status=resolved owner=Tags via=chain
+def app.rb:9:10 status=resolved owner=Tags
+def app.rb:10:11 status=resolved owner=Tags
+def tags.rb:9:5 status=resolved owner=Singleton::SingletonClassMethods
+def tags.rb:9:14 status=resolved owner=Tags
+def tags.rb:17:12 status=resolved owner=Tags
+# A subclass's `instance` is the subclass's.
+def app.rb:11:22 status=resolved owner=SubTags receiver_type=SubTags
 # Another module named `Singleton` is not Ruby's.
 def app.rb:12:16 status=residue
+# The `delegate` line names it too.
+refs Tags#uri_for confirmed=5 possible=1 excluded=0
