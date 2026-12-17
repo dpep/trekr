@@ -134,9 +134,9 @@ Every wrong@1 and unanswered site, by root cause (`wrong@1 / none`):
 | a forwarded call, answered with the method it sends to first (DEC-211), or with its own line in a multi-line `delegate` | 3 / 0 | 17 / 0 | by choice |
 | untyped receiver, and the first candidate is another class's method | 0 / 39 | 5 / 74 | partly a general rule |
 | a call on `self` whose class is incomplete or unknown (a `params do` contract, `routes.draw do`, a concern nothing includes), and the first candidate is another class's method | 9 / 1 | 7 / 0 | a general rule, not yet |
-| `include Singleton`: `.instance`, and what is called on it | 0 / 0 | 0 / 10 | a general rule, not yet |
+| `include Singleton`: `.instance`, and what is called on it | 0 / 0 | 0 / 10 | fixed after 0.11.1 (DEC-897) |
 | metaprogramming trekr does not model (SiteSetting, route helpers, `composed_of`) | 0 / 17 | 0 / 6 | by construction |
-| resolved, to the wrong method (a nil receiver, a subclass's override, a plugin's `prepend`, a module only the specs prepend) | 5 / 0 | 3 / 0 | partly a general rule |
+| resolved, to the wrong method (a nil receiver, a subclass's override, a plugin's `prepend`, a module only the specs prepend) | 5 / 0 | 3 / 0 | the specs' module after 0.11.1 (DEC-896); the rest partly a general rule |
 
 A residue — trekr unsure — carries a confidence counted on gold sets (DEC-442):
 0.7 when the call is on `self` or the name has at most three definitions, 0.2
