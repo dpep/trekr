@@ -2796,37 +2796,6 @@ const SHARED_INCLUDERS: [&str; 4] = [
 /// Calls, inside a group, whose block is a nested group of its own.
 const NESTED_GROUP_METHODS: [&str; 2] = ["it_behaves_like", "it_should_behave_like"];
 
-/// Calls, inside a group, whose block runs on an example.
-const EXAMPLE_METHODS: [&str; 27] = [
-    "it",
-    "specify",
-    "example",
-    "scenario",
-    "focus",
-    "fit",
-    "fspecify",
-    "fexample",
-    "fscenario",
-    "xit",
-    "xspecify",
-    "xexample",
-    "xscenario",
-    "skip",
-    "pending",
-    "before",
-    "after",
-    "around",
-    "prepend_before",
-    "append_before",
-    "prepend_after",
-    "append_after",
-    "let",
-    "let!",
-    "subject",
-    "subject!",
-    "its",
-];
-
 /// Whose method a `define_method` block is the body of.
 enum DefinedBy {
     /// This scope's, with its name when exactly one is knowable.
@@ -4320,7 +4289,8 @@ impl<'pr> Extractor<'_> {
             }
             return Some(SpecBlock::Group(self.description(call)));
         }
-        (EXAMPLE_METHODS.contains(&name) && implicit && in_group).then_some(SpecBlock::Example)
+        (crate::core::rspec::EXAMPLE_METHODS.contains(&name) && implicit && in_group)
+            .then_some(SpecBlock::Example)
     }
 
     /// A group's description: its first argument, as RSpec reads it.

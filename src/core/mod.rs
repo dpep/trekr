@@ -1445,6 +1445,37 @@ pub(crate) mod rspec {
     /// dynamic ones (DEC-090).
     pub(crate) const MATCHERS: &str = "RSpec::Matchers";
 
+    /// Calls, inside a group, whose block runs on an example.
+    pub(crate) const EXAMPLE_METHODS: [&str; 27] = [
+        "it",
+        "specify",
+        "example",
+        "scenario",
+        "focus",
+        "fit",
+        "fspecify",
+        "fexample",
+        "fscenario",
+        "xit",
+        "xspecify",
+        "xexample",
+        "xscenario",
+        "skip",
+        "pending",
+        "before",
+        "after",
+        "around",
+        "prepend_before",
+        "append_before",
+        "prepend_after",
+        "append_after",
+        "let",
+        "let!",
+        "subject",
+        "subject!",
+        "its",
+    ];
+
     const OPEN: &str = "(group ";
 
     /// A top-level shared group's segment (DEC-092).

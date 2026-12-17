@@ -3628,6 +3628,56 @@ mod tests {
         answer(source, name).owner
     }
 
+    /// `self` is decided twice, for a call from stored facts and for a
+    /// variable from one file's parse. DEC-898 lists where they part: test
+    /// macros, an unnamed `Module.new`, `base.class_eval`.
+    #[test]
+    fn a_call_and_an_instance_variable_agree_on_self() {
+        let bodies = [
+            "probe(@probe)",
+            "def go = probe(@probe)",
+            "def self.go = probe(@probe)",
+            "class << self\n def go = probe(@probe)\n end",
+            "before_save { probe(@probe) }",
+            "before_save -> { probe(@probe) }",
+            "before_save { [1].each { probe(@probe) } }",
+            "validates :a, presence: true, if: -> { probe(@probe) }",
+            "validates :a, unless: [:b, -> { probe(@probe) }]",
+            "validates :a, with: -> { probe(@probe) }",
+            "def self.track\n before_save { probe(@probe) }\n end",
+            "def self.track\n validates :a, if: -> { probe(@probe) }\n end",
+            "def go\n before_save { probe(@probe) }\n end",
+            "define_method(:go) { probe(@probe) }",
+            "Line = Struct.new(:a) do\n def go = probe(@probe)\n end",
+            "Line = Class.new do\n before_save { probe(@probe) }\n end",
+            "module ClassMethods\n def track = before_save { probe(@probe) }\n end",
+            "module ClassMethods\n def go = probe(@probe)\n end",
+            "class_methods do\n def go = probe(@probe)\n end",
+        ];
+        let mut apart = Vec::new();
+        for body in bodies {
+            let source = format!("module Post\n extend ActiveSupport::Concern\n {body}\nend\n");
+            let tree = crate::tree::for_test(&[("a.rb", &source)]);
+            let facts = crate::extract::extract(source.as_bytes());
+            let call = facts.calls.iter().find(|c| c.name == "probe").unwrap();
+            let on_call = receiver_type(&tree, &facts, call, "a.rb").map(|r| (r.fqn, r.singleton));
+            let vars = crate::extract::vars::analyze(source.as_bytes());
+            let ivar = vars
+                .occurrences
+                .iter()
+                .find(|o| o.name == "@probe")
+                .unwrap();
+            let owner = &vars.owners[ivar.owner.unwrap() as usize];
+            let on_ivar = tree
+                .scope_fqn(&owner.nesting)
+                .map(|fqn| (fqn, owner.singleton));
+            if on_call != on_ivar {
+                apart.push(format!("{body}\n  call {on_call:?}, variable {on_ivar:?}"));
+            }
+        }
+        assert!(apart.is_empty(), "{}", apart.join("\n"));
+    }
+
     #[test]
     fn an_implicit_receiver_needs_no_inference_at_all() {
         let source = "class W\n  def helper\n  end\n  def go\n    helper\n  end\nend\n";

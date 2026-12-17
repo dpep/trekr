@@ -19465,7 +19465,9 @@ calls use (`ruby::block_self`, DEC-645):
 - `Widget.class_eval do`: Widget. `x.instance_eval do`: an object nothing here
   names, never the one around it.
 - `class_methods do`: the concern's `ClassMethods`, as the module written out is.
-- A Rails callback's block, or its lambda: an instance.
+- A Rails callback's block, its lambda, or an `if:`'s or `unless:`'s: an
+  instance, in a class body or a `def self.`; in a concern's `ClassMethods`,
+  an instance of its includers.
 
 A **class variable** is not moved: Ruby looks one up where it is written.
 
@@ -19475,6 +19477,11 @@ shoulda. `vars` reads one file and no tree, so they are a list
 (`ruby::runs_in_a_test`), taken only in a class body or an RSpec group. It
 moves variables alone: a *call* in such a block is still placed by what its
 macro does with the block (DEC-260).
+
+**Two readers, one table.** A call's `self` comes from stored facts and the
+tree, a variable's from one file's parse, so the two cannot share code.
+`a_call_and_an_instance_variable_agree_on_self` holds them together, over a
+table of bodies.
 
 **Left where they were.** An unnamed `Module.new do` is mostly mixed into the
 class around it, and `base.class_eval do` in a hook reopens the module's

@@ -11,7 +11,7 @@
 //! instance there; which files make up the class is the session's question.
 
 use crate::core::ruby::{BlockSelf, runs_in_a_test};
-use crate::extract::{block_self, const_name};
+use crate::extract::{block_self, const_name, is_lambda};
 use ruby_prism::{Node, Visit};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -689,14 +689,36 @@ impl<'pr> Visit<'pr> for Walker<'_> {
         // A callback or a test runs on an instance, its lambdas too.
         let runs = std::str::from_utf8(name).is_ok_and(runs_in_a_test)
             || block_self(node) == BlockSelf::Instance;
-        if implicit && runs && self.method.is_none() {
-            let name = String::from_utf8_lossy(name).into_owned();
-            let saved = self.method.replace((name, self.eigen));
-            ruby_prism::visit_call_node(self, node);
-            self.method = saved;
+        if implicit && runs {
+            self.on_an_instance(name, |w| ruby_prism::visit_call_node(w, node));
             return;
         }
         ruby_prism::visit_call_node(self, node);
+    }
+
+    /// `if: -> { ready? }`, `unless: [-> { skip? }, :other?]`: a condition
+    /// Rails runs on the instance (DEC-342).
+    fn visit_assoc_node(&mut self, node: &ruby_prism::AssocNode<'pr>) {
+        let key = node.key();
+        let condition = key
+            .as_symbol_node()
+            .map(|k| k.unescaped().to_vec())
+            .filter(|k| matches!(k.as_slice(), b"if" | b"unless"));
+        let Some(condition) = condition.filter(|_| !self.around().is_empty()) else {
+            ruby_prism::visit_assoc_node(self, node);
+            return;
+        };
+        let value = node.value();
+        let values: Vec<Node<'pr>> = match value.as_array_node() {
+            Some(list) => list.elements().iter().collect(),
+            None => vec![value],
+        };
+        for value in values {
+            match is_lambda(&value) {
+                true => self.on_an_instance(&condition, |w| w.visit(&value)),
+                false => self.visit(&value),
+            }
+        }
     }
 
     // --- locals ---
@@ -1138,11 +1160,44 @@ impl Walker<'_> {
         self.object = object;
     }
 
+    /// Walk what `macro_name` runs on an instance of the class `self` is
+    /// here, or of a concern's includers from its `ClassMethods`. Where
+    /// `self` is an instance already, the macro is somebody else's.
+    fn on_an_instance(&mut self, macro_name: &[u8], f: impl FnOnce(&mut Self)) {
+        // In the body of `class << self`, the instance is the class.
+        let singleton = self.method.is_none() && self.eigen;
+        let includers = match (self.around(), &self.method) {
+            ([name, concern @ ..], Some((_, false)))
+                if name == "ClassMethods" && !concern.is_empty() =>
+            {
+                Some(concern.to_vec())
+            }
+            _ => None,
+        };
+        if includers.is_none() && !self.self_is_class() {
+            f(self);
+            return;
+        }
+        let macro_name = String::from_utf8_lossy(macro_name).into_owned();
+        let method = self.method.replace((macro_name, singleton));
+        let object = self.object.clone();
+        if includers.is_some() {
+            self.object = includers;
+        }
+        f(self);
+        self.object = object;
+        self.method = method;
+    }
+
+    /// The nesting of the object's class here.
+    fn around(&self) -> &[String] {
+        self.object.as_ref().unwrap_or(&self.nesting)
+    }
+
     /// `name`, as the class around names it.
     fn nested(&self, name: String) -> Vec<String> {
-        let around = self.object.as_ref().unwrap_or(&self.nesting);
         std::iter::once(name)
-            .chain(around.iter().cloned())
+            .chain(self.around().iter().cloned())
             .collect()
     }
 
@@ -1372,6 +1427,11 @@ mod tests {
         // RSpec's, with no class around them.
         let src = "describe Post do\n  before { @a = 1 }\n  def a = @a\n  it { @a }\nend\n";
         assert_eq!(same_lines(src, 4, "@a"), [2, 3, 4]);
+        for macro_name in crate::core::rspec::EXAMPLE_METHODS {
+            let src =
+                format!("describe Post do\n  before {{ @a = 1 }}\n  {macro_name} {{ @a }}\nend\n");
+            assert_eq!(same_lines(&src, 3, "@a"), [2, 3], "{macro_name}");
+        }
     }
 
     #[test]
