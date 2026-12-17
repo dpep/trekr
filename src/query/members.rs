@@ -283,6 +283,11 @@ pub(crate) fn includer_answer(
                 false => answer.owner.as_deref().unwrap_or_default(),
             }
         );
+    } else if unanswered > 0 {
+        agreement = format!(
+            "{groups} of the groups that include the shared group define it; \
+             {unanswered} have none trekr can see"
+        );
     }
     let (owner, kind, defined_via) = match (found.first(), mixed.first()) {
         (Some((path, def)), _) => (
@@ -296,7 +301,8 @@ pub(crate) fn includer_answer(
         (None, Some(method)) => (method.owner.clone(), method.kind(), method.declared_via()),
         (None, None) => return None,
     };
-    let n = sites.len();
+    // What the groups with none run is one more thing it may be.
+    let n = sites.len() + usize::from(!helper && unanswered > 0);
     Some(crate::resolve::MethodAnswer {
         status: match n {
             1 => crate::tree::Status::Resolved,

@@ -45,7 +45,7 @@ fn route_answer(
         let mut sets: Vec<Set> = given_url_helpers(facts)
             .map(|u| url_helpers_of(facts, u))
             .collect();
-        let on_class = on_class_itself(facts, call);
+        let on_class = on_class_itself(tree, facts, call, relative);
         let given = !on_class && !sets.is_empty();
         let by_rails = !on_class && rails_gives_helpers(tree, answer, relative);
         let sure = given || by_rails;
@@ -179,13 +179,13 @@ fn may_define_for(
     is_one || (mixed && beside)
 }
 
-/// Is `self` at `call` the class and not an instance? A block in a class's body
-/// is a callback's or a test's, which an instance runs; one in `def self.x` is
-/// the class's.
-fn on_class_itself(facts: &Facts, call: &crate::core::Call) -> bool {
-    call.singleton
-        && (call.block_owner.is_none()
-            || crate::resolve::enclosing_method(facts, call.pos.line).is_some())
+/// Is `self` at `call` the class and not an instance? Where no class says, as
+/// it is written. A block handed to a macro no rule reads (`test "x" do`) is
+/// taken for an instance's, as most that a class's body writes are.
+fn on_class_itself(tree: &Tree, facts: &Facts, call: &crate::core::Call, relative: &str) -> bool {
+    crate::resolve::receiver_type(tree, facts, call, relative)
+        .map_or(call.singleton, |of| of.singleton)
+        && !crate::resolve::self_unsettled(tree, facts, call, relative)
 }
 
 /// Does Rails give the instance `self` is the route helpers? It does to

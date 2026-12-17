@@ -345,6 +345,15 @@ ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/test/in
 ruby tests/testbed/1062-a-class-reopened-at-boot/app/post.rb 04e0d143f9278cb2
 ruby tests/testbed/1062-a-class-reopened-at-boot/config/a_patch.rb d7ccebf1688eaba7
 ruby tests/testbed/1063-a-concerns-class-methods-go-in-with-it/app/report.rb d9db3dd8f29bce8b
+ruby tests/testbed/1064-a-module-mixed-in-at-boot-is-used/app/widget.rb c732b49e7a38da14
+ruby tests/testbed/1064-a-module-mixed-in-at-boot-is-used/lib/boot_patch.rb 14b6e6979557c96d
+ruby tests/testbed/1064-a-module-mixed-in-at-boot-is-used/lib/load_patch.rb 3b210ed0599d8b3f
+ruby tests/testbed/1065-routes-read-in-part-say-so/app/controllers/orphans_controller.rb cd6719ec4e6047e2
+ruby tests/testbed/1065-routes-read-in-part-say-so/config/routes.rb 385a6e831fd5972f
+ruby tests/testbed/1066-a-route-helper-is-an-instances/app/controllers/posts_controller.rb 0e0d62c88a141e29
+ruby tests/testbed/1066-a-route-helper-is-an-instances/config/routes.rb a142efc8970b96cb
+ruby tests/testbed/1066-a-route-helper-is-an-instances/spec/models/post_spec.rb 913b6e7b70e47aa8
+ruby tests/testbed/1066-a-route-helper-is-an-instances/spec/support/labels.rb c7dd8b08a132c721
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b

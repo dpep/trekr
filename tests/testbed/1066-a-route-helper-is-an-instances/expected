@@ -1,0 +1,10 @@
+# Which blocks run on an instance was guessed from being in a `def self.x`:
+# `each` in a class's body is the class's, a callback an instance's anywhere.
+def app/controllers/posts_controller.rb:2:15 status=resolved via=route
+def app/controllers/posts_controller.rb:4:3 status=ambiguous via=route
+def app/controllers/posts_controller.rb:6:14 status=ambiguous via=route
+def app/controllers/posts_controller.rb:8:19 status=resolved via=route
+def app/controllers/posts_controller.rb:11:21 status=resolved via=route
+def app/controllers/posts_controller.rb:12:16 status=ambiguous via=route
+# One of the groups that include the examples has no `label` trekr can see.
+def spec/support/labels.rb:2:15 status=ambiguous via=includer confidence=0.5 sites=spec/models/post_spec.rb:2

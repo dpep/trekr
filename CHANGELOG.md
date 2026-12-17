@@ -77,6 +77,11 @@
   `FakeJob` overrides it.
 - **A call in a component's template is `ambiguous` where a subclass overrides
   the method**, as the same call in the component's own methods is.
+- **A call in a shared example is `ambiguous` where only some of the groups that
+  include it define the `let`**; it was `resolved`, at confidence 1.
+- `--dead` no longer calls a module unused that mixes itself into a class in a
+  `to_prepare` or `after_initialize` block, and says when a `scope module:`
+  built at runtime hides which controllers its routes reach.
 - Completion in a callback's block (`before_action do`) offers the instance's
   methods, and in a component's template the component's.
 - Completion reads a name with a combining accent or an emoji whole.

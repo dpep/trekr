@@ -22,6 +22,8 @@
 1042-a-def-on-a-parenthesised-constant e4e2cd7bef0c24f8
 1044-a-directory-of-rake-files-is-walked 96aa6a3262eb6f8e
 1045-object-class-eval-is-one-method-with-a-top-level-def cb310a3ba5d89fef
+1064-a-module-mixed-in-at-boot-is-used 7e93f2a453bfbe46
+1065-routes-read-in-part-say-so 48b5e9b27c86974e
 122-a-class-eval-string-is-read-as-code 3977f0a5676a712e
 126-a-call-typed-as-an-ancestor-reaches-an-override 90aee89b5713b83c
 130-a-string-of-code-is-read-with-the-names-it-is-handed 1fba2bb7631967d1
