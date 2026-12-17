@@ -222,6 +222,8 @@ struct Extractor<'a> {
     load_blocks: Vec<usize>,
     /// How many blocks Rails runs at boot we are inside.
     boot_blocks: usize,
+    /// Where the innermost one's body starts.
+    boot_body: Option<usize>,
     /// How many `included do` blocks we are inside.
     included_depth: usize,
     /// Where the outermost `included do` we are in opens its block.
@@ -657,6 +659,7 @@ pub(crate) fn extract(src: &[u8]) -> Facts {
         constant_loops: Vec::new(),
         load_blocks: Vec::new(),
         boot_blocks: 0,
+        boot_body: None,
         included_depth: 0,
         included_at: None,
         routed_class_methods: std::collections::HashSet::new(),
@@ -1751,6 +1754,7 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
     /// here — rather than descending blindly — is what makes the pairing free.
     fn visit_statements_node(&mut self, node: &ruby_prism::StatementsNode<'pr>) {
         let body: Vec<Node<'pr>> = node.body().iter().collect();
+        let mut guards = 0;
         for (i, stmt) in body.iter().enumerate() {
             let previous = i.checked_sub(1).map(|p| &body[p]);
             self.pending_sigs = body[..i]
@@ -1763,7 +1767,13 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                 .collect();
             self.pending_sig_params = previous.map(sig::params).unwrap_or_default();
             self.visit(stmt);
+            // What follows `next unless …` in a boot block may not run.
+            if may_leave(stmt) && self.boot_body == Some(node.location().start_offset()) {
+                self.conditional += 1;
+                guards += 1;
+            }
         }
+        self.conditional -= guards;
         self.pending_sigs.clear();
         self.pending_sig_params.clear();
     }
@@ -2361,6 +2371,11 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                             self.open_blocks.push(owner);
                             let at_boot = self.runs_at_boot(node);
                             self.boot_blocks += usize::from(at_boot);
+                            let around = self.boot_body;
+                            if at_boot {
+                                let body = block.as_block_node().and_then(|b| b.body());
+                                self.boot_body = body.map(|b| b.location().start_offset());
+                            }
                             if at_boot || iterates.is_some() {
                                 self.load_blocks.push(self.open_blocks.len());
                             }
@@ -2395,6 +2410,7 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                             if at_boot || iterates.is_some() {
                                 self.load_blocks.pop();
                             }
+                            self.boot_body = around;
                             self.boot_blocks -= usize::from(at_boot);
                             self.foreign_evals -= usize::from(foreign);
                             self.open_blocks.pop();
@@ -2876,26 +2892,17 @@ fn load_hook(call: &ruby_prism::CallNode<'_>) -> Option<(String, bool)> {
     Some((name, keyword_value(&args, "yield").is_some()))
 }
 
-/// Does this block leave early at its own top level (`next unless …`)? What
-/// follows may not run.
-fn leaves_early(block: &Node<'_>) -> bool {
-    let body = block.as_block_node().and_then(|block| block.body());
-    let Some(body) = body.as_ref().and_then(Node::as_statements_node) else {
-        return false;
+/// Does this statement leave its block early, sometimes (`next unless …`)?
+fn may_leave(statement: &Node<'_>) -> bool {
+    let guarded = match (statement.as_if_node(), statement.as_unless_node()) {
+        (Some(node), _) => node.statements(),
+        (_, Some(node)) => node.statements(),
+        _ => None,
     };
-    let leaves = |body: Option<ruby_prism::StatementsNode<'_>>| {
-        body.is_some_and(|body| {
-            body.body()
-                .iter()
-                .any(|node| node.as_next_node().is_some() || node.as_return_node().is_some())
-        })
-    };
-    body.body().iter().any(|node| {
-        node.as_if_node()
-            .is_some_and(|node| leaves(node.statements()))
-            || node
-                .as_unless_node()
-                .is_some_and(|node| leaves(node.statements()))
+    guarded.is_some_and(|body| {
+        body.body()
+            .iter()
+            .any(|node| node.as_next_node().is_some() || node.as_return_node().is_some())
     })
 }
 
@@ -3244,15 +3251,14 @@ impl<'pr> Extractor<'_> {
     /// `reloadable_patch` Discourse wraps the second in? In a class, or sent
     /// to one, `after_initialize` is a model's callback.
     fn runs_at_boot(&self, call: &ruby_prism::CallNode<'pr>) -> bool {
-        let named = match method_name(call) {
+        match method_name(call) {
             Some("to_prepare" | "reloadable_patch") => true,
             Some("after_initialize") => match call.receiver() {
                 Some(on) => const_name(&on).is_none(),
                 None => self.nesting.is_empty(),
             },
             _ => false,
-        };
-        named && call.block().is_some_and(|block| !leaves_early(&block))
+        }
     }
 
     /// The owner of an edge sent to the constant `written` from here: looked

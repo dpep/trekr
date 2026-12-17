@@ -7,3 +7,5 @@ def app/post.rb:21:5 status=resolved owner=Boot
 def app/post.rb:22:5 status=resolved owner=Sent
 ancestors Account Account,Record
 def app/account.rb:14:5 status=resolved owner=Record
+# What the block does before it may leave, it does.
+ancestors Page Always,Page
