@@ -19,8 +19,8 @@
 
 use super::complete::Members;
 use crate::core::Facts;
+use crate::extract::vars::{self, Vars};
 use crate::query::require::{self, LoadPath, Require};
-use crate::resolve::vars::{self, Vars};
 use crate::store::Store;
 use crate::tree::Tree;
 use std::collections::HashMap;

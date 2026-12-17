@@ -333,7 +333,7 @@ fn variables_at(
     let rest = text[word.end..].trim_start_matches(|c: char| c.is_alphanumeric() || c == '_');
     let patched = format!("{}{name}{rest}", &text[..word.start]);
     let source = crate::extract::ruby_source(&path.to_string_lossy(), patched.as_bytes());
-    let vars = crate::resolve::vars::analyze(&source);
+    let vars = crate::extract::vars::analyze(&source);
     let mut list = Ranked::new(prefix, root);
     if let Some(at) = vars.occurrences.iter().find(|o| o.name == name) {
         let found = super::variables::settable(session, path, &vars, at);

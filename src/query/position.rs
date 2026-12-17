@@ -7,7 +7,7 @@
 //! constant is.
 
 use crate::core::{Call, ConstRef, Def, Kind, Pos, RecvShape};
-use crate::resolve::vars::{Occurrence, Vars};
+use crate::extract::vars::{Occurrence, Vars};
 use std::num::NonZeroU32;
 
 /// What the cursor is on. Ordered by how much this engine can say about it.
@@ -352,7 +352,7 @@ mod tests {
     fn a_caret_just_past_a_variable_reads_its_last_character() {
         // The boundaries `query::def`'s table does not reach.
         let source = "a = b = 1\na+b\nhé = 1\nhé + 1\n".as_bytes();
-        let vars = crate::resolve::vars::analyze(source);
+        let vars = crate::extract::vars::analyze(source);
         let at = |line, col| Pos { line, col };
         // (the character to the caret's right, what it reads)
         let cases = [
@@ -369,7 +369,7 @@ mod tests {
     fn a_variable_answers_where_written_and_where_nothing_follows_it() {
         let source = b"x = [1]\nx[0]\nx.size\n-x\n";
         let facts = crate::extract::extract(source);
-        let vars = crate::resolve::vars::analyze(source);
+        let vars = crate::extract::vars::analyze(source);
         // (line, col, does `x` answer)
         let cases = [
             (2, 1, true),  // on `x`

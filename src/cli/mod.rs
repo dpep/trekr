@@ -1910,7 +1910,7 @@ fn variable_mentions(
     line: u32,
     col: u32,
 ) -> Option<(serde_json::Value, Vec<Mention>)> {
-    use crate::resolve::vars::{self, Sigil};
+    use crate::extract::vars::{self, Sigil};
     let path = file.to_string_lossy();
     let source = crate::extract::ruby_source(&path, raw);
     let here = vars::of_file(&source, &facts.strings);
@@ -2424,7 +2424,7 @@ fn cmd_def(
         }
         index_free();
     };
-    let vars = crate::resolve::vars::of_file(&source, &facts.strings);
+    let vars = crate::extract::vars::of_file(&source, &facts.strings);
     let requires = match spec.col {
         Some(_) => crate::query::require::requires_in(&source),
         None => Vec::new(),

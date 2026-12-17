@@ -21,6 +21,7 @@ mod sends;
 mod sig;
 pub(crate) mod slim;
 pub(crate) mod template;
+pub(crate) mod vars;
 
 use crate::core::*;
 use crate::scan::Reader;
@@ -5440,7 +5441,7 @@ impl<'pr> Extractor<'_> {
     /// call with no receiver written there would. Only for a local whose one
     /// write is that one; a local written anything else stays a local.
     fn bind_self_aliases(&mut self) {
-        use crate::resolve::vars::{self, Sigil};
+        use crate::extract::vars::{self, Sigil};
         let self_writes = std::mem::take(&mut self.self_writes);
         if self_writes.is_empty() {
             return;

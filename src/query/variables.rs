@@ -4,7 +4,7 @@
 //! far as the tree resolves them (DEC-064). Each front reads those files its
 //! own way — the editor's open buffers, the CLI's disk.
 
-use crate::resolve::vars::{Occurrence, Owner, Sigil, Vars};
+use crate::extract::vars::{Occurrence, Owner, Sigil, Vars};
 use crate::tree::Tree;
 use std::collections::HashSet;
 

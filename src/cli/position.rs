@@ -81,11 +81,11 @@ fn numeric(field: &str) -> bool {
 /// instance or class variable by the writes to it in this file.
 pub(crate) fn variable_answer(
     source: &[u8],
-    found: &crate::resolve::vars::Vars,
-    under: &crate::resolve::vars::Occurrence,
+    found: &crate::extract::vars::Vars,
+    under: &crate::extract::vars::Occurrence,
     path: &str,
 ) -> serde_json::Value {
-    use crate::resolve::vars::{self, Binding, Sigil};
+    use crate::extract::vars::{self, Binding, Sigil};
     let writes: Vec<&vars::Occurrence> = match under.sigil {
         Sigil::Local => found.local_definitions(under),
         Sigil::Instance | Sigil::Class => found

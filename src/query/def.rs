@@ -9,7 +9,7 @@
 use super::position::{self, Under};
 use super::require::Require;
 use crate::core::{Facts, Named, Pos, TemplateRef};
-use crate::resolve::vars::{Occurrence, Vars};
+use crate::extract::vars::{Occurrence, Vars};
 use crate::tree::Tree;
 use std::ops::Deref;
 use std::path::Path;
@@ -228,7 +228,7 @@ mod tests {
         fn new() -> Readings {
             let source = SOURCE.as_bytes();
             let facts = crate::extract::extract(source);
-            let vars = crate::resolve::vars::of_file(source, &facts.strings);
+            let vars = crate::extract::vars::of_file(source, &facts.strings);
             let requires = crate::query::require::requires_in(source);
             Readings {
                 facts,
