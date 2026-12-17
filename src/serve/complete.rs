@@ -164,13 +164,6 @@ const ALWAYS_PRIVATE: [&str; 5] = [
     "respond_to_missing?",
 ];
 
-/// The modules a Singleton's `included` hook extends its class with, which
-/// also makes the class's `new` and `allocate` private (`tree::SINGLETONS`).
-const SINGLETON_CLASS_METHODS: [&str; 2] = [
-    "Singleton::SingletonClassMethods",
-    "RactorLocalSingleton::RactorLocalSingletonClassMethods",
-];
-
 /// How many classes that mix a module in lend their methods to a bare word
 /// in it. Past this the list is every class's, and says it is incomplete.
 const MIXERS_OFFERED: usize = 4;
@@ -252,7 +245,13 @@ pub(crate) fn completion(
                     if !private
                         && chain
                             .iter()
-                            .any(|(owner, _)| SINGLETON_CLASS_METHODS.contains(&owner.as_str()))
+                            // A Singleton's `included` hook extends its class
+                            // with one of these, and makes `new` private.
+                            .any(|(owner, _)| {
+                                crate::tree::SINGLETONS
+                                    .iter()
+                                    .any(|(_, m)| *m == owner.as_str())
+                            })
                     {
                         // Private on this class whoever defines them: taken as seen.
                         list.seen

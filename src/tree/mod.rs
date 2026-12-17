@@ -759,7 +759,7 @@ pub(crate) enum Loaded {
 /// The stdlib's Singleton modules, each with the module its `included` hook
 /// extends the class with: named by a method, where no reader of the hook
 /// finds it (DEC-897).
-const SINGLETONS: [(&str, &str); 2] = [
+pub(crate) const SINGLETONS: [(&str, &str); 2] = [
     ("Singleton", "Singleton::SingletonClassMethods"),
     (
         "RactorLocalSingleton",
