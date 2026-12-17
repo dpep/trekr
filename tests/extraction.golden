@@ -323,8 +323,10 @@ ruby tests/testbed/1058-a-route-helper-goes-to-its-route/engines/billing/app/con
 ruby tests/testbed/1058-a-route-helper-goes-to-its-route/engines/billing/config/routes.rb 7b11088653a961f7
 ruby tests/testbed/1058-a-route-helper-goes-to-its-route/spec/requests/posts_spec.rb f84d12abf2a7fdb7
 ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/app/account.rb 25ba8b3c1753c651
+ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/app/page.rb d6f2b6ad957e220d
 ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/app/post.rb f5a6a14c1e67c790
 ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/config/a_patch.rb c87c0b413405fb95
+ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/config/guarded.rb 56df1189d7d0682e
 ruby tests/testbed/1060-a-concerns-concerns-go-in-first/app/post.rb f364fbefdd369663
 ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/app/controllers/application_controller.rb 21db6d2a3915567f
 ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/app/controllers/pages_controller.rb a06d6d76960119d8
