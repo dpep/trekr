@@ -30,6 +30,15 @@ use ruby_prism::{Node, Visit};
 pub(crate) use sends::sends_in_text;
 use std::collections::{HashMap, HashSet};
 
+/// A block Rails runs once the app has loaded (DEC-901).
+#[derive(Clone, Copy)]
+struct BootBlock {
+    /// Where its body starts.
+    body: usize,
+    /// How deep in named scopes the outermost one around is written.
+    nesting: usize,
+}
+
 /// An `ActiveSupport.on_load` block being read (DEC-098).
 struct LoadHook {
     name: String,
@@ -220,12 +229,8 @@ struct Extractor<'a> {
     /// How many blocks were open, each included, for the blocks that run as
     /// their file loads, or the app boots, though handed to a call.
     load_blocks: Vec<usize>,
-    /// How many blocks Rails runs at boot we are inside.
-    boot_blocks: usize,
-    /// Where the innermost one's body starts.
-    boot_body: Option<usize>,
-    /// How deep in named scopes the outermost one is written.
-    boot_nesting: usize,
+    /// The block Rails runs at boot we are inside.
+    boot: Option<BootBlock>,
     /// How many `included do` blocks we are inside.
     included_depth: usize,
     /// Where the outermost `included do` we are in opens its block.
@@ -660,9 +665,7 @@ pub(crate) fn extract(src: &[u8]) -> Facts {
         constant_arrays: HashMap::new(),
         constant_loops: Vec::new(),
         load_blocks: Vec::new(),
-        boot_blocks: 0,
-        boot_body: None,
-        boot_nesting: 0,
+        boot: None,
         included_depth: 0,
         included_at: None,
         routed_class_methods: std::collections::HashSet::new(),
@@ -1771,7 +1774,11 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
             self.pending_sig_params = previous.map(sig::params).unwrap_or_default();
             self.visit(stmt);
             // What follows `next unless …` in a boot block may not run.
-            if may_leave(stmt) && self.boot_body == Some(node.location().start_offset()) {
+            if may_leave(stmt)
+                && self
+                    .boot
+                    .is_some_and(|boot| boot.body == node.location().start_offset())
+            {
                 self.conditional += 1;
                 guards += 1;
             }
@@ -2373,14 +2380,13 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                             self.foreign_evals += usize::from(foreign);
                             self.open_blocks.push(owner);
                             let at_boot = self.runs_at_boot(node);
-                            if at_boot && self.boot_blocks == 0 {
-                                self.boot_nesting = self.nesting.len();
-                            }
-                            self.boot_blocks += usize::from(at_boot);
-                            let around = self.boot_body;
-                            if at_boot {
-                                let body = block.as_block_node().and_then(|b| b.body());
-                                self.boot_body = body.map(|b| b.location().start_offset());
+                            let around = self.boot;
+                            let body = block.as_block_node().and_then(|b| b.body());
+                            if let Some(body) = body.filter(|_| at_boot) {
+                                self.boot = Some(BootBlock {
+                                    body: body.location().start_offset(),
+                                    nesting: around.map_or(self.nesting.len(), |b| b.nesting),
+                                });
                             }
                             if at_boot || iterates.is_some() {
                                 self.load_blocks.push(self.open_blocks.len());
@@ -2416,8 +2422,7 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                             if at_boot || iterates.is_some() {
                                 self.load_blocks.pop();
                             }
-                            self.boot_body = around;
-                            self.boot_blocks -= usize::from(at_boot);
+                            self.boot = around;
                             self.foreign_evals -= usize::from(foreign);
                             self.open_blocks.pop();
                         }
@@ -3185,7 +3190,10 @@ impl<'pr> Extractor<'_> {
             return Some(owner);
         }
         // A class opened in a boot block: its body runs when the block does.
-        if self.boot_blocks > 0 && self.nesting.len() > self.boot_nesting {
+        if self
+            .boot
+            .is_some_and(|boot| self.nesting.len() > boot.nesting)
+        {
             let mut owner = vec![crate::core::runtime::sent_at_boot(&self.nesting[0])];
             owner.extend(self.nesting[1..].iter().cloned());
             return Some(owner);
@@ -3282,9 +3290,9 @@ impl<'pr> Extractor<'_> {
     }
 
     fn sent_segment(&self, written: &str) -> String {
-        match self.boot_blocks {
-            0 => crate::core::runtime::sent(written),
-            _ => crate::core::runtime::sent_at_boot(written),
+        match self.boot {
+            None => crate::core::runtime::sent(written),
+            Some(_) => crate::core::runtime::sent_at_boot(written),
         }
     }
 
