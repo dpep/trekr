@@ -33,13 +33,12 @@ fn route_answer(
 ) -> Option<crate::resolve::MethodAnswer> {
     use super::routes::{self, Set};
     use crate::core::RecvShape;
-    use crate::resolve::members::Files;
     use crate::tree::Status;
     if answer.status != Status::Residue {
         return None;
     }
     routes::route_name(&call.name)?;
-    let drawn = routes::Routes::of(&files.calling("draw"), &|path| files.source(path));
+    let drawn = files.routes();
     let on_self = matches!(call.recv, RecvShape::Implicit | RecvShape::SelfRecv);
     let (sets, sure) = if on_self {
         // `include Billing::Engine.routes.url_helpers`.

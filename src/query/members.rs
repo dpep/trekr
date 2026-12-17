@@ -5,7 +5,7 @@
 use crate::core::{Def, Facts};
 use crate::resolve::members::{self, Asked, Context, Files};
 use crate::store::Store;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -21,6 +21,7 @@ pub(crate) struct CheckoutFiles<'a> {
     held: RefCell<HashMap<String, Option<Arc<Facts>>>>,
     /// Whether each file's text can open an example group.
     groups: RefCell<HashMap<String, bool>>,
+    routes: OnceCell<super::routes::Routes>,
 }
 
 impl<'a> CheckoutFiles<'a> {
@@ -41,6 +42,7 @@ impl<'a> CheckoutFiles<'a> {
             open,
             held: RefCell::new(HashMap::new()),
             groups: RefCell::new(HashMap::new()),
+            routes: OnceCell::new(),
         }
     }
 }
@@ -54,6 +56,14 @@ impl CheckoutFiles<'_> {
     /// A file's text as it stands: its open buffer's, else the disk's.
     pub(crate) fn source(&self, path: &str) -> Option<Vec<u8>> {
         read_bytes(self.root, &self.open, path)
+    }
+
+    /// What its routes files draw, read when first asked for.
+    pub(crate) fn routes(&self) -> &super::routes::Routes {
+        self.routes.get_or_init(|| {
+            let files = self.calling("draw");
+            super::routes::Routes::of(&files, &|path| self.source(path))
+        })
     }
 
     /// A file's facts, parsed already from the text on disk.
