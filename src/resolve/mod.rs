@@ -2628,7 +2628,7 @@ fn from_sig_params(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> Optio
 ///
 /// Cheap because `--def` has already reparsed the file: the enclosing method of
 /// a call is always in it, which is why parameter types never needed storing.
-fn enclosing_method(facts: &Facts, line: u32) -> Option<&crate::core::Def> {
+pub(crate) fn enclosing_method(facts: &Facts, line: u32) -> Option<&crate::core::Def> {
     facts
         .defs
         .iter()

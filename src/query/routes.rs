@@ -43,6 +43,9 @@ pub(crate) struct Routes {
     concerns: HashMap<String, (String, Vec<u8>)>,
     /// Each helper's name with its route set: first come, first served.
     named: HashSet<(String, Option<String>, String)>,
+    /// Where each app whose routes were read is: one, or several in one
+    /// repository.
+    apps: Vec<String>,
     /// Each engine (`Billing`) with a name it is mounted under.
     mounts: Vec<(String, String)>,
     /// The concerns and drawn files read so far.
@@ -147,13 +150,34 @@ impl Routes {
         routes
     }
 
-    /// The routes a helper is named by, `post_path` and `post_url`: one for
-    /// each route set that has the name.
-    pub(crate) fn helpers(&self, method: &str) -> Vec<&Helper> {
-        let Some(name) = route_name(method) else {
-            return Vec::new();
+    /// The route `method` (`post_path`) is named by where a call in the file at
+    /// `path` asks `set` for it: the one drawn nearest the file, an engine's own
+    /// for its code. An engine's is not there for code outside it, nor is
+    /// another app's.
+    pub(crate) fn meant(&self, method: &str, set: Set<'_>, path: &str) -> Option<&Helper> {
+        let name = route_name(method)?;
+        let app = self
+            .apps
+            .iter()
+            .filter(|app| path.starts_with(app.as_str()))
+            .max_by_key(|app| app.len());
+        let shared = |helper: &Helper| {
+            let home = home(&helper.path);
+            path.starts_with(home).then_some(home.len())
         };
-        self.helpers.iter().filter(|h| h.name == name).collect()
+        let its_app = |h: &Helper| {
+            shared(h).is_some() || app.is_none_or(|app| h.path.starts_with(app.as_str()))
+        };
+        self.helpers
+            .iter()
+            .filter(|h| h.name == name)
+            .filter(|h| match set {
+                Set::App => h.engine.is_none() && its_app(h),
+                Set::Engine(engine) => h.engine.as_deref() == Some(engine),
+                Set::Here if h.engine.is_none() => its_app(h),
+                Set::Here => shared(h).is_some(),
+            })
+            .min_by_key(|h| (std::cmp::Reverse(shared(h)), h.engine.is_some()))
     }
 
     /// The engine whose proxy `name` is: `billing` in `billing.invoices_path`,
@@ -242,27 +266,6 @@ pub(crate) enum Set<'a> {
 fn home(path: &str) -> &str {
     path.rsplit_once("config/routes")
         .map_or("", |(home, _)| home)
-}
-
-/// Of the routes one helper name has, the one a call in the file at `path`
-/// means: in the set it is asked of, the one drawn nearest the file, an
-/// engine's own for its code. An engine's is not there for code outside it.
-pub(crate) fn meant<'h>(
-    mut helpers: Vec<&'h Helper>,
-    set: Set<'_>,
-    path: &str,
-) -> Option<&'h Helper> {
-    let shared = |helper: &Helper| {
-        let home = home(&helper.path);
-        path.starts_with(home).then_some(home.len())
-    };
-    helpers.retain(|h| match set {
-        Set::App => h.engine.is_none(),
-        Set::Engine(engine) => h.engine.as_deref() == Some(engine),
-        Set::Here => h.engine.is_none() || shared(h).is_some(),
-    });
-    helpers.sort_by_key(|h| (std::cmp::Reverse(shared(h)), h.engine.is_some()));
-    helpers.into_iter().next()
 }
 
 /// The route `post_path` and `post_url` are named by.
@@ -1269,6 +1272,8 @@ impl<'pr> Visit<'pr> for Reader<'_, '_> {
                 let drawn = receiver.as_deref().and_then(|r| r.strip_suffix(".routes"));
                 if let Some(engine) = drawn.and_then(|r| self.engine(r)) {
                     scope.engine = Some(engine);
+                } else {
+                    self.routes.apps.push(home(self.path).to_string());
                 }
                 self.within(call, scope);
                 return;
@@ -1748,7 +1753,7 @@ mod tests {
             Some(text.as_bytes().to_vec())
         };
         let routes = Routes::of(&paths, &source);
-        let helper = meant(routes.helpers("posts_path"), set, path)?;
+        let helper = routes.meant("posts_path", set, path)?;
         Some(format!("{}:{}", helper.path, helper.pos.line))
     }
 
@@ -1789,7 +1794,14 @@ mod tests {
             says(engine, "apps/a/app/x.rb"),
             some("engines/blog/config/routes.rb:3")
         );
-        // An engine's alone is not there for the app's code.
+        // An engine's alone is not there for the app's code, nor one app's for
+        // another's.
         assert_eq!(means(&files[2..], Set::Here, "app/x.rb"), None);
+        let other = (
+            "apps/b/config/routes.rb",
+            "Rails.application.routes.draw do\nend\n",
+        );
+        let files = [files[0], other];
+        assert_eq!(means(&files, Set::Here, "apps/b/app/x.rb"), None);
     }
 }

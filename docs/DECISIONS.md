@@ -19564,8 +19564,8 @@ class had been used.
 
 Its mixin goes in after every one sent as the files load, whichever file sorts
 first. Two blocks by those names are not at boot: a model's `after_initialize`
-(written in a class, or sent to one), which runs for each record, and one that
-leaves early (`next unless …`), whose mixins may never go in.
+(written in a class, or sent to one), which runs for each record, and what
+follows a `next unless …`, whose mixins may never go in.
 
 **Counted** on the gold sets. discourse: 5,123 sites right to 5,139, and 909
 whose method was nowhere in the answer to 905; mastodon 3,766 to 3,768. One
@@ -19586,16 +19586,18 @@ one.
 **Where the source defines nothing instead.** A shared group's includers are
 asked first, so a `let` by the name wins. On `self`, the answer is `resolved`
 where Rails gives `self` the helpers: a controller, a view or its helper, a
-mailer, a test that makes requests, or a file that calls `url_helpers`.
-Anywhere else a method of the name in the source leaves the residue as it is,
+mailer, a test that makes requests, or a file that includes `url_helpers`. A
+helper's `self` is a view with every other helper in it, so one of those by the
+name leaves a residue. Anywhere else a method of the name in the source leaves the residue as it is,
 and with none the route is `ambiguous` at 0.96. On mastodon's gold set all 84
 such calls ran the route, as did all 187 called `resolved`; 0.96 is the 95%
 bound on 84 of 84.
 
 **In the route set it is asked of.** `main_app` is the app's, an engine's proxy
 goes by the name it is mounted as, and `Billing::Engine.routes.url_helpers` is
-that engine's. A bare name is the set drawn nearest the calling file, and an
-engine's is not offered to code outside the engine.
+that engine's, called or included. A bare name is the set drawn nearest the
+calling file; an engine's is not offered to code outside the engine, nor one
+app's to another in the same repository.
 
 **Read, not stored.** The routes files are read when a helper is asked about,
 from the editor's buffers where it has them: 10 ms, on mastodon and on

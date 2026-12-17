@@ -47,13 +47,17 @@ fn route_answer(
             true => answer
                 .candidates
                 .iter()
-                .any(|c| is_a(tree, &c.owner, answer.receiver_type.as_deref())),
+                .any(|c| may_define_for(tree, c, answer, relative)),
             false => !answer.candidates.is_empty(),
         };
         if rivals {
             return None;
         }
-        (Set::Here, sure)
+        // `include Billing::Engine.routes.url_helpers`.
+        let given = given_url_helpers(facts)
+            .map(|u| url_helpers_of(facts, u))
+            .find(|set| drawn.meant(&call.name, *set, relative).is_some());
+        (given.unwrap_or(Set::Here), sure)
     } else {
         // `main_app.post_path`, an engine's `billing.invoice_path`.
         let receiver = received(facts, call)?;
@@ -65,7 +69,7 @@ fn route_answer(
         };
         (set, true)
     };
-    let route = routes::meant(drawn.helpers(&call.name), set, relative)?;
+    let route = drawn.meant(&call.name, set, relative)?;
     let drawn_at = crate::resolve::MethodSite::bare(crate::tree::Site {
         path: tree.site_path(&route.path),
         line: route.pos.line,
@@ -129,9 +133,42 @@ fn url_helpers_of<'f>(
     }
 }
 
-/// Is `class` a `of`, or a module mixed into one?
-fn is_a(tree: &Tree, class: &str, of: Option<&str>) -> bool {
-    of.is_some_and(|of| tree.ancestors(class).chain.iter().any(|a| a.as_str() == of))
+/// The `url_helpers` a file hands to something, an `include` mostly: not those
+/// it calls a helper on.
+fn given_url_helpers(facts: &Facts) -> impl Iterator<Item = &crate::core::Call> {
+    let called = |at: Pos| {
+        facts
+            .calls
+            .iter()
+            .any(|c| matches!(&c.recv_value, Some(crate::core::RecvValue::Call(on)) if *on == at))
+    };
+    facts
+        .calls
+        .iter()
+        .filter(move |c| c.name == "url_helpers" && !called(c.pos))
+}
+
+/// May the candidate be what runs on a `self` that has the route helpers? One
+/// on a class that is the receiver's, or mixes it in; or, where the call is in
+/// a module or a template, one of the helpers and controllers Rails puts
+/// together with it.
+fn may_define_for(
+    tree: &Tree,
+    candidate: &crate::resolve::Candidate,
+    answer: &crate::resolve::MethodAnswer,
+    relative: &str,
+) -> bool {
+    let is_one = answer.receiver_type.as_deref().is_some_and(|of| {
+        let ancestry = tree.ancestors(&candidate.owner);
+        ancestry.chain.iter().any(|a| a.as_str() == of)
+    });
+    let mixed = answer.receiver_kind.as_deref() == Some("module")
+        || crate::tree::views::ViewTemplate::of(relative).is_some();
+    let dirs: Vec<&str> = candidate.site.path.split('/').collect();
+    let beside = dirs
+        .windows(2)
+        .any(|pair| matches!(pair, ["app", "helpers" | "controllers"]));
+    is_one || (mixed && beside)
 }
 
 /// Does what is written say that `self` at `call` has the route helpers? Rails
@@ -147,7 +184,11 @@ fn has_route_helpers(
     if crate::tree::views::ViewTemplate::of(relative).is_some() {
         return true;
     }
-    if call.singleton {
+    // In a class's body, a block is a callback's or a test's, which an instance
+    // runs; in `def self.x` it is the class's.
+    let on_class = call.block_owner.is_none()
+        || crate::resolve::enclosing_method(facts, call.pos.line).is_some();
+    if call.singleton && on_class {
         return false;
     }
     const APP: [&str; 4] = ["controllers", "helpers", "mailers", "views"];
@@ -183,7 +224,7 @@ fn has_route_helpers(
         ancestry.chain.iter().any(|a| gives(a.as_str()))
             || ancestry.unresolved.iter().any(|a| gives(a))
     });
-    within || inherits || facts.calls.iter().any(|c| c.name == "url_helpers")
+    within || inherits || given_url_helpers(facts).next().is_some()
 }
 
 /// The method the call `call` in the file at `relative` runs (DEC-856): by

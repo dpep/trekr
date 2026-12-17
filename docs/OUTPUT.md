@@ -180,7 +180,7 @@ action a request to it runs, when the checkout defines one. Where several
 verbs share the name it is the first of `index`, `show`, `update`, `destroy`
 and `create` the route has. It is `resolved` where `self` is something Rails
 gives the helpers to (a controller, a view, a mailer, a request test, a file
-that calls `url_helpers`), and `ambiguous` elsewhere. A method the source
+that includes `url_helpers`), and `ambiguous` elsewhere. A method the source
 defines by that name, which may be what runs, is the answer instead.
 
 **`require` strings.** Anywhere in the string of a `require`,
