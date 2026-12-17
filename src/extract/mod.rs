@@ -220,6 +220,8 @@ struct Extractor<'a> {
     /// How many blocks were open, each included, for the blocks that run as
     /// their file loads, or the app boots, though handed to a call.
     load_blocks: Vec<usize>,
+    /// How many blocks Rails runs at boot we are inside.
+    boot_blocks: usize,
     /// How many `included do` blocks we are inside.
     included_depth: usize,
     /// Where the outermost `included do` we are in opens its block.
@@ -654,6 +656,7 @@ pub(crate) fn extract(src: &[u8]) -> Facts {
         constant_arrays: HashMap::new(),
         constant_loops: Vec::new(),
         load_blocks: Vec::new(),
+        boot_blocks: 0,
         included_depth: 0,
         included_at: None,
         routed_class_methods: std::collections::HashSet::new(),
@@ -2356,7 +2359,8 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                             let foreign = evaluated_elsewhere(node) && !on_singleton;
                             self.foreign_evals += usize::from(foreign);
                             self.open_blocks.push(owner);
-                            let at_boot = runs_at_boot(node);
+                            let at_boot = self.runs_at_boot(node);
+                            self.boot_blocks += usize::from(at_boot);
                             if at_boot || iterates.is_some() {
                                 self.load_blocks.push(self.open_blocks.len());
                             }
@@ -2391,6 +2395,7 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                             if at_boot || iterates.is_some() {
                                 self.load_blocks.pop();
                             }
+                            self.boot_blocks -= usize::from(at_boot);
                             self.foreign_evals -= usize::from(foreign);
                             self.open_blocks.pop();
                         }
@@ -2871,14 +2876,27 @@ fn load_hook(call: &ruby_prism::CallNode<'_>) -> Option<(String, bool)> {
     Some((name, keyword_value(&args, "yield").is_some()))
 }
 
-/// Is this the block of a call that runs it whenever the app boots:
-/// `config.after_initialize do`, `to_prepare do`, and the plugin API's
-/// `reloadable_patch` Discourse wraps the second in?
-fn runs_at_boot(call: &ruby_prism::CallNode<'_>) -> bool {
-    matches!(
-        method_name(call),
-        Some("after_initialize" | "to_prepare" | "reloadable_patch")
-    )
+/// Does this block leave early at its own top level (`next unless …`)? What
+/// follows may not run.
+fn leaves_early(block: &Node<'_>) -> bool {
+    let body = block.as_block_node().and_then(|block| block.body());
+    let Some(body) = body.as_ref().and_then(Node::as_statements_node) else {
+        return false;
+    };
+    let leaves = |body: Option<ruby_prism::StatementsNode<'_>>| {
+        body.is_some_and(|body| {
+            body.body()
+                .iter()
+                .any(|node| node.as_next_node().is_some() || node.as_return_node().is_some())
+        })
+    };
+    body.body().iter().any(|node| {
+        node.as_if_node()
+            .is_some_and(|node| leaves(node.statements()))
+            || node
+                .as_unless_node()
+                .is_some_and(|node| leaves(node.statements()))
+    })
 }
 
 /// The name of a block's first required parameter.
@@ -3149,7 +3167,7 @@ impl<'pr> Extractor<'_> {
         // Sent where the block is written, as `Target.include(M)` is
         // (DEC-097): placed there, a name nothing declares would be made.
         if self.evaluated_frame().is_some_and(|frame| frame.looked_up) {
-            let mut owner = vec![crate::core::runtime::sent(&self.nesting[0])];
+            let mut owner = vec![self.sent_segment(&self.nesting[0])];
             owner.extend(self.nesting[1..].iter().cloned());
             return Some(owner);
         }
@@ -3221,12 +3239,35 @@ impl<'pr> Extractor<'_> {
         });
     }
 
+    /// Is this the block of a call that runs it whenever the app boots:
+    /// `config.after_initialize do`, `to_prepare do`, and the plugin API's
+    /// `reloadable_patch` Discourse wraps the second in? In a class, or sent
+    /// to one, `after_initialize` is a model's callback.
+    fn runs_at_boot(&self, call: &ruby_prism::CallNode<'pr>) -> bool {
+        let named = match method_name(call) {
+            Some("to_prepare" | "reloadable_patch") => true,
+            Some("after_initialize") => match call.receiver() {
+                Some(on) => const_name(&on).is_none(),
+                None => self.nesting.is_empty(),
+            },
+            _ => false,
+        };
+        named && call.block().is_some_and(|block| !leaves_early(&block))
+    }
+
     /// The owner of an edge sent to the constant `written` from here: looked
     /// up where the call is written (DEC-097).
     fn sent_owner(&self, written: &str) -> Vec<String> {
-        let mut owner = vec![crate::core::runtime::sent(written)];
+        let mut owner = vec![self.sent_segment(written)];
         owner.extend(self.nesting.iter().cloned());
         owner
+    }
+
+    fn sent_segment(&self, written: &str) -> String {
+        match self.boot_blocks {
+            0 => crate::core::runtime::sent(written),
+            _ => crate::core::runtime::sent_at_boot(written),
+        }
     }
 
     /// A receiver that is the hook's `base`: how the module it holds is mixed

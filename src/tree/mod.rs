@@ -1521,11 +1521,12 @@ impl Tree {
                     });
             }
         }
-        let mut edges: Vec<(bool, PlacedEdge)> = edges
+        let mut edges: Vec<(runtime::Runs, PlacedEdge)> = edges
             .into_iter()
             .filter(|edge| edge.relation != "load_hooks")
             .flat_map(|edge| {
-                let runtime = edge.owner.first().is_some_and(|s| runtime::is_runtime(s));
+                let runs = edge.owner.first().map(|s| runtime::runs(s));
+                let runs = runs.unwrap_or(runtime::Runs::InBody);
                 let hook = edge.owner.first().and_then(|s| runtime::hook_name(s));
                 let owners: Vec<(String, Vec<String>)> = match hook {
                     // Both the hook's classes and the module are read where
@@ -1559,14 +1560,15 @@ impl Tree {
                         },
                         path: edge.path.clone(),
                     };
-                    (runtime, placed)
+                    (runs, placed)
                 })
             })
             .collect();
         // A mixin sent to a class, or run by its hook, runs after the class
-        // body that defines it, whichever file sorts first — and the order of
-        // a class's mixins is the order of its ancestors.
-        edges.sort_by_key(|(runtime, _)| *runtime);
+        // body that defines it, whichever file sorts first, and one in a block
+        // Rails runs at boot after those — and the order of a class's mixins
+        // is the order of its ancestors.
+        edges.sort_by_key(|(runs, _)| *runs);
         let edges: Vec<PlacedEdge> = edges.into_iter().map(|(_, edge)| edge).collect();
 
         // A name declared with two different superclasses is two classes in

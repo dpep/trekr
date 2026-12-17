@@ -2,4 +2,8 @@
 # file name; Rails runs the block after them all. And a model's
 # `after_initialize` is a callback, run for each record, not at boot; nor is a
 # block sure to apply what follows its `next unless` (DEC-901).
-ancestors Record Record
+ancestors Post Boot,Sent,Post,Late
+def app/post.rb:21:5 status=resolved owner=Boot
+def app/post.rb:22:5 status=resolved owner=Sent
+ancestors Account Account,Record
+def app/account.rb:14:5 status=resolved owner=Record

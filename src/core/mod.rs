@@ -666,6 +666,7 @@ pub(crate) struct Ancestry {
 /// nesting, and `prepend` or `extend` for the other two hooks.
 pub(crate) mod runtime {
     pub(crate) const SENT: &str = "(sent ";
+    const BOOT: &str = "(boot ";
     const HOOK: &str = "(on_load ";
     const MIXED: &str = "(mixed ";
 
@@ -675,15 +676,36 @@ pub(crate) mod runtime {
         format!("{SENT}{receiver})")
     }
 
-    /// The constant a `sent` segment names.
-    pub(crate) fn sent_to(segment: &str) -> Option<&str> {
-        segment.strip_prefix(SENT)?.strip_suffix(')')
+    /// `sent`, from a block Rails runs once the app has loaded (DEC-901).
+    pub(crate) fn sent_at_boot(receiver: &str) -> String {
+        format!("{BOOT}{receiver})")
     }
 
-    /// Is this owner segment a mixin sent or hooked rather than written in
-    /// a body?
-    pub(crate) fn is_runtime(segment: &str) -> bool {
-        segment.starts_with(SENT) || segment.starts_with(HOOK)
+    /// The constant a `sent` or `sent_at_boot` segment names.
+    pub(crate) fn sent_to(segment: &str) -> Option<&str> {
+        let rest = segment
+            .strip_prefix(SENT)
+            .or_else(|| segment.strip_prefix(BOOT))?;
+        rest.strip_suffix(')')
+    }
+
+    /// When a mixin runs, earliest first.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    pub(crate) enum Runs {
+        InBody,
+        AfterBody,
+        AtBoot,
+    }
+
+    /// When the mixin whose owner starts with `segment` runs.
+    pub(crate) fn runs(segment: &str) -> Runs {
+        if segment.starts_with(BOOT) {
+            Runs::AtBoot
+        } else if segment.starts_with(SENT) || segment.starts_with(HOOK) {
+            Runs::AfterBody
+        } else {
+            Runs::InBody
+        }
     }
 
     /// The owner segment for a mixin in an `on_load(:name)` block.
