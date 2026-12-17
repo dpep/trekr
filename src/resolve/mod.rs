@@ -377,7 +377,7 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
                         candidates: if !overrides.is_empty() {
                             overrides.into_iter().take(MAX_CANDIDATES).collect()
                         } else if !receiver.rivals.is_empty() {
-                            rival_landings(tree, &receiver, &call.name)
+                            rival_landings(tree, &receiver, &call.name, loaded)
                         } else if receiver.ambiguous {
                             competitors(tree, &call.name, &found.owner, receiver.via)
                         } else {
@@ -398,7 +398,7 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
                 None if tree.kind_of(&receiver.fqn) == Some("module")
                     && !in_own_singleton_def(facts, call) =>
                 {
-                    match via_includers(tree, call, &receiver) {
+                    match via_includers(tree, call, &receiver, loaded) {
                         Some(answer) => answer,
                         None if let Some(found) = on_any_object(tree, &call.name, &receiver) => {
                             object_answer(tree, call, &receiver, found)
@@ -1431,14 +1431,19 @@ fn object_answer(
     }
 }
 
-fn via_includers(tree: &Tree, call: &Call, receiver: &Receiver) -> Option<MethodAnswer> {
+fn via_includers(
+    tree: &Tree,
+    call: &Call,
+    receiver: &Receiver,
+    loaded: Loaded,
+) -> Option<MethodAnswer> {
     let includers = tree.includers_of(&receiver.fqn);
     if includers.is_empty() {
         return None;
     }
     let mut found: Vec<crate::tree::MethodDef> = Vec::new();
     for class in &includers {
-        if let Some(method) = tree.lookup(class, call.singleton, &call.name) {
+        if let Some(method) = tree.lookup_loaded(class, call.singleton, &call.name, false, loaded) {
             found.push(method);
         }
     }
@@ -3107,11 +3112,10 @@ pub(super) fn rival_with(tree: &Tree, call: &Call, receiver: Receiver, loaded: L
     if receiver.rivals.is_empty() || lookup_on(tree, call, &receiver, loaded).is_some() {
         return receiver;
     }
-    let Some(at) = receiver
-        .rivals
-        .iter()
-        .position(|(fqn, singleton)| tree.lookup(fqn, *singleton, &call.name).is_some())
-    else {
+    let Some(at) = receiver.rivals.iter().position(|(fqn, singleton)| {
+        tree.lookup_loaded(fqn, *singleton, &call.name, false, loaded)
+            .is_some()
+    }) else {
         return receiver;
     };
     let mut rivals = receiver.rivals.clone();
@@ -3127,11 +3131,11 @@ pub(super) fn rival_with(tree: &Tree, call: &Call, receiver: Receiver, loaded: L
     }
 }
 
-fn rival_landings(tree: &Tree, receiver: &Receiver, name: &str) -> Vec<Candidate> {
+fn rival_landings(tree: &Tree, receiver: &Receiver, name: &str, loaded: Loaded) -> Vec<Candidate> {
     receiver
         .rivals
         .iter()
-        .filter_map(|(fqn, singleton)| tree.lookup(fqn, *singleton, name))
+        .filter_map(|(fqn, singleton)| tree.lookup_loaded(fqn, *singleton, name, false, loaded))
         .take(MAX_CANDIDATES)
         .map(|method| Candidate {
             owner: method.owner.clone(),

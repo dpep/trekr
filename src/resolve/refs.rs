@@ -69,7 +69,8 @@ pub(crate) struct Target<'a> {
     /// What a call reaches the method with. One the tests define is reached
     /// as it is while they run, wherever the call is written; any other, as
     /// the app runs, though a test's helper is mixed in over it (DEC-896).
-    loaded: Loaded,
+    /// `None` for a bare name: each call runs with its own file's.
+    loaded: Option<Loaded>,
 }
 
 impl<'a> Target<'a> {
@@ -79,21 +80,21 @@ impl<'a> Target<'a> {
         owner: Option<&'a str>,
         on: Vec<DefinedOn>,
     ) -> Target<'a> {
-        let tests_own = owner.is_some_and(|owner| {
+        let loaded = owner.map(|owner| {
             tree.lookup_loaded(owner, query.singleton, &query.name, false, Loaded::Tests)
-                .is_some_and(|own| {
-                    own.owner == owner && tree.loaded_for(&own.site.path) == Loaded::Tests
-                })
+                .filter(|own| own.owner == owner)
+                .map_or(Loaded::App, |own| tree.loaded_for(&own.site.path))
         });
         Target {
             query,
             owner,
             on,
-            loaded: match tests_own {
-                true => Loaded::Tests,
-                false => Loaded::App,
-            },
+            loaded,
         }
+    }
+
+    fn loaded(&self, tree: &Tree, path: &str) -> Loaded {
+        self.loaded.unwrap_or_else(|| tree.loaded_for(path))
     }
 }
 
@@ -407,12 +408,13 @@ fn tier_matcher(
     path: &str,
     asked: &Target,
 ) -> Reference {
+    let loaded = asked.loaded(tree, path);
     let receiver = super::receiver_of(tree, facts, matcher, path);
     let defined = match super::example_member(tree, facts, matcher, path) {
         Some(member) => Some(member.owner()),
         None => receiver
             .as_ref()
-            .and_then(|receiver| super::lookup_on(tree, matcher, receiver, asked.loaded))
+            .and_then(|receiver| super::lookup_on(tree, matcher, receiver, loaded))
             .map(|found| found.owner),
     };
     let Some(owner) = defined else {
@@ -470,6 +472,7 @@ fn subject_has_root(
 }
 
 fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> Reference {
+    let loaded = asked.loaded(tree, path);
     let (query, target, on) = (asked.query, asked.owner, &asked.on);
     let shape = call.recv.as_str();
     let here = |tier, receiver_type, owner, why, proximity, ruling| Reference {
@@ -505,7 +508,7 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
         let receiver = super::receiver_of(tree, facts, call, path);
         let found = receiver
             .as_ref()
-            .and_then(|receiver| super::lookup_on(tree, call, receiver, asked.loaded));
+            .and_then(|receiver| super::lookup_on(tree, call, receiver, loaded));
         let receiver_type = receiver.map(|receiver| receiver.fqn);
         // Private unless a site makes it public: a top-level `public`, or a
         // `class Object` body's def, which is the same method (DEC-869).
@@ -606,9 +609,9 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
 
     // The type most writes give lacks the name, and another write's has
     // it: the call may run that one (DEC-165).
-    let rival = super::rival_with(tree, call, receiver.clone(), asked.loaded);
+    let rival = super::rival_with(tree, call, receiver.clone(), loaded);
     if rival.fqn != receiver.fqn
-        && let Some(found) = super::lookup_on(tree, call, &rival, asked.loaded)
+        && let Some(found) = super::lookup_on(tree, call, &rival, loaded)
         && target.is_none_or(|target| {
             runs_asked(tree, query, target, (&rival.fqn, rival.singleton), &found)
         })
@@ -623,7 +626,7 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
         );
     }
     // A module's own call that no includer answers runs on an Object (DEC-314).
-    let found = super::lookup_on(tree, call, &receiver, asked.loaded).or_else(|| {
+    let found = super::lookup_on(tree, call, &receiver, loaded).or_else(|| {
         tree.includers_of(&receiver.fqn)
             .is_empty()
             .then(|| super::on_any_object(tree, &call.name, &receiver))

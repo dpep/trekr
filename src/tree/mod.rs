@@ -4096,19 +4096,7 @@ impl Tree {
             return agree.then(|| first.clone());
         }
         let chain = self.chain_for(fqn, singleton, as_self);
-        let found = self.best_in_chain(defs, &chain, 0, &|_| true);
-        // The app runs without its tests: a helper they mix in over a method,
-        // or a class they reopen, is not what its calls reach (DEC-896). A
-        // class only the tests define has nothing but theirs.
-        if loaded == Loaded::App
-            && found
-                .as_ref()
-                .is_some_and(|l| self.is_test(&defs.at(l).site))
-            && self.sites(fqn).iter().any(|site| !self.is_test(site))
-            && let Some(own) = self.best_in_chain(defs, &chain, 0, &|m| !self.is_test(&m.site))
-        {
-            return Some(own);
-        }
+        let found = self.loaded_in_chain(defs, &chain, 0, fqn, loaded);
         found.or_else(|| self.made_along(&chain, name))
     }
 
@@ -4118,6 +4106,29 @@ impl Tree {
             true => Loaded::Tests,
             false => Loaded::App,
         }
+    }
+
+    /// `best_in_chain` over what is `loaded`. The app runs without its tests:
+    /// a helper they mix in over a method, or a class they reopen, is not
+    /// what its calls reach (DEC-896). A class only the tests define has
+    /// nothing but theirs.
+    fn loaded_in_chain(
+        &self,
+        defs: &Defs,
+        chain: &Chain,
+        from: usize,
+        fqn: &str,
+        loaded: Loaded,
+    ) -> Option<Landing> {
+        let found = self.best_in_chain(defs, chain, from, &|_| true)?;
+        if loaded == Loaded::App
+            && self.is_test(&defs.at(&found).site)
+            && self.sites(fqn).iter().any(|site| !self.is_test(site))
+            && let Some(own) = self.best_in_chain(defs, chain, from, &|m| !self.is_test(&m.site))
+        {
+            return Some(own);
+        }
+        Some(found)
     }
 
     fn is_test(&self, site: &Site) -> bool {
@@ -4169,7 +4180,7 @@ impl Tree {
             return self.lookup(fqn, singleton, name);
         };
         let defs = self.ensure(name);
-        self.best_in_chain(&defs, &chain, at, &|_| true)
+        self.loaded_in_chain(&defs, &chain, at, fqn, Loaded::App)
             .map(|landing| land(&defs, &landing))
     }
 

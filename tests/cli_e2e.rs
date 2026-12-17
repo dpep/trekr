@@ -126,6 +126,36 @@ fn paths_in(value: &serde_json::Value, found: &mut Vec<(String, serde_json::Valu
 }
 
 #[test]
+fn a_bare_names_calls_each_run_with_their_own_files_loaded() {
+    let (dir, db) = ruby_scratch("bare-view");
+    let source = "class Base\n  def save = 1\nend\nclass Widget < Base\nend\n";
+    fs::create_dir_all(dir.join("spec")).unwrap();
+    fs::write(dir.join("app.rb"), format!("{source}Widget.new.save\n")).unwrap();
+    fs::write(
+        dir.join("spec/app_spec.rb"),
+        "module Stub\n  def save = 2\nend\nWidget.include Stub\nWidget.new.save\n",
+    )
+    .unwrap();
+    git(&dir, &["init", "-q"]);
+    trekr(&db, &dir, &["--index"]);
+    let answer = json(&trekr(&db, &dir, &["--refs", "save", "--json"]));
+    let owners: Vec<_> = answer
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["role"] == "call")
+        .map(|row| {
+            (
+                row["path"].as_str().unwrap(),
+                row["owner"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(owners, [("app.rb", "Base"), ("spec/app_spec.rb", "Stub")]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn every_path_is_relative_to_the_root_beside_it() {
     let (dir, db) = ruby_scratch("paths");
     repo(&dir);
