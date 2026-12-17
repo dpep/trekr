@@ -1125,6 +1125,7 @@ the new binary in place (DEC-050).
 | `doc.rs` | a definition's doc comment and its signature as written, read from its file when asked (DEC-052) |
 | `schema.rs` | a model's table and a column's facts for a hover, read from the schema dump when asked (DEC-481) |
 | `complete.rs` | completion (DEC-040), and the chosen item's doc on resolve (DEC-052) |
+| `arguments.rs` | the call whose argument list the cursor is in: the keywords it still takes (completion) and signature help (DEC-895) |
 | `fresh.rs` | refresh-on-save and spawning the background `--index` child (DEC-039); the child's side is `src/background.rs` |
 | `convert.rs` | UTF-16 ↔ byte columns, spans, a per-file line index |
 | `reload.rs` | hot reload: the launch-path stamp, probing the new build, the handoff file, the exec |

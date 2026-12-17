@@ -55,7 +55,7 @@ That is the whole surface an agent-first server needs.
 
 *Revised 2026-09-26:* **completion** has since been built (DEC-040), because the
 LSP front now also serves an editor — trekr is meant to replace Ruby LSP in VS
-Code. The rest of the list stands.
+Code. **Signature help** followed (DEC-895). The rest of the list stands.
 
 ## 2. What the research settled
 
@@ -131,7 +131,8 @@ implements the first four (`src/pattern/matcher.rs` `resolve_type`,
 ### Agent-side evidence
 
 - Agents use definition, references, symbol overview, structure-addressed edits.
-  Completion/formatting/semantic tokens: never. ([Serena](https://github.com/oraios/serena),
+  Completion/formatting/semantic tokens: never (an editor does use completion,
+  which trekr serves: DEC-040). ([Serena](https://github.com/oraios/serena),
   [engines.dev](https://www.engines.dev/blog/code-navigation),
   [CODESTRUCT](https://arxiv.org/abs/2604.05407) +1.2–5 % SWE-Bench Verified and 12–38 %
   fewer tokens from AST-addressed read/edit; weak models gain most.)

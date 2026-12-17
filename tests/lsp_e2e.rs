@@ -246,8 +246,13 @@ fn the_server_announces_only_what_it_answers() {
     // an editor to route work here that this engine has no business doing.
     assert_eq!(
         caps["completionProvider"]["triggerCharacters"],
-        serde_json::json!([".", ":"]),
+        serde_json::json!([".", ":", "@"]),
         "completion, since DEC-040"
+    );
+    assert_eq!(
+        caps["signatureHelpProvider"]["triggerCharacters"],
+        serde_json::json!(["(", ","]),
+        "signature help, since DEC-895"
     );
     for absent in [
         "renameProvider",
@@ -4340,6 +4345,160 @@ fn completion_of_a_bare_word_offers_locals_then_the_classs_methods() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A shop whose widget takes keywords, sets variables and is subclassed.
+const PARTS: &str = concat!(
+    "class Part\n",                                  // 0
+    "  attr_writer :tag\n",                          // 1
+    "  # Builds one.\n",                             // 2
+    "  def initialize(name, size:, color: 'red')\n", // 3
+    "    @name = name\n",                            // 4
+    "  end\n",                                       // 5
+    "  def self.count\n",                            // 6
+    "    @total = 1\n",                              // 7
+    "  end\n",                                       // 8
+    "end\n",                                         // 9
+    "class Bolt < Part\n",                           // 10
+    "  def turn\n",                                  // 11
+    "    @turns = 1\n",                              // 12
+    "  end\n",                                       // 13
+    "end\n",                                         // 14
+);
+
+#[test]
+fn completion_after_an_at_sign_offers_what_the_object_sets() {
+    let (dir, mut session) = completion_session("complete-ivar", PARTS);
+    let source = PARTS.replace("@turns = 1\n", "@turns = 1\n    @\n");
+    let (labels, incomplete) = complete(&mut session, &dir, &source, 13, 2);
+    assert_eq!(
+        labels,
+        ["@name", "@tag", "@turns"],
+        "its own and inherited, never the class's `@total`"
+    );
+    assert!(!incomplete);
+
+    // The edit covers the sigil, which an editor's word leaves out.
+    let source = PARTS.replace("@turns = 1\n", "@turns = 1\n    x = @na\n");
+    complete(&mut session, &dir, &source, 13, 3);
+    let answer = session.request(
+        "textDocument/completion",
+        serde_json::json!({
+            "textDocument": {"uri": uri_of(&dir, "app.rb")},
+            "position": {"line": 13, "character": 11},
+        }),
+    );
+    let item = &answer["result"]["items"][0];
+    assert_eq!(item["detail"], "set in `initialize`");
+    assert_eq!(
+        item["textEdit"],
+        serde_json::json!({
+            "newText": "@name",
+            "range": {"start": {"line": 13, "character": 8}, "end": {"line": 13, "character": 11}},
+        })
+    );
+
+    let source = PARTS.replace("@total = 1\n", "@total = 1\n    @\n");
+    let (labels, _) = complete(&mut session, &dir, &source, 8, 4);
+    assert_eq!(labels, ["@total"], "the class object's own");
+
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn completion_in_an_argument_list_offers_the_keywords_left_to_give() {
+    let (dir, mut session) = completion_session("complete-keyword", PARTS);
+    let mut version = 1;
+    let mut at = |line: &str| {
+        version += 1;
+        let source = format!("{PARTS}color = 1\n{line}\n");
+        complete(&mut session, &dir, &source, 16, version).0
+    };
+    let keywords = |labels: Vec<String>| -> Vec<String> {
+        labels.into_iter().filter(|l| l.ends_with(':')).collect()
+    };
+
+    let labels = at("Bolt.new('a', ");
+    assert_eq!(
+        labels[..3],
+        ["size:", "color:", "color"],
+        "required first, then the locals: {labels:?}"
+    );
+    assert_eq!(keywords(at("Bolt.new('a', size: 1, c")), ["color:"]);
+    assert_eq!(keywords(at("Bolt.new 'a', s")), ["size:"]);
+    for elsewhere in [
+        "Bolt.new('a', size: c",
+        "Bolt.new('a', {c",
+        "Bolt.new('a', [c",
+        "Bolt.new('a') + c",
+        "Bolt.new('a', -> { c",
+        "c",
+    ] {
+        assert!(keywords(at(elsewhere)).is_empty(), "{elsewhere}");
+    }
+
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn signature_help_names_the_method_and_the_parameter_being_written() {
+    let (dir, mut session) = completion_session("signature-help", PARTS);
+    let mut version = 1;
+    let mut help = |line: &str| {
+        version += 1;
+        let source = format!("{PARTS}{line}\n");
+        session.notify(
+            "textDocument/didChange",
+            serde_json::json!({
+                "textDocument": {"uri": uri_of(&dir, "app.rb"), "version": version},
+                "contentChanges": [{"text": source}],
+            }),
+        );
+        session.request(
+            "textDocument/signatureHelp",
+            serde_json::json!({
+                "textDocument": {"uri": uri_of(&dir, "app.rb")},
+                "position": {"line": 15, "character": line.len()},
+            }),
+        )["result"]
+            .clone()
+    };
+
+    let answer = help("Bolt.new(");
+    let signature = &answer["signatures"][0];
+    assert_eq!(
+        signature["label"],
+        "Part#initialize(name, size:, color: 'red')"
+    );
+    assert_eq!(signature["documentation"]["value"], "Builds one.");
+    assert_eq!(
+        signature["parameters"],
+        serde_json::json!([{"label": "name"}, {"label": "size:"}, {"label": "color: 'red'"}]),
+        "as text, for a client that does not take offsets"
+    );
+    assert_eq!(answer["activeParameter"], 0);
+    assert_eq!(help("Bolt.new('a', ")["activeParameter"], 1);
+    assert_eq!(help("Bolt.new('a', color: ")["activeParameter"], 2);
+    assert_eq!(help("Bolt.new('a', color: 1, ")["activeParameter"], 1);
+    assert_eq!(
+        help("Bolt.new('a', other: ")["activeParameter"],
+        3,
+        "past the last: none is being written"
+    );
+    assert_eq!(
+        help("Bolt.new('a').turn(")["signatures"][0]["label"],
+        "Bolt#turn()"
+    );
+    assert!(
+        help("Bolt.new('a', size: 1)").is_null(),
+        "the list is closed"
+    );
+    assert!(help("mystery.turn(").is_null(), "nothing says whose `turn`");
+
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// In a module, `self` is whatever mixes it in: a bare word in its `included
 /// do` block is offered the includer's class methods, and one in its method
 /// the includer's instance methods, after the module's own (DEC-127).
@@ -6316,6 +6475,34 @@ fn an_erb_template_is_answered_at_its_own_positions() {
         .filter_map(|item| item["label"].as_str())
         .collect();
     assert!(labels.contains(&"badge"), "{labels:?}");
+
+    // `@` offers what the controller set, and a call its signature.
+    let typed = template.replace("<%= badg %>", "<%= @ %>\n<%= badge( %>");
+    session.notify(
+        "textDocument/didChange",
+        serde_json::json!({
+            "textDocument": {"uri": uri_of(&dir, view), "version": 2},
+            "contentChanges": [{"text": typed}],
+        }),
+    );
+    let mut ask = |method: &str, line: u64, character: u64| {
+        session.request(
+            method,
+            serde_json::json!({
+                "textDocument": {"uri": uri_of(&dir, view)},
+                "position": {"line": line, "character": character},
+            }),
+        )["result"]
+            .clone()
+    };
+    let items = ask("textDocument/completion", 5, 5);
+    let item = &items["items"][0];
+    assert_eq!(item["label"], "@title", "{items}");
+    assert_eq!(item["detail"], "set in `WidgetsController#show`");
+    assert_eq!(
+        ask("textDocument/signatureHelp", 6, 10)["signatures"][0]["label"],
+        "WidgetsHelper#badge(widget)"
+    );
 
     session.stop();
     let _ = fs::remove_dir_all(&dir);

@@ -1,14 +1,16 @@
 //! `textDocument/completion` — what can be written here, ranked by where it
 //! comes from (DEC-040).
 //!
-//! Three contexts, read off the text before the cursor:
+//! Four contexts, read off the text before the cursor:
 //!
 //! * **`recv.`** — the members of whatever the receiver ladder says `recv` is:
 //!   its own methods first, then each ancestor's in lookup order, private ones
 //!   only when the receiver is `self`. An untyped receiver gets a short,
 //!   disclosed list of same-prefix names rather than a flood.
 //! * **`Scope::`** — the constants declared inside that namespace.
-//! * **a bare word** — locals and parameters in scope, then the enclosing
+//! * **`@`, `@@`** — the variables set on the object `self` is there.
+//! * **a bare word** — in a call's arguments, the keywords it still takes;
+//!   then locals and parameters in scope, then the enclosing
 //!   class's methods up its chain, then constants from the innermost lexical
 //!   scope outward.
 //!
@@ -39,6 +41,8 @@ enum Context {
     Member,
     /// After `Scope::` — the scope as written, empty for a leading `::`.
     Scope(String),
+    /// After `@` or `@@`, which the prefix carries.
+    Variable,
     /// A word on its own.
     Bare,
 }
@@ -178,6 +182,16 @@ pub(crate) fn completion(
         return Ok(Some(empty(false)));
     };
 
+    if context == Context::Variable {
+        return variables_at(session, &path, &text, start..offset, &located.root).map(Some);
+    }
+    let keywords = match context {
+        Context::Bare => {
+            let path = path.to_string_lossy();
+            super::arguments::keywords(session, &located, &path, &text, start, offset)?
+        }
+        _ => Vec::new(),
+    };
     let placeholder = match context {
         Context::Scope(_) => CONST_PLACEHOLDER,
         _ => PLACEHOLDER,
@@ -198,6 +212,10 @@ pub(crate) fn completion(
     let members = listed.map_or(&unlisted, |(members, _)| members);
     let mut list = Ranked::new(&prefix, &located.root);
     let mut incomplete = warming || !listed.is_some_and(|(_, current)| current);
+    for keyword in &keywords {
+        add_keyword(&mut list, keyword);
+        incomplete |= keyword.guess;
+    }
     match (&context, under) {
         (Context::Member, Some(Under::Call(call))) => {
             match crate::resolve::receiver_type(tree, &facts, &call, &located.relative) {
@@ -288,6 +306,66 @@ pub(crate) fn completion(
         _ => {}
     }
     Ok(Some(list.finish(incomplete)))
+}
+
+/// The variables that can be written over `word`, its sigil included.
+#[expect(
+    clippy::string_slice,
+    reason = "the word starts at its ASCII sigil and ends at the cursor"
+)]
+fn variables_at(
+    session: &mut Session,
+    path: &std::path::Path,
+    text: &str,
+    word: std::ops::Range<usize>,
+    root: &std::path::Path,
+) -> anyhow::Result<CompletionResponse> {
+    let prefix = &text[word.clone()];
+    let sigil = &prefix[..prefix.len() - prefix.trim_start_matches('@').len()];
+    let name = format!("{sigil}{PLACEHOLDER}");
+    let patched = format!("{}{name}{}", &text[..word.start], &text[word.end..]);
+    let source = crate::extract::ruby_source(&path.to_string_lossy(), patched.as_bytes());
+    let vars = crate::resolve::vars::analyze(&source);
+    let mut list = Ranked::new(prefix, root);
+    if let Some(at) = vars.occurrences.iter().find(|o| o.name == name) {
+        let found = super::variables::settable(session, path, &vars, at);
+        // An editor's word stops at the `@`, so what to replace is said.
+        let range = super::convert::LineIndex::new(text).range(word);
+        for variable in found {
+            let depth = u32::from(!variable.here);
+            let kind = CompletionItemKind::VARIABLE;
+            if let Some(item) = list.add(0, depth, &variable.name, kind, variable.place, None, None)
+            {
+                item.text_edit = Some(lsp_types::CompletionTextEdit::Edit(lsp_types::TextEdit {
+                    range,
+                    new_text: variable.name,
+                }));
+            }
+        }
+    }
+    let warming = session.warming(root).is_some();
+    Ok(list.finish(warming))
+}
+
+/// A keyword argument, written with its colon, ahead of everything else.
+fn add_keyword(list: &mut Ranked, keyword: &super::arguments::Keyword) {
+    let need = match keyword.required {
+        true => "required keyword",
+        false => "optional keyword",
+    };
+    let label = format!("{}:", keyword.name);
+    let added = list.add(
+        0,
+        u32::from(!keyword.required),
+        &label,
+        CompletionItemKind::FIELD,
+        format!("{need} of {}", keyword.of),
+        None,
+        None,
+    );
+    if let Some(item) = added {
+        item.insert_text = Some(format!("{label} "));
+    }
 }
 
 /// `completionItem/resolve`: the chosen item's signature as written and its
@@ -386,8 +464,12 @@ fn context(text: &str, offset: usize) -> Option<(usize, String, Context)> {
             return None;
         }
         Context::Member
-    } else if lead.ends_with(':') || lead.ends_with('@') || lead.ends_with('$') {
-        // A symbol, or an instance/global variable — not ours to list.
+    } else if lead.ends_with('@') {
+        let sigil = if lead.ends_with("@@") { 2 } else { 1 };
+        let start = start - sigil;
+        return Some((start, before[start..].to_string(), Context::Variable));
+    } else if lead.ends_with(':') || lead.ends_with('$') {
+        // A symbol, or a global variable — not ours to list.
         return None;
     } else {
         Context::Bare
@@ -455,13 +537,13 @@ impl Ranked {
         detail: String,
         from: Option<String>,
         find: Option<serde_json::Value>,
-    ) {
+    ) -> Option<&mut CompletionItem> {
         if !matches(name, &self.prefix) || self.seen.contains(name) {
-            return;
+            return None;
         }
         if self.items.len() >= MAX_ITEMS {
             self.truncated = true;
-            return;
+            return None;
         }
         self.seen.insert(name.to_string());
         self.items.push(CompletionItem {
@@ -479,6 +561,7 @@ impl Ranked {
             }),
             ..Default::default()
         });
+        self.items.last_mut()
     }
 
     fn finish(self, incomplete: bool) -> CompletionResponse {
@@ -652,6 +735,9 @@ fn add_constants(list: &mut Ranked, tree: &Tree, members: &Members, scope: &str,
     }
 }
 
+/// Locals rank after the keywords an argument list is waiting for.
+const LOCALS: u32 = 2;
+
 /// Locals assigned above the cursor, and the enclosing method's parameters.
 fn add_locals(list: &mut Ranked, facts: &Facts, line: u32) {
     let enclosing = facts
@@ -665,7 +751,7 @@ fn add_locals(list: &mut Ranked, facts: &Facts, line: u32) {
             if typeable(&param.name) {
                 list.add(
                     0,
-                    0,
+                    LOCALS,
                     &param.name,
                     CompletionItemKind::VARIABLE,
                     "parameter".into(),
@@ -684,7 +770,7 @@ fn add_locals(list: &mut Ranked, facts: &Facts, line: u32) {
         }
         list.add(
             0,
-            0,
+            LOCALS,
             &assign.target,
             CompletionItemKind::VARIABLE,
             "local".into(),
@@ -738,6 +824,8 @@ mod tests {
             Some(("Wi".into(), Context::Scope("".into())))
         );
         assert_eq!(at_end("  sav"), Some(("sav".into(), Context::Bare)));
+        assert_eq!(at_end("x = @wi"), Some(("@wi".into(), Context::Variable)));
+        assert_eq!(at_end("@@"), Some(("@@".into(), Context::Variable)));
     }
 
     #[test]
@@ -745,7 +833,7 @@ mod tests {
         assert_eq!(at_end("x = 1 # w."), None);
         assert_eq!(at_end("puts \"w."), None);
         assert_eq!(at_end("before_save :sa"), None);
-        assert_eq!(at_end("@wid"), None);
+        assert_eq!(at_end("$wid"), None);
         assert_eq!(at_end("x = 1."), None, "a float being typed");
         // A `#` inside a string is not a comment.
         assert!(at_end("puts '#'; w.").is_some());

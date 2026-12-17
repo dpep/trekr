@@ -1,5 +1,5 @@
-//! `trekr --lsp` — the nine operations an agent uses, and completion for the
-//! editor, over stdio.
+//! `trekr --lsp` — the nine operations an agent uses, and completion and
+//! signature help for the editor, over stdio.
 //!
 //! A thin resident front over the on-disk index, not an owner of it (PLAN §4).
 //! The editor owns the process: no auto-spawn, no lockfile, no lifecycle beyond
@@ -8,10 +8,11 @@
 //! answer too; what it adds is not paying 210 ms to rebuild the tree on every
 //! keystroke.
 //!
-//! Completion is here because the surface became an editor as well as an
-//! agent's tool (DEC-040, reversing PLAN §1 for completion alone). Still
+//! Completion and signature help are here because the surface became an
+//! editor as well as an agent's tool (DEC-040, DEC-895). Still
 //! absent: formatting, rename, semantic tokens, type checking.
 
+mod arguments;
 mod complete;
 mod convert;
 mod doc;
@@ -77,9 +78,13 @@ fn capabilities() -> ServerCapabilities {
         }),
         call_hierarchy_provider: Some(lsp_types::CallHierarchyServerCapability::Simple(true)),
         completion_provider: Some(lsp_types::CompletionOptions {
-            trigger_characters: Some(vec![".".into(), ":".into()]),
+            trigger_characters: Some(vec![".".into(), ":".into(), "@".into()]),
             // Docs are read per item, on demand: a list can be hundreds long.
             resolve_provider: Some(true),
+            ..Default::default()
+        }),
+        signature_help_provider: Some(lsp_types::SignatureHelpOptions {
+            trigger_characters: Some(vec!["(".into(), ",".into()]),
             ..Default::default()
         }),
         // The view templates whose Ruby this server reads (DEC-520, DEC-526).
@@ -273,6 +278,7 @@ fn serve(
     }
     let mut session = Session::open(root.clone(), store);
     session.definition_links = client.definition_links;
+    session.label_offsets = client.label_offsets;
     session.reference_limit = client.reference_limit;
     session.unresolved = client.unresolved;
     if let Some(value) = &client.unresolved_invalid {
@@ -1197,6 +1203,9 @@ fn route(
         req::ResolveCompletionItem::METHOD => {
             run_handler(request, |p| complete::resolve(session, p))
         }
+        req::SignatureHelpRequest::METHOD => {
+            run_handler(request, |p| arguments::signature_help(session, p))
+        }
         // What the suite uses to prove a panicking handler is survived.
         #[cfg(debug_assertions)]
         "trekr/panic" => panic!("asked to"),
@@ -1400,6 +1409,8 @@ struct Client {
     index: bool,
     /// `textDocument.definition.linkSupport`: it takes `LocationLink`s.
     definition_links: bool,
+    /// `signatureInformation.parameterInformation.labelOffsetSupport`.
+    label_offsets: bool,
     /// `initializationOptions.referenceLimit`: how many references an answer
     /// keeps. A positive integer; anything else keeps the default.
     reference_limit: usize,
@@ -1420,6 +1431,8 @@ impl Client {
                 .unwrap_or(false),
             index: flag("/initializationOptions/index").unwrap_or(true),
             definition_links: flag("/capabilities/textDocument/definition/linkSupport")
+                .unwrap_or(false),
+            label_offsets: flag("/capabilities/textDocument/signatureHelp/signatureInformation/parameterInformation/labelOffsetSupport")
                 .unwrap_or(false),
             reference_limit: params
                 .pointer("/initializationOptions/referenceLimit")

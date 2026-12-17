@@ -158,18 +158,111 @@ pub(super) fn hover(session: &mut Session, under: &Under) -> (String, lsp_types:
             match found.first() {
                 None => format!("{head} · no assignment found"),
                 Some(first) => {
-                    let o = &first.occurrence;
-                    let place = match (o.write, &o.method) {
-                        (Some(Binding::Attr), _) => "set by an attribute writer".to_string(),
-                        (_, Some(method)) => format!("set in `{method}`"),
-                        (_, None) => "set in the class body".to_string(),
-                    };
-                    format!("{head} · {place}{}", more(found.len()))
+                    format!("{head} · {}{}", place(&first.occurrence), more(found.len()))
                 }
             }
         }
     };
     (text, under.range())
+}
+
+fn place(write: &Occurrence) -> String {
+    match (write.write, &write.method) {
+        (Some(Binding::Attr), _) => "set by an attribute writer".to_string(),
+        (_, Some(method)) => format!("set in `{method}`"),
+        (_, None) => "set in the class body".to_string(),
+    }
+}
+
+/// An instance or class variable that can be written at a position.
+pub(super) struct Settable {
+    pub(super) name: String,
+    pub(super) place: String,
+    /// Set in the file at hand, not elsewhere in its class.
+    pub(super) here: bool,
+}
+
+/// Every variable set on the object that `at`'s belongs to: in this file,
+/// its class's others, its ancestors, or the controllers that render it.
+/// `vars` are the file's as it is being written; `at` itself is left out.
+pub(super) fn settable(
+    session: &mut Session,
+    file: &Path,
+    vars: &Vars,
+    at: &Occurrence,
+) -> Vec<Settable> {
+    let Some(owner) = vars.owner(at) else {
+        return Vec::new();
+    };
+    let class = class_files(session, file, owner, at.sigil);
+    let mut writes: Vec<(bool, Occurrence)> = vars
+        .occurrences
+        .iter()
+        .filter(|o| o.sigil == at.sigil && o.owner == at.owner)
+        .map(|o| (true, o.clone()))
+        .collect();
+    if let Some(ClassFiles {
+        scope,
+        files,
+        inside,
+    }) = &class
+    {
+        let inside = |nesting: &[String]| inside.get(nesting).copied().unwrap_or(false);
+        writes.extend(
+            scope
+                .members(vars, at.sigil, inside)
+                .into_iter()
+                .map(|o| (true, o.clone())),
+        );
+        for other in files.iter().filter(|f| f.as_path() != file) {
+            let Some(document) = session.document(other) else {
+                continue;
+            };
+            let vars = document.vars();
+            writes.extend(
+                scope
+                    .members(&vars, at.sigil, inside)
+                    .into_iter()
+                    .map(|o| (false, o.clone())),
+            );
+        }
+    }
+    writes.retain(|(_, o)| o.is_write() && o.name != at.name);
+    // `initialize` says best where a variable comes from.
+    writes.sort_by_key(|(here, o)| (!here, o.method.as_deref() != Some("initialize")));
+    let mut found: Vec<Settable> = writes
+        .iter()
+        .map(|(here, o)| Settable {
+            name: o.name.clone(),
+            place: place(o),
+            here: *here,
+        })
+        .collect();
+    if at.sigil == Sigil::Instance && class.is_none() {
+        found.extend(template_settable(session, file));
+    }
+    found
+}
+
+/// What a template reads from the controllers that render it.
+fn template_settable(session: &mut Session, file: &Path) -> Vec<Settable> {
+    if crate::tree::views::ViewTemplate::of(&file.to_string_lossy()).is_none() {
+        return Vec::new();
+    }
+    let Some(located) = session.locate_query(file) else {
+        return Vec::new();
+    };
+    let Ok(tree) = session.tree(&located.root) else {
+        return Vec::new();
+    };
+    crate::resolve::views::template_ivars(tree, &located.relative)
+        .into_iter()
+        .map(|(name, controller, method)| Settable {
+            name,
+            place: format!("set in `{controller}#{method}`"),
+            here: false,
+        })
+        .collect()
 }
 
 fn more(count: usize) -> String {

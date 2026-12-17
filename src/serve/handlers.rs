@@ -1852,6 +1852,78 @@ fn hover_call(
     facts: &crate::core::Facts,
     call: &crate::core::Call,
 ) -> anyhow::Result<Card> {
+    let root = &located.root;
+    let landed = match landed(session, located, facts, call)? {
+        Ok(landed) => landed,
+        Err(words) => {
+            return Ok(Card {
+                caveat: Some(words),
+                ..Card::default()
+            });
+        }
+    };
+    let described = landed.describe(session, root);
+    let fallback = || {
+        doc::method_name(
+            landed.owner.as_deref(),
+            landed.singleton.unwrap_or(false),
+            &landed.name,
+        )
+    };
+    let line = described.as_ref().map_or(landed.site.line, |d| d.line);
+    let location = declared_location(
+        session,
+        root,
+        &landed.site.path,
+        line,
+        &landed.name,
+        landed.defined_via.as_deref(),
+    );
+    let (code, doc) = match described {
+        Some(d) => (d.signature, d.doc),
+        None => (fallback(), None),
+    };
+    Ok(Card {
+        code: Some(code),
+        caveat: landed.caveat,
+        doc,
+        location: Some(location),
+        schema: None,
+    })
+}
+
+/// The definition a call goes to, as far as the resolver stands behind one.
+pub(super) struct Landed {
+    pub(super) site: crate::tree::Site,
+    /// `initialize` for the `X.new` that runs it.
+    pub(super) name: String,
+    pub(super) owner: Option<String>,
+    pub(super) singleton: Option<bool>,
+    defined_via: Option<String>,
+    /// Why it may be another, in words.
+    pub(super) caveat: Option<String>,
+}
+
+impl Landed {
+    pub(super) fn describe(&self, session: &mut Session, root: &Path) -> Option<Described> {
+        describe(
+            session,
+            root,
+            &self.site,
+            &self.name,
+            self.owner.as_deref(),
+            self.singleton,
+        )
+    }
+}
+
+/// Where a call lands, or a residue in words.
+pub(super) fn landed(
+    session: &mut Session,
+    located: &Located,
+    facts: &crate::core::Facts,
+    call: &crate::core::Call,
+) -> anyhow::Result<Result<Landed, String>> {
     use crate::tree::Status;
     let root = &located.root;
     let tree = session.tree(root)?;
@@ -1868,10 +1940,7 @@ fn hover_call(
         Status::Residue => None,
     };
     let Some(crate::resolve::MethodSite { site, method }) = site else {
-        return Ok(Card {
-            caveat: Some(residue_words(&answer, name, &named)),
-            ..Card::default()
-        });
+        return Ok(Err(residue_words(&answer, name, &named)));
     };
     let singleton = method
         .filter(|method| method.name == *name)
@@ -1909,29 +1978,14 @@ fn hover_call(
         }),
         _ => None,
     };
-    let owner = answer.owner.clone();
-    let described = describe(session, root, &site, name, owner.as_deref(), singleton);
-    let fallback = || doc::method_name(owner.as_deref(), singleton.unwrap_or(false), name);
-    let line = described.as_ref().map_or(site.line, |d| d.line);
-    let location = declared_location(
-        session,
-        root,
-        &site.path,
-        line,
-        name,
-        answer.defined_via.as_deref(),
-    );
-    let (code, doc) = match described {
-        Some(d) => (d.signature, d.doc),
-        None => (fallback(), None),
-    };
-    Ok(Card {
-        code: Some(code),
+    Ok(Ok(Landed {
+        site,
+        name: name.clone(),
+        owner: answer.owner,
+        singleton,
+        defined_via: answer.defined_via,
         caveat,
-        doc,
-        location: Some(location),
-        schema: None,
-    })
+    }))
 }
 
 /// A residue, in words: what is not known, and what it could still be.
@@ -2002,6 +2056,12 @@ pub(super) struct Described {
     pub(super) doc: Option<Doc>,
     /// Where the definition is today, which an edit since the index moved.
     pub(super) line: u32,
+    /// Its name as Ruby's docs write one: `Widget#save`.
+    pub(super) qualified: String,
+    pub(super) def: Def,
+    /// Its signature whole, for a call being written: never cut short, with
+    /// each parameter's place in it.
+    pub(super) for_a_call: (String, Vec<std::ops::Range<usize>>),
 }
 
 /// Read the definition an index site names, from its file as it is now: the
@@ -2054,10 +2114,14 @@ pub(super) fn describe(
         }
     };
     let text = &document.text;
+    let qualified = display_name(&def, qualified);
     Some(Described {
-        signature: doc::signature(&def, &display_name(&def, qualified), text),
+        signature: doc::signature(&def, &qualified, text),
         doc: doc::doc_above(text, def.pos.line),
         line: def.pos.line,
+        for_a_call: doc::call_signature(&def, &qualified, text),
+        qualified,
+        def,
     })
 }
 

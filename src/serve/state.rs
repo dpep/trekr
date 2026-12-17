@@ -54,6 +54,8 @@ pub(crate) struct Session {
     /// The client takes `LocationLink`s from `definition`, which is what lets
     /// a whole `require` string be the thing clicked.
     pub(crate) definition_links: bool,
+    /// The client takes a parameter as offsets into its signature.
+    pub(crate) label_offsets: bool,
     /// How many references an answer keeps (`initializationOptions.referenceLimit`).
     pub(crate) reference_limit: usize,
     /// What a definition answers when the call is unresolved
@@ -340,6 +342,7 @@ impl Session {
             listing: None,
             load_paths: HashMap::new(),
             definition_links: false,
+            label_offsets: false,
             reference_limit: super::gather::DEFAULT_LIMIT,
             unresolved: Unresolved::default(),
             reindexing: None,

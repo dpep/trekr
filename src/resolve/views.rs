@@ -212,6 +212,41 @@ fn chain_files(tree: &Tree, controller: &str) -> Vec<(String, Arc<Facts>)> {
         .collect()
 }
 
+/// The instance method a controller's write is in, when a rendering sees the
+/// write: any method's, or `narrow`, those the action runs.
+fn counted<'f>(
+    facts: &'f Facts,
+    assign: &Assign,
+    rendering: &Rendering,
+    narrow: bool,
+) -> Option<&'f str> {
+    if assign.singleton {
+        return None;
+    }
+    super::enclosing_method(facts, assign.pos.line)
+        .filter(|m| m.kind == Kind::Method && !m.singleton)
+        .filter(|m| !narrow || rendering.runs.as_ref().is_some_and(|r| r.contains(&m.name)))
+        .map(|m| m.name.as_str())
+}
+
+/// Every `@ivar` a template at `path` can read, with the controller and the
+/// method that set it: the names `controller_writes` would find a write for.
+pub(crate) fn template_ivars(tree: &Tree, path: &str) -> Vec<(String, String, String)> {
+    let mut found = Vec::new();
+    for rendering in renderings(tree, path) {
+        let narrow = rendering.runs.is_some() && !rendering.conventional;
+        for (_, facts) in chain_files(tree, &rendering.controller) {
+            for assign in facts.assigns.iter().filter(|a| a.target.starts_with('@')) {
+                if let Some(method) = counted(&facts, assign, &rendering, narrow) {
+                    let controller = rendering.controller.clone();
+                    found.push((assign.target.clone(), controller, method.to_string()));
+                }
+            }
+        }
+    }
+    found
+}
+
 /// The writes to `target` that a template at `path` sees, from every
 /// controller that renders it: those of the methods each runs for it; for a
 /// partial or a layout, or when the conventional action's write nothing,
@@ -228,19 +263,8 @@ fn controller_writes(tree: &Tree, path: &str, target: &str) -> Vec<(String, Arc<
         for &narrow in widths {
             let mut writes = Vec::new();
             for (file, facts) in &files {
-                for assign in facts
-                    .assigns
-                    .iter()
-                    .filter(|a| a.target == target && !a.singleton)
-                {
-                    let method = super::enclosing_method(facts, assign.pos.line);
-                    let counts = method.is_some_and(|m| {
-                        m.kind == Kind::Method
-                            && !m.singleton
-                            && (!narrow
-                                || rendering.runs.as_ref().is_some_and(|r| r.contains(&m.name)))
-                    });
-                    if counts {
+                for assign in facts.assigns.iter().filter(|a| a.target == target) {
+                    if counted(facts, assign, &rendering, narrow).is_some() {
                         writes.push((file.clone(), facts.clone(), assign.clone()));
                     }
                 }

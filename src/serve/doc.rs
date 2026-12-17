@@ -475,7 +475,9 @@ pub(crate) fn signature(def: &Def, qualified: &str, text: &str) -> String {
     let after = after_name(def, text);
     match def.kind {
         Kind::Method => {
-            let written = after.filter(|_| def.via.is_none()).and_then(written_params);
+            let written = after
+                .filter(|_| def.via.is_none())
+                .and_then(|after| written_params(after, 120));
             let params = written.unwrap_or_else(|| params_of(def));
             format!("{qualified}{params}")
         }
@@ -497,6 +499,73 @@ pub(crate) fn signature(def: &Def, qualified: &str, text: &str) -> String {
             format!("{qualified} = {}", constant_value(value))
         }
     }
+}
+
+/// A method's signature for a call being written: every parameter, however
+/// long the list, and where each is in the text — none when the list as
+/// written does not split into the parameters extracted.
+pub(crate) fn call_signature(
+    def: &Def,
+    qualified: &str,
+    text: &str,
+) -> (String, Vec<std::ops::Range<usize>>) {
+    let params = after_name(def, text)
+        .filter(|_| def.via.is_none())
+        .and_then(|after| written_params(after, usize::MAX))
+        .unwrap_or_else(|| params_of(def));
+    let params = match params.is_empty() {
+        true => "()".to_string(),
+        false => params,
+    };
+    let spans = split_params(&params)
+        .into_iter()
+        .map(|span| span.start + qualified.len()..span.end + qualified.len())
+        .collect::<Vec<_>>();
+    let spans = match spans.len() == def.params.len() {
+        true => spans,
+        false => Vec::new(),
+    };
+    (format!("{qualified}{params}"), spans)
+}
+
+/// `(a, b = [1, 2])` → where `a` and `b = [1, 2]` are.
+fn split_params(list: &str) -> Vec<std::ops::Range<usize>> {
+    let mut spans = Vec::new();
+    let mut depth = 0i32;
+    let mut quote = None;
+    let mut escaped = false;
+    let mut start = 1;
+    let mut close = |start: usize, end: usize| {
+        let inside = list.get(start..end).unwrap_or("");
+        let from = start + (inside.len() - inside.trim_start().len());
+        let to = end - (inside.len() - inside.trim_end().len());
+        if from < to {
+            spans.push(from..to);
+        }
+    };
+    for (i, c) in list.char_indices() {
+        match (quote, c) {
+            _ if escaped => escaped = false,
+            (Some(_), '\\') => escaped = true,
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '(' | '[' | '{') => depth += 1,
+            (None, ')' | ']' | '}') => {
+                depth -= 1;
+                if depth == 0 {
+                    close(start, i);
+                    break;
+                }
+            }
+            (None, ',') if depth == 1 => {
+                close(start, i);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    spans
 }
 
 /// The source following the definition's name, when the name is where the
@@ -524,12 +593,12 @@ fn first_line(text: &str) -> &str {
 }
 
 /// `(a, b = 1,\n  key: nil)` → `(a, b = 1, key: nil)`: the parenthesized
-/// list, comments dropped and whitespace collapsed, capped.
+/// list, comments dropped and whitespace collapsed, cut past `max` bytes.
 #[expect(
     clippy::string_slice,
     reason = "i is char_indices' index of a one-byte bracket"
 )]
-fn written_params(after: &str) -> Option<String> {
+fn written_params(after: &str, max: usize) -> Option<String> {
     if !after.starts_with('(') {
         return None;
     }
@@ -546,8 +615,8 @@ fn written_params(after: &str) -> Option<String> {
             if depth == 0 {
                 joined.push_str(&line[..=i]);
                 let tidy = collapse(&joined).replace("( ", "(").replace(" )", ")");
-                return Some(match tidy.len() > 120 {
-                    true => format!("{})", cap(tidy.trim_end_matches(')'), 116)),
+                return Some(match tidy.len() > max {
+                    true => format!("{})", cap(tidy.trim_end_matches(')'), max - 4)),
                     false => tidy,
                 });
             }
@@ -848,6 +917,29 @@ mod tests {
         assert_eq!(sig("build", "Shop::Widget.build"), "Shop::Widget.build");
         assert_eq!(sig("bare", "bare"), "bare(a, b)");
         assert_eq!(sig("size", "Shop::Widget#size"), "Shop::Widget#size");
+    }
+
+    #[test]
+    fn a_call_signature_places_every_parameter() {
+        let each = |source: &str, name: &str| {
+            let (label, spans) = call_signature(&def_at(source, name), "W#x", source);
+            let parts: Vec<String> = spans
+                .iter()
+                .map(|s| label.get(s.clone()).unwrap().into())
+                .collect();
+            (label, parts)
+        };
+        let (label, parts) = each("def x(a, b = [1, 2],\n  sep: ', ', &blk) # why\nend\n", "x");
+        assert_eq!(label, "W#x(a, b = [1, 2], sep: ', ', &blk)");
+        assert_eq!(parts, ["a", "b = [1, 2]", "sep: ', '", "&blk"]);
+        let long = (0..40)
+            .map(|n| format!("keyword_{n}: nil"))
+            .collect::<Vec<_>>();
+        let (_, parts) = each(&format!("def x({})\nend\n", long.join(", ")), "x");
+        assert_eq!(parts, long, "a long list is not cut");
+        assert_eq!(each("def x\nend\n", "x"), ("W#x()".into(), vec![]));
+        assert_eq!(each("def x a, b\nend\n", "x").1, ["a", "b"]);
+        assert_eq!(each("def x(...)\nend\n", "x").1, ["..."]);
     }
 
     #[test]

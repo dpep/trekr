@@ -264,8 +264,8 @@ mastodon's mailer templates, DEC-523.
 
 `trekr --lsp` speaks LSP: definition, declaration (a Sorbet `.rbi`
 signature), references, hover, document and workspace symbols,
-implementation, call hierarchy, `require` strings as links, and Prism syntax
-diagnostics. It answers on methods and constants, and on
+implementation, call hierarchy, receiver-aware completion, signature help,
+`require` strings as links, and Prism syntax diagnostics. It answers on methods and constants, and on
 locals, parameters and instance variables — whose other mentions it also
 highlights. Hover on a model shows its table's columns and indexes, and on a
 column's attribute (`post.title`) the column's type, null and default — read
@@ -279,7 +279,7 @@ a checkout is first indexed, definition and references wait for it (up to
 
 ## In VS Code
 
-The same server, plus receiver-aware completion. Install
+The same server, completion and signature help included. Install
 [trekr from the Marketplace](https://marketplace.visualstudio.com/items?itemName=dpep.trekr)
 — search "trekr" in the Extensions view, or:
 
@@ -295,7 +295,7 @@ run beside them — two servers answer every request twice. What you gain:
 definitions and references that follow the receiver instead of the bare name,
 completion from the receiver's real ancestors, one index shared by every
 worktree, and nothing to boot. What you give up: rename, formatting, semantic
-highlighting, signature help, inlay hints, test code lenses, Sorbet's type
+highlighting, inlay hints, test code lenses, Sorbet's type
 errors and ruby-lsp-rails' routes. Most have a standalone extension;
 [the extension's README](editors/vscode/README.md#replacing-ruby-lsp-and-sorbet)
 says which.

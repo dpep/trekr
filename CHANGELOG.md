@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`--lsp` answers `textDocument/signatureHelp`**: inside a call's
+  arguments, the signature and doc of the method it runs (`initialize` for
+  `X.new`), with the parameter being written highlighted. Nothing is shown
+  for a call trekr cannot place. In VS Code, `trekr.features` must list
+  `signatureHelp` if you have set it by hand (extension 0.7.0).
+- **Completion in an argument list offers the keywords the method still
+  takes**, required ones first: `Widget.new(na` offers `name:`.
+- **Completion after `@` or `@@` offers the variables set on that object**: in
+  the class, its other files and its ancestors, or in a view template, the
+  controllers that render it.
+
 ## 0.11.1 — 2026-11-24
 
 ### Fixed

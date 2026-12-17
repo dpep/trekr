@@ -19367,3 +19367,28 @@ free still recurse on it.
 rather than vanishes: in a release build a chain of 80,000 outlines and
 90,000 still aborts (about 3 KB of stack per level); a debug build manages
 15,000.
+
+## DEC-895 — An argument list being written: signature help, keywords, `@ivars`
+
+**Decided (at Daniel's direction).** `--lsp` answers
+`textDocument/signatureHelp`, and completion offers keyword arguments and
+instance and class variables. Same ground as DEC-040: they are what an editor
+asks for, and the facts behind them were already here.
+
+**One way to find the call.** Both argument features ask which call's list
+holds the cursor (`serve/arguments.rs`). The list does not parse yet, so an
+argument is put where one is missing and Prism's recovery does the rest. For a
+keyword the stand-in is `name: nil`, so the tree itself says whether a keyword
+may go there: not in a value, a hash, an array or a block's body.
+
+**Only a definition trekr would hover.** Both use hover's resolution
+(`handlers::landed`). A residue shows nothing: a wrong signature is followed
+while typing, where a peek list is read. An ambiguous one carries hover's
+caveat, and its keywords mark the list incomplete.
+
+**A variable is offered when something sets it.** A read alone is as likely a
+typo. The files read are Go to Definition's (DEC-064), and a template's are
+its controllers' (DEC-522).
+
+**Not offered:** the attributes an Active Record `new(` takes, which arrive as
+one Hash no parameter names.
