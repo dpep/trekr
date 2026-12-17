@@ -224,6 +224,8 @@ struct Extractor<'a> {
     boot_blocks: usize,
     /// Where the innermost one's body starts.
     boot_body: Option<usize>,
+    /// How deep in named scopes the outermost one is written.
+    boot_nesting: usize,
     /// How many `included do` blocks we are inside.
     included_depth: usize,
     /// Where the outermost `included do` we are in opens its block.
@@ -660,6 +662,7 @@ pub(crate) fn extract(src: &[u8]) -> Facts {
         load_blocks: Vec::new(),
         boot_blocks: 0,
         boot_body: None,
+        boot_nesting: 0,
         included_depth: 0,
         included_at: None,
         routed_class_methods: std::collections::HashSet::new(),
@@ -2370,6 +2373,9 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                             self.foreign_evals += usize::from(foreign);
                             self.open_blocks.push(owner);
                             let at_boot = self.runs_at_boot(node);
+                            if at_boot && self.boot_blocks == 0 {
+                                self.boot_nesting = self.nesting.len();
+                            }
                             self.boot_blocks += usize::from(at_boot);
                             let around = self.boot_body;
                             if at_boot {
@@ -3175,6 +3181,12 @@ impl<'pr> Extractor<'_> {
         // (DEC-097): placed there, a name nothing declares would be made.
         if self.evaluated_frame().is_some_and(|frame| frame.looked_up) {
             let mut owner = vec![self.sent_segment(&self.nesting[0])];
+            owner.extend(self.nesting[1..].iter().cloned());
+            return Some(owner);
+        }
+        // A class opened in a boot block: its body runs when the block does.
+        if self.boot_blocks > 0 && self.nesting.len() > self.boot_nesting {
+            let mut owner = vec![crate::core::runtime::sent_at_boot(&self.nesting[0])];
             owner.extend(self.nesting[1..].iter().cloned());
             return Some(owner);
         }

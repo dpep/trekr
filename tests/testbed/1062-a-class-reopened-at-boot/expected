@@ -1,4 +1,7 @@
 # A class reopened in a block Rails runs at boot had its mixins ordered by file
 # name; they go in after those its own file writes, as ones sent there do
 # (DEC-901).
-def app/post.rb:10:11 under=constant status=resolved
+ancestors Post Boot,Own,Post
+ancestors Admin::Panel Admin::Panel,Boot,Own
+def app/post.rb:14:14 status=resolved owner=Boot
+def app/post.rb:21:16 status=resolved owner=Boot
