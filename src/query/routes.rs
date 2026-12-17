@@ -48,7 +48,7 @@ pub(crate) struct Routes {
     apps: Vec<String>,
     /// Each engine (`Billing`) with a name it is mounted under.
     mounts: Vec<(String, String)>,
-    /// The concerns and drawn files read so far.
+    /// The concerns, drawn files and turns of a loop read so far.
     rereads: usize,
 }
 
@@ -120,8 +120,9 @@ const DEVISE: [DeviseRoute; 5] = [
     ),
     ("unlock", &[("new_", "new"), ("", "show")], &["create"]),
 ];
-/// How many concerns and drawn files one read goes through: past any real
-/// app's, and short of the runaway one that uses itself is.
+/// How many concerns, drawn files and turns of a loop one read goes through:
+/// past any real app's, and short of what loops in loops or a concern that uses
+/// itself come to.
 const MAX_REREADS: usize = 2_000;
 const RESOURCE: [&str; 6] = ["create", "new", "edit", "show", "update", "destroy"];
 
@@ -191,12 +192,6 @@ impl Routes {
             .iter()
             .filter_map(|h| h.engine.as_deref())
             .find(|engine| mounted_names(engine).iter().any(|own| own == name) && !mounted(engine))
-    }
-
-    /// One more concern or drawn file to read, unless there have been too many.
-    fn reread(&mut self) -> bool {
-        self.rereads += 1;
-        self.rereads <= MAX_REREADS
     }
 
     /// Read one routes file in `scope`. `depth` bounds `draw`s that draw.
@@ -778,6 +773,16 @@ impl<'pr> Reader<'_, '_> {
         self.routes.unread.push((at, why));
     }
 
+    /// One more concern, drawn file or turn of a loop to read, unless there have
+    /// been too many, which is said once.
+    fn reread(&mut self, node: &Node<'_>) -> bool {
+        self.routes.rereads += 1;
+        if self.routes.rereads == MAX_REREADS + 1 {
+            self.unread(node, "more routes than trekr reads");
+        }
+        self.depth <= 8 && self.routes.rereads <= MAX_REREADS
+    }
+
     /// A controller written in this scope: `users` in `namespace :admin` is
     /// `admin/users`; a leading `/` is from the top.
     fn controller(&self, written: &str) -> Vec<String> {
@@ -1075,7 +1080,7 @@ impl<'pr> Reader<'_, '_> {
                 ..scope
             };
             for concern in &concerns {
-                self.concern(concern, inner.clone());
+                self.concern(&call.as_node(), concern, inner.clone());
             }
             let naming = inner.naming.clone();
             self.within(call, inner);
@@ -1199,12 +1204,11 @@ impl<'pr> Reader<'_, '_> {
     }
 
     /// A `concern`'s block, read again in `scope`, where it is written.
-    fn concern(&mut self, name: &str, scope: Scope) {
+    fn concern(&mut self, node: &Node<'pr>, name: &str, scope: Scope) {
         let Some((path, source)) = self.routes.concerns.get(name).cloned() else {
             return;
         };
-        // A concern that uses itself.
-        if self.depth > 8 || !self.routes.reread() {
+        if !self.reread(node) {
             return;
         }
         let parsed = ruby_prism::parse(&source);
@@ -1231,7 +1235,7 @@ impl<'pr> Reader<'_, '_> {
             self.unread(node, "a `draw` named at runtime");
             return;
         };
-        if self.depth > 8 || !self.routes.reread() {
+        if !self.reread(node) {
             return;
         }
         // Rails' `config/routes/`, beside the app's or engine's routes.rb.
@@ -1280,6 +1284,9 @@ impl<'pr> Visit<'pr> for Reader<'_, '_> {
             }
             if let Some((parameter, values)) = literal_loop(call, &name) {
                 for value in values {
+                    if !self.reread(&node) {
+                        return;
+                    }
                     let mut scope = self.scope().clone();
                     scope.bound.insert(parameter.clone(), value);
                     self.within(call, scope);
@@ -1323,7 +1330,10 @@ impl<'pr> Visit<'pr> for Reader<'_, '_> {
                 let options = self.options(call);
                 let mut scope = self.scope().clone();
                 match options.get("module") {
-                    Some(Value::Unread) => scope.unread_module = true,
+                    Some(Value::Unread) => {
+                        scope.unread_module = true;
+                        self.unread(&node, "a `scope module:` built at runtime");
+                    }
                     given => scope.module.extend(given.and_then(Value::literal)),
                 }
                 if let Some(action) = options.get("action").and_then(Value::literal) {
@@ -1399,7 +1409,7 @@ impl<'pr> Visit<'pr> for Reader<'_, '_> {
             "concerns" => {
                 let scope = self.scope().clone();
                 for name in Self::positional(call).iter().filter_map(literals).flatten() {
-                    self.concern(&name, scope.clone());
+                    self.concern(&node, &name, scope.clone());
                 }
             }
             "draw" => self.draw(call, &node),
@@ -1736,6 +1746,22 @@ mod tests {
             names[..3],
             ["a cats#go", "b posts#show", "notes notes#index"]
         );
+    }
+
+    /// Each loop doubles what is inside it.
+    #[test]
+    fn loops_in_loops_are_read_so_far_and_say_so() {
+        let source = format!(
+            "Rails.application.routes.draw do\n{}get 'x', to: 'a#b'\n{}end\n",
+            "%w[a b].each do |n|\n".repeat(40),
+            "end\n".repeat(40)
+        );
+        let routes = Routes::of(&["config/routes.rb".to_string()], &|_| {
+            Some(source.clone().into_bytes())
+        });
+        assert!(routes.routes.len() <= MAX_REREADS);
+        let why: Vec<&str> = routes.unread.iter().map(|(_, why)| *why).collect();
+        assert_eq!(why, ["more routes than trekr reads"]);
     }
 
     #[test]
