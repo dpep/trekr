@@ -1047,11 +1047,13 @@ impl Store {
                FROM ancestry a
                JOIN file f ON f.blob_id = a.blob_id
               WHERE f.checkout_id = (SELECT id FROM checkout WHERE root = ?1)
-                AND substr(a.owner, 1, length(?2)) = ?2
+                AND (substr(a.owner, 1, length(?2)) = ?2
+                  OR substr(a.owner, 1, length(?3)) = ?3)
                 AND a.relation IN ('include', 'prepend', 'extend', 'singleton_prepend')
               ORDER BY f.path, a.line",
         )?;
-        let rows = stmt.query_map(params![root, runtime::SENT], edge_row)?;
+        let [sent, at_boot] = runtime::SENT_TO;
+        let rows = stmt.query_map(params![root, sent, at_boot], edge_row)?;
         rows.collect()
     }
 

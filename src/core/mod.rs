@@ -665,7 +665,7 @@ pub(crate) struct Ancestry {
 /// includes the module (DEC-102): `(mixed include)` before the module's own
 /// nesting, and `prepend` or `extend` for the other two hooks.
 pub(crate) mod runtime {
-    pub(crate) const SENT: &str = "(sent ";
+    const SENT: &str = "(sent ";
     const BOOT: &str = "(boot ";
     const HOOK: &str = "(on_load ";
     const MIXED: &str = "(mixed ";
@@ -681,11 +681,12 @@ pub(crate) mod runtime {
         format!("{BOOT}{receiver})")
     }
 
+    /// What each segment naming a constant a mixin is sent to starts with.
+    pub(crate) const SENT_TO: [&str; 2] = [SENT, BOOT];
+
     /// The constant a `sent` or `sent_at_boot` segment names.
     pub(crate) fn sent_to(segment: &str) -> Option<&str> {
-        let rest = segment
-            .strip_prefix(SENT)
-            .or_else(|| segment.strip_prefix(BOOT))?;
+        let rest = SENT_TO.iter().find_map(|p| segment.strip_prefix(p))?;
         rest.strip_suffix(')')
     }
 

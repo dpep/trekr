@@ -1,0 +1,3 @@
+# A module's own mention of itself is no use, but the mixin it sends is
+# (DEC-620), in a block Rails runs at boot as anywhere (DEC-901).
+dead lib BootPatch=none LoadPatch=none Orphan=unreferenced
