@@ -233,7 +233,8 @@ Two things the blob layer cannot know, resolved here:
   inside a method, or in a block handed to a call is not recorded, since it
   may not have run. A literal list's `each` is not such a call: its block
   parameter is each constant in turn, and the mixin one edge per constant
-  (DEC-100).
+  (DEC-100). Nor is a block Rails runs at boot: `after_initialize`,
+  `to_prepare` (DEC-901).
 - **A mixin into a singleton class** (DEC-101). `class << self; include M`
   and `singleton_class.include(M)` are `extend` edges; `singleton_class.
   prepend(M)` is a `singleton_prepend` edge, which the class-method chain

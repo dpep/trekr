@@ -9,7 +9,7 @@ class Helper
 end
 
 module Plugin
-  def self.after_initialize
+  def self.on_enabled
     yield
   end
 end
@@ -22,7 +22,7 @@ module VotingExtension
   end
 end
 
-Plugin.after_initialize { TopicQuery.prepend(VotingExtension) }
+Plugin.on_enabled { TopicQuery.prepend(VotingExtension) }
 
 class ListController
   def votes

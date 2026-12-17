@@ -1960,8 +1960,8 @@ struct Unread {
 }
 
 /// A module's method whose name is called on a typed receiver that has no
-/// such method: a module mixed into that class at runtime — in a block, a
-/// hook, a plugin's `after_initialize` — is no edge the index records
+/// such method: a module mixed into that class at runtime — in a method, or a
+/// block Rails does not run at boot — is no edge the index records
 /// (DEC-097), and would supply it (DEC-661). The first such call, named.
 fn mixed_in_at_runtime(
     tree: &Tree,

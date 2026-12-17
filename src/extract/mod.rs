@@ -218,8 +218,8 @@ struct Extractor<'a> {
     /// enclosing `[Hash, Array].each do |klass|` (DEC-100).
     constant_loops: Vec<(String, Vec<String>)>,
     /// How many blocks were open, each included, for the blocks that run as
-    /// their file loads though handed to a call: a literal list's iteration.
-    iterations: Vec<usize>,
+    /// their file loads, or the app boots, though handed to a call.
+    load_blocks: Vec<usize>,
     /// How many `included do` blocks we are inside.
     included_depth: usize,
     /// Where the outermost `included do` we are in opens its block.
@@ -653,7 +653,7 @@ pub(crate) fn extract(src: &[u8]) -> Facts {
         name_arrays: HashMap::new(),
         constant_arrays: HashMap::new(),
         constant_loops: Vec::new(),
-        iterations: Vec::new(),
+        load_blocks: Vec::new(),
         included_depth: 0,
         included_at: None,
         routed_class_methods: std::collections::HashSet::new(),
@@ -928,10 +928,12 @@ impl<'a> Extractor<'a> {
     /// runs when the block's receiver decides, after whatever ran before it:
     /// a Railtie's `initializer do`. An `on_load` block counts as its class's
     /// own file loading, which is when the hook runs it, and so does a
-    /// literal list's iteration, which runs where it is written (DEC-100).
+    /// literal list's iteration, which runs where it is written (DEC-100),
+    /// and a block Rails runs once as it boots, before the app serves
+    /// (DEC-901).
     fn runs_as_file_loads(&self) -> bool {
         let loads = |at: usize| {
-            self.iterations.contains(&(at + 1))
+            self.load_blocks.contains(&(at + 1))
                 || self
                     .load_hooks
                     .iter()
@@ -2354,8 +2356,9 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                             let foreign = evaluated_elsewhere(node) && !on_singleton;
                             self.foreign_evals += usize::from(foreign);
                             self.open_blocks.push(owner);
-                            if iterates.is_some() {
-                                self.iterations.push(self.open_blocks.len());
+                            let at_boot = runs_at_boot(node);
+                            if at_boot || iterates.is_some() {
+                                self.load_blocks.push(self.open_blocks.len());
                             }
                             if let (Some((name, false)), Some(owner)) = (&hook, owner) {
                                 let span = block.location();
@@ -2385,8 +2388,8 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                             if hook.is_some() {
                                 self.load_hooks.pop();
                             }
-                            if iterates.is_some() {
-                                self.iterations.pop();
+                            if at_boot || iterates.is_some() {
+                                self.load_blocks.pop();
                             }
                             self.foreign_evals -= usize::from(foreign);
                             self.open_blocks.pop();
@@ -2866,6 +2869,16 @@ fn load_hook(call: &ruby_prism::CallNode<'_>) -> Option<(String, bool)> {
     let first = args.first()?;
     let name = first.as_symbol_node().and(literal_name(first))?;
     Some((name, keyword_value(&args, "yield").is_some()))
+}
+
+/// Is this the block of a call that runs it whenever the app boots:
+/// `config.after_initialize do`, `to_prepare do`, and the plugin API's
+/// `reloadable_patch` Discourse wraps the second in?
+fn runs_at_boot(call: &ruby_prism::CallNode<'_>) -> bool {
+    matches!(
+        method_name(call),
+        Some("after_initialize" | "to_prepare" | "reloadable_patch")
+    )
 }
 
 /// The name of a block's first required parameter.

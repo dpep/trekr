@@ -1,4 +1,9 @@
-# A plugin patches the app in a block Rails runs once as it boots. Not under a
-# condition, and not in a block something else runs.
+# A plugin patches the app in a block Rails runs once as it boots, and the patch
+# was invisible: `title` went to the method it overrides, `votes` nowhere. Not
+# one under a condition, and not one in a block something else runs (DEC-901).
+ancestors Post Voting,Post,Scored
+def app/post.rb:9:5 status=resolved owner=Voting
 def app/post.rb:10:5 status=resolved owner=Post
 def app/post.rb:11:5 status=resolved owner=Post
+def app/post.rb:12:5 status=resolved owner=Voting
+def plugins/plugin.rb:2:15 status=resolved owner=Post

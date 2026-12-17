@@ -5304,7 +5304,8 @@ runs only when rspec-core loaded first, and in accord's suite it had not, so
 two to activerecord's encryption `install_support`, a method that includes its
 query overrides into every model only when deterministic encryption is
 configured. A block runs when its receiver decides, after whatever ran
-first; a Railtie's `initializer do` runs at boot, but widget_shop's trace
+first (amended by DEC-901 for the ones Rails runs at boot); a Railtie's
+`initializer do` runs at boot, but widget_shop's trace
 had a mailer call `action_methods` before the initializer's `on_load` included
 `AbstractController::UrlFor` (DEC-098). Only a block that says what it runs
 as and when — a class body's `class_eval`, an `on_load` hook as its class
@@ -19539,3 +19540,24 @@ there. The LSP, which shows a residue's guesses at 0.5 and up, stops offering
 **Left:** a block whose `self` is a class the block makes (discourse's `params
 do` contract) is still graded by the class around it. Its sites are in the
 first row, and most of them are right.
+
+## DEC-901 — A mixin sent in a block Rails runs at boot is an edge
+
+**Decided.** DEC-097 records a mixin sent to a constant only where it runs as
+its file loads, and a block handed to a call is not that. Three blocks are, in
+effect: `after_initialize`, `to_prepare`, and `reloadable_patch`, the wrapper
+Discourse's plugin API gives the second. Rails runs each whenever the app
+boots, before it serves anything, and it is where an app or a plugin patches
+classes it does not own. A condition around one still leaves it out, and so
+does any other block inside (`on(:event) { … }`).
+
+`initializer do` stays out: DEC-098 measured one whose mixin landed after the
+class had been used.
+
+**Counted** on the gold sets. discourse: 5,123 sites right to 5,139, and 909
+whose method was nowhere in the answer to 905; mastodon 3,766 to 3,768. One
+right guess became a miss (`topic_answers.any?`, whose receiver is now typed).
+Two discourse and two mastodon answers now name the macro that declares the
+method (`has_many`, `scope`) where Ruby ran Rails' own code for it, which the
+scorer counts as wrong. `--dead app lib plugins` drops 19 rows net, plugin
+methods the app does call.

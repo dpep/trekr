@@ -426,8 +426,8 @@ Examples, and what the table leaves out:
 - **Generated code.** `linguist-generated`, a `generated/` directory, a
   "DO NOT EDIT" header.
 - **Runtime mixins.** Only on `unreferenced` and `test-only` rows. A module
-  mixed in from a block (a plugin's `after_initialize`) is no edge the index
-  records.
+  mixed in from a block is no edge the index records, unless Rails runs the
+  block at boot (`after_initialize`, `to_prepare`).
 
 `clear` on an `unreferenced` row means none of those was found.
 `visibility` (`public`, `protected`, `private`) says how complete the

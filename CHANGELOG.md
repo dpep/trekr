@@ -29,6 +29,11 @@
 - **`--def` on an `@ivar` or `@@cvar` finds where its class's other files and
   its ancestors set it**, as Go to Definition does, `initialize` first.
 
+- **A patch applied as the app boots is seen**: `Post.prepend(Voting)` in an
+  `after_initialize` or `to_prepare` block, or Discourse's `reloadable_patch`,
+  puts the module in `Post`'s ancestors, so its methods resolve and `--dead`
+  counts their callers.
+
 ### Fixed
 
 - **`include A, B`, `prepend A, B` and `extend A, B` put A first**, as Ruby

@@ -136,7 +136,7 @@ Every wrong@1 and unanswered site, by root cause (`wrong@1 / none`):
 | a call on `self` whose class is incomplete or unknown (a `params do` contract, `routes.draw do`, a concern nothing includes), and the first candidate is another class's method | 9 / 1 | 7 / 0 | a general rule, not yet |
 | `include Singleton`: `.instance`, and what is called on it | 0 / 0 | 0 / 10 | fixed after 0.11.1 (DEC-897) |
 | metaprogramming trekr does not model (SiteSetting, route helpers, `composed_of`) | 0 / 17 | 0 / 6 | by construction |
-| resolved, to the wrong method (a nil receiver, a subclass's override, a plugin's `prepend`, a module only the specs prepend) | 5 / 0 | 3 / 0 | the specs' module after 0.11.1 (DEC-896); the rest partly a general rule |
+| resolved, to the wrong method (a nil receiver, a subclass's override, a plugin's `prepend`, a module only the specs prepend) | 5 / 0 | 3 / 0 | the specs' module (DEC-896) and the plugins' `prepend` (DEC-901) after 0.11.1; the rest partly a general rule |
 
 A residue — trekr unsure — carries a confidence counted on gold sets (DEC-442):
 0.7 when the call is on `self` or the name has at most three definitions, 0.2
