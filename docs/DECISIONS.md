@@ -19593,8 +19593,7 @@ drops. Of 1,226 calls in mastodon of a name ending `_path` or `_url`, 976 were
 residues and 162 are; most of those are not routes (`account.inbox_url`).
 
 **Left:** routes a gem draws (`use_doorkeeper`), `polymorphic_path`, and a name
-built at runtime. `devise_for` is a table of Devise's own names, checked
-against its documentation only. `--refs` at a helper says which route makes it
+built at runtime. `devise_for` is a table of the names Devise 5.0 draws. `--refs` at a helper says which route makes it
 and points at the name's listing.
 
 **The gold set counts each as wrong**: what Ruby ran is Rails' own
