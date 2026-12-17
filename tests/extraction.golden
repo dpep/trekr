@@ -318,6 +318,9 @@ ruby tests/testbed/1058-a-route-helper-goes-to-its-route/config/routes/admin.rb 
 ruby tests/testbed/1058-a-route-helper-goes-to-its-route/engines/billing/app/controllers/billing/invoices_controller.rb 633fb33198a2ee71
 ruby tests/testbed/1058-a-route-helper-goes-to-its-route/engines/billing/config/routes.rb 7b11088653a961f7
 ruby tests/testbed/1058-a-route-helper-goes-to-its-route/spec/requests/posts_spec.rb f84d12abf2a7fdb7
+ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/app/account.rb ecd90419f5cdc387
+ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/app/post.rb f5a6a14c1e67c790
+ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/config/a_patch.rb 767592603be48113
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b

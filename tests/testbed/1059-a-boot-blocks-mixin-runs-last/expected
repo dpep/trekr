@@ -1,0 +1,5 @@
+# A mixin sent in a boot block was ordered with those sent as files load, by
+# file name; Rails runs the block after them all. And a model's
+# `after_initialize` is a callback, run for each record, not at boot; nor is a
+# block sure to apply what follows its `next unless` (DEC-901).
+ancestors Record Record
