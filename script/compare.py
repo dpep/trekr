@@ -3,6 +3,7 @@
 
     script/compare.py --engine trekr --gold /tmp/trekr-gold-discourse.ndjson
     script/compare.py --all --gold /tmp/trekr-gold-discourse.ndjson
+    script/compare.py --all --features --root ~/some/app
 
 Session 9's head-to-head hand-picked 45 positions and adjudicated the
 disagreements by eye. It answered "who is better today" and could not answer
@@ -160,6 +161,8 @@ class Lsp:
         self.timeout = timeout
         self.settled_on = None
         self.peak_kb = 0
+        self.registered = []
+        self.pushed = False
         self.sampling = True
         self.inbox = queue.Queue()
         threading.Thread(target=self._receive, daemon=True).start()
@@ -242,6 +245,8 @@ class Lsp:
         never answered can block; ruby-lsp asks for both. Ignoring them looked
         fine until it did not.
         """
+        if message["method"] == "client/registerCapability":
+            self.registered += [r["method"] for r in message["params"]["registrations"]]
         body = json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": None}).encode()
         self.proc.stdin.write(f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
         self.proc.stdin.flush()
@@ -288,6 +293,8 @@ class Lsp:
                 break
             if "id" in message and "method" in message:
                 self.answer(message)
+            elif message.get("method") == "textDocument/publishDiagnostics":
+                self.pushed |= bool(message["params"]["diagnostics"])
             elif message.get("method") == "$/progress":
                 working = True
                 if message.get("params", {}).get("value", {}).get("kind") == "end":
@@ -377,6 +384,15 @@ def hits(place, site):
 LANGUAGE = "ruby"
 
 
+def workspace(root):
+    return {
+        "processId": os.getpid(),
+        "rootUri": uri(root),
+        "rootPath": root,
+        "workspaceFolders": [{"uri": uri(root), "name": os.path.basename(root)}],
+    }
+
+
 def score(engine, sites, root, timeout, warmup, args_budget=900, args_quiet=25, dump=None):
     spec = ENGINES[engine]
     started = time.monotonic()
@@ -384,10 +400,7 @@ def score(engine, sites, root, timeout, warmup, args_budget=900, args_quiet=25, 
     result = client.request(
         "initialize",
         {
-            "processId": os.getpid(),
-            "rootUri": uri(root),
-            "rootPath": root,
-            "workspaceFolders": [{"uri": uri(root), "name": os.path.basename(root)}],
+            **workspace(root),
             "capabilities": {
                 # Without it trekr reports no `$/progress`, so a cold index
                 # cannot be waited for and is scored mid-index.
@@ -497,6 +510,99 @@ def score(engine, sites, root, timeout, warmup, args_budget=900, args_quiet=25, 
     }
 
 
+# Each LSP feature: its `ServerCapabilities` key, and the method a server names
+# when it registers the feature after `initialize` instead.
+FEATURES = {
+    "definition": ("definitionProvider", "textDocument/definition"),
+    "declaration": ("declarationProvider", "textDocument/declaration"),
+    "type definition": ("typeDefinitionProvider", "textDocument/typeDefinition"),
+    "references": ("referencesProvider", "textDocument/references"),
+    "implementation": ("implementationProvider", "textDocument/implementation"),
+    "call hierarchy": ("callHierarchyProvider", "textDocument/prepareCallHierarchy"),
+    "type hierarchy": ("typeHierarchyProvider", "textDocument/prepareTypeHierarchy"),
+    "hover": ("hoverProvider", "textDocument/hover"),
+    "completion": ("completionProvider", "textDocument/completion"),
+    "signature help": ("signatureHelpProvider", "textDocument/signatureHelp"),
+    "document symbols": ("documentSymbolProvider", "textDocument/documentSymbol"),
+    "workspace symbols": ("workspaceSymbolProvider", "workspace/symbol"),
+    "document highlight": ("documentHighlightProvider", "textDocument/documentHighlight"),
+    "document link": ("documentLinkProvider", "textDocument/documentLink"),
+    "diagnostics": ("diagnosticProvider", "textDocument/diagnostic"),
+    "rename": ("renameProvider", "textDocument/rename"),
+    "formatting": ("documentFormattingProvider", "textDocument/formatting"),
+    "range formatting": ("documentRangeFormattingProvider", "textDocument/rangeFormatting"),
+    "on-type formatting": ("documentOnTypeFormattingProvider", "textDocument/onTypeFormatting"),
+    "code actions": ("codeActionProvider", "textDocument/codeAction"),
+    "code lens": ("codeLensProvider", "textDocument/codeLens"),
+    "semantic tokens": ("semanticTokensProvider", "textDocument/semanticTokens"),
+    "inlay hints": ("inlayHintProvider", "textDocument/inlayHint"),
+    "folding ranges": ("foldingRangeProvider", "textDocument/foldingRange"),
+    "selection ranges": ("selectionRangeProvider", "textDocument/selectionRange"),
+}
+
+
+def editor_capabilities():
+    """A client that supports every feature above, as an editor does."""
+    document = {method.split("/")[1]: {"dynamicRegistration": True}
+                for _, method in FEATURES.values() if method.startswith("textDocument/")}
+    document["callHierarchy"] = document.pop("prepareCallHierarchy")
+    document["typeHierarchy"] = document.pop("prepareTypeHierarchy")
+    document["rename"]["prepareSupport"] = True
+    document["publishDiagnostics"] = {"relatedInformation": True}
+    document["definition"]["linkSupport"] = True
+    document["completion"]["completionItem"] = {"snippetSupport": True}
+    document["codeAction"]["codeActionLiteralSupport"] = {
+        "codeActionKind": {"valueSet": ["quickfix", "refactor", "source"]}}
+    document["semanticTokens"].update(
+        requests={"full": {"delta": True}, "range": True}, formats=["relative"],
+        tokenTypes=["class", "method", "variable"], tokenModifiers=["declaration"])
+    return {"window": {"workDoneProgress": True}, "textDocument": document,
+            "workspace": {"symbol": {"dynamicRegistration": True}, "configuration": True}}
+
+
+def offered(engine, root, timeout, capabilities, probe):
+    """What the server offers this client: {feature: how}, read off the wire."""
+    spec = ENGINES[engine]
+    client = Lsp(spec["argv"], spec["env"](), root, timeout)
+    result = client.request("initialize", {**workspace(root), "capabilities": capabilities})
+    if result is None:
+        client.close()
+        sys.exit(f"{engine}: initialize timed out or the server died")
+    client.send("initialized", {}, notify=True)
+    # A server may push diagnostics and advertise nothing, so open a file that
+    # has one to see.
+    client.send("textDocument/didOpen", {"textDocument": {
+        "uri": uri(probe), "languageId": LANGUAGE, "version": 1, "text": "def broken(\n"}}, notify=True)
+    client.settle(60, 8)
+    has = {}
+    for feature, (key, method) in FEATURES.items():
+        # `{}` is an offer too: options, none of them set.
+        if result["capabilities"].get(key) not in (None, False):
+            has[feature] = "yes"
+        elif any(m.startswith(method) for m in client.registered):
+            has[feature] = "registered"
+    if "diagnostics" not in has and client.pushed:
+        has["diagnostics"] = "pushed"
+    version = (result.get("serverInfo") or {}).get("version") or spec["version"]()
+    client.close()
+    return version, has
+
+
+def print_features(engines, root, timeout):
+    """One column per engine. `editor only`: not offered to a bare client."""
+    probe = os.path.join(root, "app/models/compare_probe.rb")
+    columns = {}
+    for engine in engines:
+        version, full = offered(engine, root, timeout, editor_capabilities(), probe)
+        _, bare = offered(engine, root, timeout, {}, probe)
+        columns[f"{engine} {version}"] = {
+            f: how if f in bare else f"{how}, editor only" for f, how in full.items()}
+    print("| feature | " + " | ".join(columns) + " |")
+    print("| --- |" + " --- |" * len(columns))
+    for feature in FEATURES:
+        print(f"| {feature} | " + " | ".join(has.get(feature, "—") for has in columns.values()) + " |")
+
+
 def checkout_root(files):
     """The checkout the traced files sit in — not their common directory.
 
@@ -586,10 +692,14 @@ def main():
                         help="seconds of silence that count as finished indexing")
     parser.add_argument("--corpus", default=None, help="label for the corpus column")
     parser.add_argument("--out", default=None, help="append one JSON object per engine here")
+    parser.add_argument("--features", action="store_true",
+                        help="print the LSP features each engine offers instead of scoring it")
     parser.add_argument("--dump", default=None, help="append each site's answer here, to audit a verdict")
     args = parser.parse_args()
 
     engines = list(ENGINES) if args.all else (args.engine or ["trekr"])
+    if args.features:
+        return print_features(engines, args.root, args.timeout)
     sites = load(args.gold, args.scope, args.sample, args.seed, args.rewrite_root, args.exclude)
     corpus = args.corpus or os.path.basename(args.root.rstrip("/"))
     print(f"{len(sites)} {args.scope} sites, seed {args.seed}, root {args.root}\n")
