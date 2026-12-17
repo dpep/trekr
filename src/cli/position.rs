@@ -159,7 +159,8 @@ pub(super) fn set_across_the_class(answer: &mut serde_json::Value, writes: &[sup
         object.remove("reason");
     }
     if !found {
-        answer["reason"] = "not set by its class or an ancestor in the checkout's files".into();
+        answer["reason"] =
+            "no assignment found in the files that open its class or an ancestor".into();
     }
 }
 

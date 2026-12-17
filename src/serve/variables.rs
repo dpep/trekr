@@ -287,7 +287,8 @@ fn here(under: &Under) -> Vec<Found> {
         .collect()
 }
 
-/// A member's writes, `initialize` first, then by file and line.
+/// A member's writes, `initialize` first, then as `class_files` orders the
+/// files: the one at hand, the class's, its ancestors'.
 fn writes(session: &mut Session, under: &Under) -> Vec<Found> {
     let mut found: Vec<Found> = members(session, under)
         .into_iter()
@@ -296,14 +297,7 @@ fn writes(session: &mut Session, under: &Under) -> Vec<Found> {
     if found.is_empty() && under.occurrence.sigil == Sigil::Instance {
         found = template_writes(session, under);
     }
-    found.sort_by_key(|f| {
-        (
-            f.occurrence.method.as_deref() != Some("initialize"),
-            f.file.clone(),
-            f.range.start.line,
-            f.range.start.character,
-        )
-    });
+    found.sort_by_key(|f| f.occurrence.method.as_deref() != Some("initialize"));
     found
 }
 

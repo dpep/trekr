@@ -1990,9 +1990,7 @@ fn class_writes(
     let writes = |tree: &Tree| {
         let mut rows = class_mentions(tree, file, source, vars, want)?;
         rows.retain(|row| row.set.is_some());
-        rows.sort_by(|a, b| {
-            (!a.constructs, &a.path, a.line, a.col).cmp(&(!b.constructs, &b.path, b.line, b.col))
-        });
+        rows.sort_by_key(|row| !row.constructs);
         Some(rows)
     };
     let mut found = writes(&*fresh_tree(out, store, root, Some(asked))?);

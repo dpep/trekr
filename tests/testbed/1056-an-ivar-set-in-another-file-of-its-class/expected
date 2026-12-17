@@ -7,3 +7,5 @@ def app/widget.rb:3:13 variable=ivar status=resolved sites=app/base.rb:3
 def app/widget.rb:3:21 variable=ivar status=resolved sites=app/widget_setup.rb:2
 def app/widget.rb:3:28 variable=cvar status=resolved sites=app/widget_setup.rb:3
 def app/widget.rb:3:37 variable=ivar status=residue reason=ancestor sites=
+# Its own `initialize` before its superclass's, whichever file sorts first.
+def app/store.rb:8:5 variable=ivar status=resolved sites=app/store.rb:4,app/shelf.rb:3
