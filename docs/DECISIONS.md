@@ -19388,7 +19388,20 @@ caveat, and its keywords mark the list incomplete.
 
 **A variable is offered when something sets it.** A read alone is as likely a
 typo. The files read are Go to Definition's (DEC-064), and a template's are
-its controllers' (DEC-522).
+its controllers' (DEC-522), what its action runs ranked first.
+
+**Known wrong, shared with Go to Definition.** Which object a variable is on is
+`vars::Owner`'s answer: a `Struct.new do` body counts as the class around it,
+and a `setup do` block as the class body, though Rails runs it on the
+instance. Completion shows those names unasked, where a click had to name
+them. The fix belongs in `vars`, and moves definition, references and hover.
+
+**The highlighted parameter is the one Ruby binds** in the list as it stands:
+required ones at both ends first, then optional, then the splat. So with
+`(a = 1, b)` the first argument is `b` until a second is written.
+
+**Found by** replaying rails and discourse calls cut off mid-argument, and an
+adversarial hunt; every case is in `arguments.rs`'s tests.
 
 **Not offered:** the attributes an Active Record `new(` takes, which arrive as
 one Hash no parameter names.

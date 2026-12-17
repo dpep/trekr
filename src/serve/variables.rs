@@ -178,8 +178,8 @@ fn place(write: &Occurrence) -> String {
 pub(super) struct Settable {
     pub(super) name: String,
     pub(super) place: String,
-    /// Set in the file at hand, not elsewhere in its class.
-    pub(super) here: bool,
+    /// Set in the file at hand, or by the action that renders it.
+    pub(super) near: bool,
 }
 
 /// Every variable set on the object that `at`'s belongs to: in this file,
@@ -235,7 +235,7 @@ pub(super) fn settable(
         .map(|(here, o)| Settable {
             name: o.name.clone(),
             place: place(o),
-            here: *here,
+            near: *here,
         })
         .collect();
     if at.sigil == Sigil::Instance && class.is_none() {
@@ -257,10 +257,10 @@ fn template_settable(session: &mut Session, file: &Path) -> Vec<Settable> {
     };
     crate::resolve::views::template_ivars(tree, &located.relative)
         .into_iter()
-        .map(|(name, controller, method)| Settable {
-            name,
-            place: format!("set in `{controller}#{method}`"),
-            here: false,
+        .map(|ivar| Settable {
+            place: format!("set in `{}#{}`", ivar.controller, ivar.method),
+            name: ivar.name,
+            near: ivar.runs,
         })
         .collect()
 }

@@ -9,10 +9,10 @@
 // Scans Ruby as text: a str slice must say why its offset is a char boundary (DEC-835).
 #![deny(clippy::string_slice)]
 
-use super::convert;
 use super::handlers::{self, Landed};
 use super::state::{Located, Session};
-use crate::core::{Facts, Param, ParamKind, Pos, RecvShape};
+use super::{convert, doc};
+use crate::core::{Def, Facts, Param, ParamKind, Pos, RecvShape};
 use lsp_types::{
     Documentation, MarkupContent, MarkupKind, ParameterInformation, ParameterLabel, SignatureHelp,
     SignatureHelpParams, SignatureInformation,
@@ -31,16 +31,28 @@ struct OpenCall {
     slot: Slot,
     /// The keywords already written, the one at the cursor aside.
     given: Vec<String>,
+    /// How many arguments are positional; unknown past a splat.
+    positional: Option<usize>,
+    /// A positional argument follows the keywords, which Ruby refuses.
+    out_of_order: bool,
 }
 
 #[derive(Debug, PartialEq)]
 enum Slot {
     Positional(usize),
-    /// In the keywords, which start at this argument; on the one named, or
-    /// past them all.
-    Keyword(usize, Option<String>),
+    /// In the keywords, which start at this argument.
+    Keyword(usize, Key),
     /// After a splat, or on a block argument: no one parameter.
     Unknown,
+}
+
+#[derive(Debug, PartialEq)]
+enum Key {
+    Named(String),
+    /// Past those written: the next is not named yet.
+    Next,
+    /// `"a" => 1`, or a `**splat`.
+    Other,
 }
 
 /// The innermost call whose argument list holds `offset`. A block's body, or
@@ -101,32 +113,55 @@ impl Finder {
         let mut given = Vec::new();
         let mut keywords_from = None;
         let mut splat = false;
+        let mut positional = 0;
+        let mut out_of_order = false;
         let mut slot = Slot::Unknown;
         for (index, argument) in arguments.iter().enumerate() {
             let here = self.holds(span(&argument.location()));
             if let Some(hash) = argument.as_keyword_hash_node() {
                 keywords_from.get_or_insert(index);
                 if here {
-                    slot = Slot::Keyword(index, None);
+                    slot = Slot::Keyword(index, Key::Next);
                 }
                 for element in hash.elements().iter() {
-                    let key = element.as_assoc_node().and_then(|a| symbol(&a.key()));
-                    match (self.holds(span(&element.location())), key) {
-                        (true, key) => slot = Slot::Keyword(index, key),
+                    let key = element.as_assoc_node().map(|a| a.key());
+                    let named = key.as_ref().and_then(symbol);
+                    // A positional here is read as a key with no `=>`.
+                    out_of_order |= named.is_none()
+                        && element.as_assoc_node().is_some_and(|a| {
+                            a.operator_loc().is_none_or(|l| l.as_slice().is_empty())
+                        })
+                        && !key.as_ref().is_some_and(is_placeholder);
+                    match (self.holds(span(&element.location())), named) {
+                        (true, Some(name)) => slot = Slot::Keyword(index, Key::Named(name)),
+                        // Prism takes the stand-in for a key with no value.
+                        (true, None) if key.as_ref().is_some_and(is_placeholder) => {}
+                        (true, None) => slot = Slot::Keyword(index, Key::Other),
                         (false, Some(key)) => given.push(key),
                         (false, None) => {}
                     }
                 }
-            } else if here {
+                continue;
+            }
+            splat |= argument.as_splat_node().is_some();
+            positional += 1;
+            // An argument not named yet, after the keywords, is the next one.
+            out_of_order |= keywords_from.is_some() && !is_placeholder(argument);
+            if here {
                 slot = match keywords_from {
-                    Some(from) => Slot::Keyword(from, None),
+                    Some(from) => Slot::Keyword(from, Key::Next),
                     None if splat => Slot::Unknown,
                     None => Slot::Positional(index),
                 };
             }
-            splat |= argument.as_splat_node().is_some();
         }
-        OpenCall { name, slot, given }
+        OpenCall {
+            name,
+            slot,
+            given,
+            positional: (!splat).then_some(positional),
+            out_of_order,
+        }
     }
 
     /// A body runs on its own: what is written there is no argument.
@@ -139,6 +174,11 @@ impl Finder {
 
 fn span(location: &ruby_prism::Location<'_>) -> Range<usize> {
     location.start_offset()..location.end_offset()
+}
+
+fn is_placeholder(node: &Node<'_>) -> bool {
+    node.as_call_node()
+        .is_some_and(|c| c.name().as_slice() == PLACEHOLDER.as_bytes())
 }
 
 fn symbol(node: &Node<'_>) -> Option<String> {
@@ -196,9 +236,35 @@ impl<'pr> Visit<'pr> for Finder {
     }
 }
 
-/// Prism's view of `text`, a template's Ruby blanked around.
-fn call_in(path: &str, text: &str, offset: usize) -> Option<OpenCall> {
-    open_call(&crate::extract::ruby_source(path, text.as_bytes()), offset)
+/// The Ruby of `text` at its own offsets, a template's markup and every
+/// comment blanked: what is left before the cursor is code.
+fn code_of(path: &str, text: &str) -> Option<String> {
+    let mut code = crate::extract::ruby_source(path, text.as_bytes()).into_owned();
+    if code.len() != text.len() {
+        return None;
+    }
+    let comments: Vec<Range<usize>> = ruby_prism::parse(&code)
+        .comments()
+        .map(|c| span(&c.location()))
+        .collect();
+    for byte in comments.into_iter().flatten() {
+        if let Some(byte) = code.get_mut(byte).filter(|b| **b != b'\n') {
+            *byte = b' ';
+        }
+    }
+    String::from_utf8(code).ok()
+}
+
+/// `text` with `new` written over `range`.
+fn with(text: &str, range: Range<usize>, new: &str) -> String {
+    let mut text = text.to_string();
+    text.replace_range(range, new);
+    text
+}
+
+/// Is `c` part of a name?
+fn in_a_name(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
 }
 
 /// The definition an open call lands on, read from its file.
@@ -249,10 +315,6 @@ pub(super) struct Keyword {
 
 /// The keywords that can be written at `start..offset`, the word there being
 /// one: directly in a call's arguments, not in a value, a hash or an array.
-#[expect(
-    clippy::string_slice,
-    reason = "start and offset are the completed word's own bounds"
-)]
 pub(super) fn keywords(
     session: &mut Session,
     located: &Located,
@@ -261,41 +323,72 @@ pub(super) fn keywords(
     start: usize,
     offset: usize,
 ) -> anyhow::Result<Vec<Keyword>> {
-    let (lead, rest) = (&text[..start], &text[offset..]);
-    if !may_start_an_argument(lead) || (rest.starts_with(':') && !rest.starts_with("::")) {
-        return Ok(Vec::new());
+    let none = Ok(Vec::new());
+    // Most words are written elsewhere, and the line says so unparsed.
+    let line = text.get(..start).and_then(|t| t.rsplit('\n').next());
+    if line.is_none_or(|l| !l.trim().is_empty() && !may_start_an_argument(l)) {
+        return none;
     }
-    let patched = format!("{lead}{PLACEHOLDER}: nil {rest}");
-    let Some(open) = call_in(path, &patched, start) else {
-        return Ok(Vec::new());
+    let Some(code) = code_of(path, text) else {
+        return none;
     };
-    if !matches!(&open.slot, Slot::Keyword(_, Some(key)) if key == PLACEHOLDER) {
-        return Ok(Vec::new());
+    let (Some(lead), Some(rest)) = (code.get(..start), code.get(offset..)) else {
+        return none;
+    };
+    let after = rest.trim_start_matches(in_a_name);
+    let word = start..offset + (rest.len() - after.len());
+    let labelled = after.starts_with(':') && !after.starts_with("::");
+    let next = after.trim_start_matches([' ', '\t']);
+    if !may_start_an_argument(lead) || labelled || starts_an_argument(next) {
+        return none;
     }
+    let argument = format!("{PLACEHOLDER}: nil ");
+    let Some(open) = open_call(with(&code, word.clone(), &argument).as_bytes(), start) else {
+        return none;
+    };
+    let Slot::Keyword(from, Key::Named(key)) = &open.slot else {
+        return none;
+    };
+    if key != PLACEHOLDER || open.out_of_order {
+        return none;
+    }
+    let patched = with(text, word, &argument);
     let Some((landed, described)) = definition_of(session, located, path, &patched, &open)? else {
-        return Ok(Vec::new());
+        return none;
     };
-    Ok(described
-        .takes
+    let takes = &described.takes;
+    let members = by_member(takes) && *from == 0;
+    Ok(takes
         .params
         .iter()
-        .filter(|p| matches!(p.kind, ParamKind::Keyreq | ParamKind::Key))
+        .filter(|p| takes_by_name(p, members))
         .filter(|p| !open.given.contains(&p.name))
         .map(|p| Keyword {
             name: p.name.clone(),
-            required: p.kind == ParamKind::Keyreq,
+            required: p.kind == ParamKind::Keyreq || takes.via.as_deref() == Some("Data.define"),
             of: described.qualified.clone(),
             guess: landed.caveat.is_some(),
         })
         .collect())
 }
 
+/// The `initialize` of a `Struct` or a `Data` takes its members in order or
+/// by name.
+fn by_member(def: &Def) -> bool {
+    matches!(def.via.as_deref(), Some("Struct.new" | "Data.define"))
+}
+
+fn takes_by_name(param: &Param, members: bool) -> bool {
+    matches!(param.kind, ParamKind::Keyreq | ParamKind::Key)
+        || (members && param.kind == ParamKind::Opt)
+}
+
 /// After `(` or `,`, or a method's name and a space (`link_to na`).
 fn may_start_an_argument(lead: &str) -> bool {
-    let name_byte = |c: char| c.is_alphanumeric() || matches!(c, '_' | '?' | '!');
     let same_line = lead.trim_end_matches([' ', '\t']);
     lead.trim_end().ends_with(['(', ','])
-        || (same_line.len() < lead.len() && same_line.ends_with(name_byte))
+        || (same_line.len() < lead.len()
+            && same_line.ends_with(|c| in_a_name(c) || matches!(c, '?' | '!')))
 }
 
 /// `textDocument/signatureHelp`: the method the cursor's call runs, and the
@@ -328,8 +421,11 @@ pub(crate) fn signature_help(
     if described.takes.params.is_empty() && described.takes.via.is_some() {
         return Ok(None);
     }
-    let (label, spans) = described.for_a_call;
-    let active = active(&described.takes.params, &open).filter(|&i| i < spans.len());
+    let Some(text) = session.document(&described.file).map(|d| d.text.clone()) else {
+        return Ok(None);
+    };
+    let (label, spans) = doc::call_signature(&described.takes, &described.qualified, &text);
+    let active = active(&described.takes, &open).filter(|&i| i < spans.len());
     let parameters: Vec<ParameterInformation> = spans
         .iter()
         .map(|span| ParameterInformation {
@@ -344,8 +440,8 @@ pub(crate) fn signature_help(
     };
     let documentation = card.markdown();
     Ok(Some(SignatureHelp {
-        // An index past the last parameter highlights none; leaving it out
-        // means the first.
+        // VS Code highlights none for an index past the last parameter, and
+        // the first when it is left out.
         active_parameter: Some(active.unwrap_or(parameters.len()) as u32),
         active_signature: Some(0),
         signatures: vec![SignatureInformation {
@@ -376,14 +472,10 @@ fn label_of(label: &str, span: &Range<usize>, offsets: bool) -> ParameterLabel {
 
 /// The call being written at `offset`, and the text it was read from: with
 /// an argument where the cursor waits for one.
-#[expect(
-    clippy::string_slice,
-    reason = "offset_of answers a char boundary, and trimming keeps to them"
-)]
 fn call_at(path: &str, text: &str, offset: usize) -> Option<(String, OpenCall)> {
-    let as_written = |offset| Some((text.to_string(), call_in(path, text, offset)?));
-    let (before, after) = (&text[..offset], &text[offset..]);
-    let written = before.trim_end();
+    let code = code_of(path, text)?;
+    let as_written = |at| Some((text.to_string(), open_call(code.as_bytes(), at)?));
+    let written = code.get(..offset)?.trim_end();
     let last = written.chars().next_back()?;
     // The cursor follows an argument, or is inside one.
     if !matches!(
@@ -406,55 +498,87 @@ fn call_at(path: &str, text: &str, offset: usize) -> Option<(String, OpenCall)> 
     ) {
         return as_written(written.len() - last.len_utf8());
     }
-    let next = after.trim_start_matches([' ', '\t']);
-    let ends = [")", ",", "]", "}", ";", "\n", "\r", "#", "%>", "-%>"];
-    if !next.is_empty() && !ends.iter().any(|end| next.starts_with(end)) {
-        return as_written(text.len() - next.len());
+    let next = code.get(offset..)?.trim_start_matches([' ', '\t']);
+    if starts_an_argument(next) {
+        return as_written(code.len() - next.len());
     }
-    let patched = format!("{before}{PLACEHOLDER}{after}");
-    let open = call_in(path, &patched, offset)?;
-    Some((patched, open))
+    let open = open_call(with(&code, offset..offset, PLACEHOLDER).as_bytes(), offset)?;
+    Some((with(text, offset..offset, PLACEHOLDER), open))
+}
+
+/// Is `next`, on the cursor's line, an argument already written? What ends a
+/// list, or follows one, is not.
+fn starts_an_argument(next: &str) -> bool {
+    let word = next.split(|c| !in_a_name(c)).next().unwrap_or_default();
+    let follows = matches!(
+        word,
+        "do" | "end" | "if" | "unless" | "while" | "until" | "and" | "or" | "rescue" | "then"
+    );
+    let ends = [')', ',', ']', '}', ';', '\n', '\r'];
+    !(next.is_empty() || follows || next.starts_with(ends) || next.starts_with(": "))
 }
 
 /// Which parameter the cursor's argument fills, as far as the call says.
-fn active(params: &[Param], open: &OpenCall) -> Option<usize> {
-    let keyword = |p: &Param| matches!(p.kind, ParamKind::Keyreq | ParamKind::Key);
-    let place = |test: &dyn Fn(&Param) -> bool| params.iter().position(test);
-    let rest_of_keywords = || place(&|p| p.kind == ParamKind::Keyrest);
-    let next_keyword =
-        || place(&|p| keyword(p) && !open.given.contains(&p.name)).or_else(rest_of_keywords);
-    let positional = |index: usize| {
-        let mut slots = params.iter().enumerate().filter(|(_, p)| {
-            matches!(
-                p.kind,
-                ParamKind::Req | ParamKind::Opt | ParamKind::Rest | ParamKind::Post
-            )
-        });
-        let rest = place(&|p| p.kind == ParamKind::Rest);
-        slots
-            .nth(index)
-            .map(|(i, _)| i)
-            .filter(|&i| rest.is_none_or(|rest| i <= rest))
-            .or(rest)
+fn active(def: &Def, open: &OpenCall) -> Option<usize> {
+    let params = &def.params;
+    let find = |test: &dyn Fn(&Param) -> bool| params.iter().position(test);
+    let rest_of_keywords = || find(&|p| p.kind == ParamKind::Keyrest);
+    let named = |members: bool, test: &dyn Fn(&Param) -> bool| {
+        find(&|p| takes_by_name(p, members) && test(p)).or_else(rest_of_keywords)
     };
+    let next = |members: bool| named(members, &|p| !open.given.contains(&p.name));
     match &open.slot {
-        Slot::Positional(index) => positional(*index).or_else(next_keyword),
-        // A method without keywords takes them as one last Hash.
-        Slot::Keyword(from, name) => name
-            .as_ref()
-            .and_then(|name| place(&|p| keyword(p) && p.name == *name))
-            .or_else(|| match name {
-                Some(_) => rest_of_keywords(),
-                None => next_keyword(),
+        Slot::Positional(index) => {
+            filled_by(params, *index, open.positional).or_else(|| next(false))
+        }
+        Slot::Keyword(from, key) => {
+            let members = by_member(def) && *from == 0;
+            let found = match key {
+                Key::Named(name) => named(members, &|p| p.name == *name),
+                Key::Next => next(members),
+                Key::Other => rest_of_keywords(),
+            };
+            // A method without keywords takes them as one last Hash.
+            let takes_any = params
+                .iter()
+                .any(|p| takes_by_name(p, members) || p.kind == ParamKind::Keyrest);
+            found.or_else(|| {
+                (!takes_any)
+                    .then(|| filled_by(params, *from, Some(from + 1)))
+                    .flatten()
             })
-            .or_else(|| {
-                let takes = params
-                    .iter()
-                    .any(|p| keyword(p) || p.kind == ParamKind::Keyrest);
-                (!takes).then(|| positional(*from)).flatten()
-            }),
+        }
         Slot::Unknown => None,
     }
+}
+
+/// The parameter that positional argument `index` of `count` binds to.
+/// Ruby fills the required ones at both ends first, then the optional ones,
+/// and a splat takes what is left.
+fn filled_by(params: &[Param], index: usize, count: Option<usize>) -> Option<usize> {
+    let of = |kind: ParamKind| -> Vec<usize> {
+        let places = params.iter().enumerate();
+        places
+            .filter(|(_, p)| p.kind == kind)
+            .map(|(i, _)| i)
+            .collect()
+    };
+    let (lead, post) = (of(ParamKind::Req), of(ParamKind::Post));
+    let mut order = lead;
+    let spare = count
+        .unwrap_or(usize::MAX)
+        .saturating_sub(order.len() + post.len());
+    let optional = of(ParamKind::Opt);
+    let rest = of(ParamKind::Rest);
+    let left = spare.saturating_sub(optional.len());
+    order.extend(optional.into_iter().take(spare));
+    if let Some(&rest) = rest.first() {
+        // Only as far as `index`: the rest may be without end.
+        let wanted = (index + 1).saturating_sub(order.len());
+        order.extend(std::iter::repeat_n(rest, left.min(wanted)));
+    }
+    order.extend(post);
+    order.get(index).copied()
 }
 
 #[cfg(test)]
@@ -536,13 +660,23 @@ mod tests {
     #[test]
     fn keywords_are_read_by_name() {
         let keyword = |name: &str, key: Option<&str>| {
-            Some((name.to_string(), Slot::Keyword(0, key.map(String::from))))
+            let key = key.map_or(Key::Next, |k| Key::Named(k.into()));
+            Some((name.to_string(), Slot::Keyword(0, key)))
         };
         assert_eq!(slot("foo(a: |"), keyword("foo", Some("a")));
         assert_eq!(slot("foo(a: 1|"), keyword("foo", Some("a")));
         let (_, slot, given) = at("foo(a: 1, |").unwrap();
-        assert_eq!(slot, Slot::Keyword(0, None));
+        assert_eq!(slot, Slot::Keyword(0, Key::Next));
         assert_eq!(given, ["a"]);
+    }
+
+    #[test]
+    fn a_positional_after_the_keywords_is_out_of_order() {
+        let of = |source: &str| open_call(source.as_bytes(), 4).unwrap().out_of_order;
+        assert!(of("foo(a: nil , 2)"));
+        assert!(of("foo(a: nil , b)"));
+        assert!(!of("foo(a: nil , b: 2, 'c' => 1, **d, &e)"));
+        assert!(!of("foo(a: nil , b:)"));
     }
 
     #[test]
@@ -551,25 +685,35 @@ mod tests {
         assert_eq!(slot("foo(a, &b|"), Some(("foo".into(), Slot::Unknown)));
     }
 
-    /// The parameter highlighted at `|`, in a call to a method taking `params`.
-    fn highlighted(params: &str, marked: &str) -> Option<String> {
-        let source = format!("def foo({params}); end");
-        let facts = crate::extract::extract_file("a.rb", source.as_bytes());
-        let params = &facts.defs[0].params;
-        let (_, slot, given) = at(marked)?;
-        let open = OpenCall {
-            name: 0,
-            slot,
-            given,
-        };
-        active(params, &open).map(|i| params[i].name.clone())
+    #[test]
+    fn what_is_not_an_argument_is_read_past() {
+        assert_eq!(slot("foo(1, # one\n  |\n)"), positional("foo", 1));
+        assert_eq!(slot("foo(1, # one\n  |2)"), positional("foo", 1));
+        assert_eq!(slot("foo(1,\n  # two\n  |\n)"), positional("foo", 1));
+        assert_eq!(slot("foo 1, | do |x|\nend"), positional("foo", 1));
+        assert_eq!(slot("foo 1, | if x"), positional("foo", 1));
+        assert_eq!(slot("x ? foo(1, | : 2"), positional("foo", 1));
+        assert_eq!(slot("foo 1, |done"), positional("foo", 1));
     }
 
+    /// The parameter highlighted at `|`, in a call to the first method of
+    /// `source`.
+    fn highlighted(source: &str, marked: &str) -> Option<String> {
+        let facts = crate::extract::extract_file("a.rb", source.as_bytes());
+        let called = |d: &&Def| matches!(d.name.as_str(), "foo" | "initialize");
+        let def = facts.defs.iter().find(called).unwrap();
+        let text = marked.replacen('|', "", 1);
+        let (_, open) = call_at("a.rb", &text, marked.find('|')?)?;
+        active(def, &open).map(|i| def.params[i].name.clone())
+    }
+
+    /// Each expectation is what Ruby 3.4 binds, the call being whole as it
+    /// stands at the cursor.
     #[test]
     fn the_parameter_an_argument_fills() {
         let is = |params: &str, marked: &str, want: Option<&str>| {
             assert_eq!(
-                highlighted(params, marked).as_deref(),
+                highlighted(&format!("def foo({params}); end"), marked).as_deref(),
                 want,
                 "foo({params}) at {marked}"
             );
@@ -577,12 +721,30 @@ mod tests {
         is("a, b = 1, *c", "foo(1, |", Some("b"));
         is("a, b = 1, *c", "foo(1, 2, 3, 4, |", Some("c"));
         is("a", "foo(1, |", None);
+        is("a = 1, b", "foo(|5)", Some("b"));
+        is("a = 1, b", "foo(|5, 6)", Some("a"));
+        is("a, b = 1, c", "foo(1, |2)", Some("c"));
+        is("a, b = 1, c", "foo(1, |2, 3)", Some("b"));
+        is("*a, z", "foo(1, |2, 3)", Some("a"));
+        is("*a, z", "foo(1, 2, |3)", Some("z"));
         is("a, k:, o: 1", "foo(1, |", Some("k"));
         is("a, k:, o: 1", "foo(1, k: 2, |", Some("o"));
         is("a, k:, o: 1", "foo(1, o: |", Some("o"));
         is("a, k:, **r", "foo(1, z: |", Some("r"));
+        is("a, k:, **r", "foo(1, 'z' => |1)", Some("r"));
+        is("a, k:", "foo(1, **|h)", None);
         is("a, opts", "foo(1, z: |", Some("opts"));
         is("a, k:", "foo(1, z: |", None);
         is("a, k:", "foo(*x, |", None);
+    }
+
+    #[test]
+    fn a_struct_and_a_data_take_members_by_name() {
+        for made in ["P = Data.define(:a, :b)", "P = Struct.new(:a, :b)"] {
+            let at = |marked| highlighted(made, marked);
+            assert_eq!(at("P.new(a: 1, b: |").as_deref(), Some("b"), "{made}");
+            assert_eq!(at("P.new(a: 1, |").as_deref(), Some("b"), "{made}");
+            assert_eq!(at("P.new(1, |").as_deref(), Some("b"), "{made}");
+        }
     }
 }

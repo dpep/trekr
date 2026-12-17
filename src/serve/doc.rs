@@ -475,9 +475,7 @@ pub(crate) fn signature(def: &Def, qualified: &str, text: &str) -> String {
     let after = after_name(def, text);
     match def.kind {
         Kind::Method => {
-            let written = after
-                .filter(|_| def.via.is_none())
-                .and_then(|after| written_params(after, 120));
+            let written = after.filter(|_| def.via.is_none()).and_then(written_params);
             let params = written.unwrap_or_else(|| params_of(def));
             format!("{qualified}{params}")
         }
@@ -509,63 +507,56 @@ pub(crate) fn call_signature(
     qualified: &str,
     text: &str,
 ) -> (String, Vec<std::ops::Range<usize>>) {
-    let params = after_name(def, text)
+    let written = after_name(def, text)
         .filter(|_| def.via.is_none())
-        .and_then(|after| written_params(after, usize::MAX))
-        .unwrap_or_else(|| params_of(def));
-    let params = match params.is_empty() {
-        true => "()".to_string(),
-        false => params,
-    };
-    let spans = split_params(&params)
+        .and_then(|after| {
+            let source = format!("{STUB}{after}");
+            let (list, _) = parameters(&source)?;
+            let lines: Vec<&str> = source.get(list)?.split('\n').map(code_part).collect();
+            Some(format!("({})", collapse(&lines.join(" "))))
+        });
+    let params = written.unwrap_or_else(|| match params_of(def) {
+        none if none.is_empty() => "()".to_string(),
+        params => params,
+    });
+    let spans = parameters(&format!("{STUB}{params}; end"))
+        .map(|(_, spans)| spans)
+        .filter(|spans| spans.len() == def.params.len())
+        .unwrap_or_default()
         .into_iter()
-        .map(|span| span.start + qualified.len()..span.end + qualified.len())
-        .collect::<Vec<_>>();
-    let spans = match spans.len() == def.params.len() {
-        true => spans,
-        false => Vec::new(),
-    };
+        .map(|span| {
+            let place = |at: usize| at - STUB.len() + qualified.len();
+            place(span.start)..place(span.end)
+        })
+        .collect();
     (format!("{qualified}{params}"), spans)
 }
 
-/// `(a, b = [1, 2])` → where `a` and `b = [1, 2]` are.
-fn split_params(list: &str) -> Vec<std::ops::Range<usize>> {
-    let mut spans = Vec::new();
-    let mut depth = 0i32;
-    let mut quote = None;
-    let mut escaped = false;
-    let mut start = 1;
-    let mut close = |start: usize, end: usize| {
-        let inside = list.get(start..end).unwrap_or("");
-        let from = start + (inside.len() - inside.trim_start().len());
-        let to = end - (inside.len() - inside.trim_end().len());
-        if from < to {
-            spans.push(from..to);
-        }
-    };
-    for (i, c) in list.char_indices() {
-        match (quote, c) {
-            _ if escaped => escaped = false,
-            (Some(_), '\\') => escaped = true,
-            (Some(q), c) if c == q => quote = None,
-            (Some(_), _) => {}
-            (None, '"' | '\'') => quote = Some(c),
-            (None, '(' | '[' | '{') => depth += 1,
-            (None, ')' | ']' | '}') => {
-                depth -= 1;
-                if depth == 0 {
-                    close(start, i);
-                    break;
-                }
-            }
-            (None, ',') if depth == 1 => {
-                close(start, i);
-                start = i + 1;
-            }
-            _ => {}
-        }
-    }
-    spans
+/// A name to read a parameter list behind.
+const STUB: &str = "def x";
+
+/// Where the first `def`'s parameter list is, and each parameter in it, in
+/// the order facts list them.
+fn parameters(source: &str) -> Option<(std::ops::Range<usize>, Vec<std::ops::Range<usize>>)> {
+    let parsed = ruby_prism::parse(source.as_bytes());
+    let def = parsed
+        .node()
+        .as_program_node()?
+        .statements()
+        .body()
+        .iter()
+        .next()?;
+    let list = def.as_def_node()?.parameters()?;
+    let span = |l: ruby_prism::Location<'_>| l.start_offset()..l.end_offset();
+    let mut spans: Vec<std::ops::Range<usize>> = Vec::new();
+    spans.extend(list.requireds().iter().map(|p| span(p.location())));
+    spans.extend(list.optionals().iter().map(|p| span(p.location())));
+    spans.extend(list.rest().map(|p| span(p.location())));
+    spans.extend(list.posts().iter().map(|p| span(p.location())));
+    spans.extend(list.keywords().iter().map(|p| span(p.location())));
+    spans.extend(list.keyword_rest().map(|p| span(p.location())));
+    spans.extend(list.block().map(|p| span(p.location())));
+    Some((span(list.location()), spans))
 }
 
 /// The source following the definition's name, when the name is where the
@@ -593,12 +584,12 @@ fn first_line(text: &str) -> &str {
 }
 
 /// `(a, b = 1,\n  key: nil)` → `(a, b = 1, key: nil)`: the parenthesized
-/// list, comments dropped and whitespace collapsed, cut past `max` bytes.
+/// list, comments dropped and whitespace collapsed, capped.
 #[expect(
     clippy::string_slice,
     reason = "i is char_indices' index of a one-byte bracket"
 )]
-fn written_params(after: &str, max: usize) -> Option<String> {
+fn written_params(after: &str) -> Option<String> {
     if !after.starts_with('(') {
         return None;
     }
@@ -615,8 +606,8 @@ fn written_params(after: &str, max: usize) -> Option<String> {
             if depth == 0 {
                 joined.push_str(&line[..=i]);
                 let tidy = collapse(&joined).replace("( ", "(").replace(" )", ")");
-                return Some(match tidy.len() > max {
-                    true => format!("{})", cap(tidy.trim_end_matches(')'), max - 4)),
+                return Some(match tidy.len() > 120 {
+                    true => format!("{})", cap(tidy.trim_end_matches(')'), 116)),
                     false => tidy,
                 });
             }
@@ -939,6 +930,18 @@ mod tests {
         assert_eq!(parts, long, "a long list is not cut");
         assert_eq!(each("def x\nend\n", "x"), ("W#x()".into(), vec![]));
         assert_eq!(each("def x a, b\nend\n", "x").1, ["a", "b"]);
+        let (label, parts) = each(
+            "def x(a, sep = /,/, b = \")\", c: \"#{d(\",\")}\", &e)\nend\n",
+            "x",
+        );
+        assert_eq!(
+            label,
+            "W#x(a, sep = /,/, b = \")\", c: \"#{d(\",\")}\", &e)"
+        );
+        assert_eq!(
+            parts,
+            ["a", "sep = /,/", "b = \")\"", "c: \"#{d(\",\")}\"", "&e"]
+        );
         assert_eq!(each("def x(...)\nend\n", "x").1, ["..."]);
     }
 

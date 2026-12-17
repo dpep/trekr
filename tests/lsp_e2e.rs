@@ -4396,9 +4396,41 @@ fn completion_after_an_at_sign_offers_what_the_object_sets() {
         })
     );
 
+    // Inside a name already there, the name is still being completed.
+    let source = PARTS.replace("@turns = 1\n", "@turns = 1\n    @name\n");
+    complete(&mut session, &dir, &source, 13, 4);
+    let answer = session.request(
+        "textDocument/completion",
+        serde_json::json!({
+            "textDocument": {"uri": uri_of(&dir, "app.rb")},
+            "position": {"line": 13, "character": 6},
+        }),
+    );
+    assert_eq!(answer["result"]["items"][0]["label"], "@name", "{answer}");
+
     let source = PARTS.replace("@total = 1\n", "@total = 1\n    @\n");
-    let (labels, _) = complete(&mut session, &dir, &source, 8, 4);
+    let (labels, _) = complete(&mut session, &dir, &source, 8, 5);
     assert_eq!(labels, ["@total"], "the class object's own");
+
+    // The class's other files are read, as Go to Definition reads them.
+    let other = "class Part\n  def weigh\n    @mass = 1\n    @@scale = 2\n  end\nend\n";
+    fs::write(dir.join("part_weight.rb"), other).unwrap();
+    session.notify(
+        "workspace/didChangeWatchedFiles",
+        serde_json::json!({"changes": [{"uri": uri_of(&dir, "part_weight.rb"), "type": 1}]}),
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    for (version, (typed, want)) in [("@m", "@mass"), ("@@", "@@scale")].into_iter().enumerate() {
+        let source = PARTS.replace("@turns = 1\n", &format!("@turns = 1\n    {typed}\n"));
+        loop {
+            let (labels, _) = complete(&mut session, &dir, &source, 13, 6 + version as i32);
+            if labels.iter().any(|l| l == want) {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "{typed}: {labels:?}");
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
 
     session.stop();
     let _ = fs::remove_dir_all(&dir);
@@ -6396,7 +6428,7 @@ fn an_erb_template_is_answered_at_its_own_positions() {
     fs::create_dir_all(dir.join("app/controllers")).unwrap();
     fs::write(
         dir.join("app/controllers/widgets_controller.rb"),
-        "class WidgetsController\n  def show\n    @title = \"w\"\n  end\nend\n",
+        "class WidgetsController\n  def show\n    @title = \"w\"\n  end\n  def edit\n    @draft = 1\n  end\nend\n",
     )
     .unwrap();
     fs::write(dir.join("app/views/widgets/show.html.erb"), template).unwrap();
@@ -6525,7 +6557,7 @@ fn an_erb_template_is_answered_at_its_own_positions() {
     assert!(labels.contains(&"badge"), "{labels:?}");
 
     // `@` offers what the controller set, and a call its signature.
-    let typed = template.replace("<%= badg %>", "<%= @ %>\n<%= badge( %>");
+    let typed = template.replace("<%= badg %>", "<a title=\"<%= @ %>\">\n<%= badge( %>");
     session.notify(
         "textDocument/didChange",
         serde_json::json!({
@@ -6543,7 +6575,16 @@ fn an_erb_template_is_answered_at_its_own_positions() {
         )["result"]
             .clone()
     };
-    let items = ask("textDocument/completion", 5, 5);
+    let items = ask("textDocument/completion", 5, 15);
+    let order = |name: &str| {
+        let items = items["items"].as_array().unwrap();
+        let item = items.iter().find(|i| i["label"] == name).unwrap();
+        item["sortText"].as_str().unwrap().to_string()
+    };
+    assert!(
+        order("@title") < order("@draft"),
+        "the action's own, then what only another one sets: {items}"
+    );
     let item = &items["items"][0];
     assert_eq!(item["label"], "@title", "{items}");
     assert_eq!(item["detail"], "set in `WidgetsController#show`");

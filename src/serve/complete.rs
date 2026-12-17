@@ -175,7 +175,13 @@ pub(crate) fn completion(
         return Ok(None);
     };
     let offset = super::convert::offset_of(&text, position);
-    let Some((start, prefix, context)) = context(&text, offset) else {
+    // A template's markup is no Ruby: an attribute's quote opens no string.
+    let code = crate::extract::ruby_source(&path.to_string_lossy(), text.as_bytes());
+    let code = match std::str::from_utf8(&code) {
+        Ok(code) if code.len() == text.len() => code,
+        _ => &text,
+    };
+    let Some((start, prefix, context)) = context(code, offset) else {
         return Ok(Some(empty(false)));
     };
     let Some(located) = session.locate_query(&path) else {
@@ -323,7 +329,9 @@ fn variables_at(
     let prefix = &text[word.clone()];
     let sigil = &prefix[..prefix.len() - prefix.trim_start_matches('@').len()];
     let name = format!("{sigil}{PLACEHOLDER}");
-    let patched = format!("{}{name}{}", &text[..word.start], &text[word.end..]);
+    // The cursor may be inside a name already there.
+    let rest = text[word.end..].trim_start_matches(|c: char| c.is_alphanumeric() || c == '_');
+    let patched = format!("{}{name}{rest}", &text[..word.start]);
     let source = crate::extract::ruby_source(&path.to_string_lossy(), patched.as_bytes());
     let vars = crate::resolve::vars::analyze(&source);
     let mut list = Ranked::new(prefix, root);
@@ -332,7 +340,7 @@ fn variables_at(
         // An editor's word stops at the `@`, so what to replace is said.
         let range = super::convert::LineIndex::new(text).range(word);
         for variable in found {
-            let depth = u32::from(!variable.here);
+            let depth = u32::from(!variable.near);
             let kind = CompletionItemKind::VARIABLE;
             if let Some(item) = list.add(0, depth, &variable.name, kind, variable.place, None, None)
             {

@@ -6,18 +6,23 @@
 
 - **`--lsp` answers `textDocument/signatureHelp`**: inside a call's
   arguments, the signature and doc of the method it runs (`initialize` for
-  `X.new`), with the parameter being written highlighted. Nothing is shown
+  `X.new`), with the parameter Ruby would bind the argument to highlighted.
+  Nothing is shown
   for a call trekr cannot place. In VS Code, `trekr.features` must list
   `signatureHelp` if you have set it by hand (extension 0.7.0).
 - **Completion in an argument list offers the keywords the method still
-  takes**, required ones first: `Widget.new(na` offers `name:`.
-- **Completion after `@` or `@@` offers the variables set on that object**: in
-  the class, its other files and its ancestors, or in a view template, the
-  controllers that render it.
+  takes**, required ones first: `Widget.new(na` offers `name:`, and a
+  `Struct` or `Data` its members.
+- **Completion after `@` or `@@` offers the variables its class sets**: in the
+  open file, the class's other files (64 at most) and its ancestors. In a view
+  template, those of the controllers that render it, its own action's first. A
+  `Struct.new do` or `class_methods do` block counts as the class around it, and a
+  `setup do` or `test do` block as the class body, as Go to Definition has it.
 
 ### Fixed
 
-- Completion answers inside a string's `#{…}`, which it took for text.
+- Completion answers inside a string's `#{…}`, which it took for text, and in a
+  template's tag after a quote or a `#` in the markup (`<a href="<%= x.`).
 
 ## 0.11.1 — 2026-11-24
 

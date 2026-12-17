@@ -229,21 +229,39 @@ fn counted<'f>(
         .map(|m| m.name.as_str())
 }
 
-/// Every `@ivar` a template at `path` can read, with the controller and the
-/// method that set it: the names `controller_writes` would find a write for.
-pub(crate) fn template_ivars(tree: &Tree, path: &str) -> Vec<(String, String, String)> {
+/// An `@ivar` a template can read, and where a controller sets it.
+pub(crate) struct TemplateIvar {
+    pub(crate) name: String,
+    pub(crate) controller: String,
+    pub(crate) method: String,
+    /// The action that renders the template runs that method; otherwise it is
+    /// another of the controller's, and may not have run.
+    pub(crate) runs: bool,
+}
+
+/// Every `@ivar` a template at `path` can read: the names
+/// `controller_writes` would find a write for, what its action runs first.
+pub(crate) fn template_ivars(tree: &Tree, path: &str) -> Vec<TemplateIvar> {
     let mut found = Vec::new();
     for rendering in renderings(tree, path) {
         let narrow = rendering.runs.is_some() && !rendering.conventional;
         for (_, facts) in chain_files(tree, &rendering.controller) {
             for assign in facts.assigns.iter().filter(|a| a.target.starts_with('@')) {
                 if let Some(method) = counted(&facts, assign, &rendering, narrow) {
-                    let controller = rendering.controller.clone();
-                    found.push((assign.target.clone(), controller, method.to_string()));
+                    found.push(TemplateIvar {
+                        name: assign.target.clone(),
+                        controller: rendering.controller.clone(),
+                        method: method.to_string(),
+                        runs: rendering
+                            .runs
+                            .as_ref()
+                            .is_none_or(|runs| runs.iter().any(|r| r == method)),
+                    });
                 }
             }
         }
     }
+    found.sort_by_key(|ivar| !ivar.runs);
     found
 }
 

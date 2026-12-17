@@ -2060,9 +2060,7 @@ pub(super) struct Described {
     pub(super) qualified: String,
     /// The definition whose parameters a call to it fills.
     pub(super) takes: Def,
-    /// Its signature whole, for a call being written: never cut short, with
-    /// each parameter's place in it.
-    pub(super) for_a_call: (String, Vec<std::ops::Range<usize>>),
+    pub(super) file: std::path::PathBuf,
 }
 
 /// Read the definition an index site names, from its file as it is now: the
@@ -2129,7 +2127,7 @@ pub(super) fn describe(
         signature: doc::signature(&def, &qualified, text),
         doc: doc::doc_above(text, def.pos.line),
         line: def.pos.line,
-        for_a_call: doc::call_signature(&takes, &qualified, text),
+        file: absolute,
         qualified,
         takes,
     })
