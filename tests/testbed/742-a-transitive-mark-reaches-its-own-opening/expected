@@ -6,6 +6,6 @@
 # depends on file order; the mark now reaches its own opening's body and
 # what is nested in it, and the marked constant itself (DEC-657).
 dead lib Widget#sql=unreferenced~dependents Widget::Table#project=unreferenced~dependents Widget::Node#walk=unreferenced~
-dead lib Widget::Table=unreferenced~dependents Widget::Node=unreferenced~ Widget=unreferenced~
+dead lib Widget::Table=unreferenced~dependents Widget::Node=unreferenced~ Widget=unreferenced~holds
 dead lib Widget::Table::Row#width=unreferenced~
 dead lib Tools#run=unreferenced~dependents Tools::Helper#assist=unreferenced~ Tools::Helper=unreferenced~ Tools=unreferenced~
