@@ -36,6 +36,8 @@ struct OpenCall {
     positional: Option<usize>,
     /// A positional argument follows the keywords, which Ruby refuses.
     out_of_order: bool,
+    /// The bare word at the cursor, which may be a keyword's name half typed.
+    word: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -117,6 +119,7 @@ impl Finder {
         let mut positional = 0;
         let mut out_of_order = false;
         let mut slot = Slot::Unknown;
+        let mut word = None;
         for (index, argument) in arguments.iter().enumerate() {
             let here = self.holds(span(&argument.location()));
             if let Some(hash) = argument.as_keyword_hash_node() {
@@ -137,7 +140,10 @@ impl Finder {
                         (true, Some(name)) => slot = Slot::Keyword(index, Key::Named(name)),
                         // Prism takes the stand-in for a key with no value.
                         (true, None) if key.as_ref().is_some_and(is_placeholder) => {}
-                        (true, None) => slot = Slot::Keyword(index, Key::Other),
+                        (true, None) => {
+                            slot = Slot::Keyword(index, Key::Other);
+                            word = key.as_ref().and_then(bare_word);
+                        }
                         (false, Some(key)) => given.push(key),
                         (false, None) => {}
                     }
@@ -149,6 +155,7 @@ impl Finder {
             // An argument not named yet, after the keywords, is the next one.
             out_of_order |= keywords_from.is_some() && !is_placeholder(argument);
             if here {
+                word = bare_word(argument);
                 slot = match keywords_from {
                     Some(from) => Slot::Keyword(from, Key::Next),
                     None if splat => Slot::Unknown,
@@ -162,6 +169,7 @@ impl Finder {
             given,
             positional: (!splat).then_some(positional),
             out_of_order,
+            word,
         }
     }
 
@@ -180,6 +188,25 @@ fn span(location: &ruby_prism::Location<'_>) -> Range<usize> {
 fn is_placeholder(node: &Node<'_>) -> bool {
     node.as_call_node()
         .is_some_and(|c| c.name().as_slice() == PLACEHOLDER.as_bytes())
+}
+
+/// A name alone — `su`, not `su.x` or `su(1)` — as a keyword's is typed.
+fn bare_word(node: &Node<'_>) -> Option<String> {
+    let name = match (node.as_local_variable_read_node(), node.as_call_node()) {
+        (Some(local), _) => local.name(),
+        (None, Some(call))
+            if call.receiver().is_none()
+                && call.arguments().is_none()
+                && call.opening_loc().is_none()
+                && call.block().is_none() =>
+        {
+            call.name()
+        }
+        _ => return None,
+    };
+    String::from_utf8(name.as_slice().to_vec())
+        .ok()
+        .filter(|name| name != PLACEHOLDER)
 }
 
 fn symbol(node: &Node<'_>) -> Option<String> {
@@ -532,6 +559,16 @@ fn active(def: &Def, open: &OpenCall) -> Option<usize> {
         find(&|p| takes_by_name(p, members) && test(p)).or_else(rest_of_keywords)
     };
     let next = |members: bool| named(members, &|p| !open.given.contains(&p.name));
+    // A keyword's name being typed, before its colon.
+    let members = by_member(def) && matches!(open.slot, Slot::Keyword(0, _) | Slot::Positional(0));
+    let typing = open.word.as_deref().and_then(|word| {
+        find(&|p| {
+            takes_by_name(p, members) && !open.given.contains(&p.name) && p.name.starts_with(word)
+        })
+    });
+    if typing.is_some() {
+        return typing;
+    }
     match &open.slot {
         Slot::Positional(index) => {
             filled_by(params, *index, open.positional).or_else(|| next(false))
@@ -741,6 +778,33 @@ mod tests {
         is("a, opts", "foo(1, z: |", Some("opts"));
         is("a, k:", "foo(1, z: |", None);
         is("a, k:", "foo(*x, |", None);
+    }
+
+    #[test]
+    fn a_keyword_half_typed_is_the_one_it_starts() {
+        let is = |params: &str, marked: &str, want: Option<&str>| {
+            assert_eq!(
+                highlighted(&format!("def foo({params}); end"), marked).as_deref(),
+                want,
+                "foo({params}) at {marked}"
+            );
+        };
+        is(
+            "to:, subject:, body: nil",
+            "foo(to: 1, su|",
+            Some("subject"),
+        );
+        is(
+            "to:, subject:, body: nil",
+            "foo(to: 1, subject|",
+            Some("subject"),
+        );
+        is("to:, subject:, body: nil", "foo(bo|", Some("body"));
+        is("a, punct: '!'", "foo('hi', pu|", Some("punct"));
+        is("a, punct: '!'", "foo('hi', punct|", Some("punct"));
+        is("a, b, punct: '!'", "foo('hi', x|", Some("b"));
+        is("a, punct: '!'", "foo(pu|", Some("punct"));
+        is("a, punct: '!'", "foo(punct.size|", Some("a"));
     }
 
     #[test]

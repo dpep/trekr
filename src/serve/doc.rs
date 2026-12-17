@@ -632,6 +632,8 @@ fn params_of(def: &Def) -> String {
             let n = &p.name;
             match p.kind {
                 ParamKind::Req | ParamKind::Post => n.clone(),
+                // A Data's members are all required; a Struct's are not.
+                ParamKind::Opt if def.via.as_deref() == Some("Data.define") => n.clone(),
                 ParamKind::Opt => format!("{n} = …"),
                 ParamKind::Rest => format!("*{n}"),
                 ParamKind::Keyreq => format!("{n}:"),
@@ -943,6 +945,16 @@ mod tests {
             ["a", "sep = /,/", "b = \")\"", "c: \"#{d(\",\")}\"", "&e"]
         );
         assert_eq!(each("def x(...)\nend\n", "x").1, ["..."]);
+        let data = |made: &str| call_signature(&def_at(made, "initialize"), "P#initialize", made).0;
+        assert_eq!(
+            data("P = Data.define(:lat, :lng)\n"),
+            "P#initialize(lat, lng)",
+            "a Data's members are required"
+        );
+        assert_eq!(
+            data("P = Struct.new(:lat, :lng)\n"),
+            "P#initialize(lat = …, lng = …)"
+        );
     }
 
     #[test]

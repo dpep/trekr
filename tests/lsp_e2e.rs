@@ -4616,6 +4616,48 @@ fn signature_help_names_the_method_and_the_parameter_being_written() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// Help as the call is typed: a keyword's name half written, and a `Data`'s
+/// members, which are required.
+#[test]
+fn signature_help_follows_the_call_as_it_is_typed() {
+    let source = concat!(
+        "class Mailer\n",
+        "  def initialize(to:, subject:, body: nil); end\n",
+        "end\n",
+        "Point = Data.define(:lat, :lng)\n",
+    );
+    let (dir, mut session) = completion_session("signature-typed", source);
+    let mut version = 1;
+    let mut help = |call: &str| {
+        version += 1;
+        session.notify(
+            "textDocument/didChange",
+            serde_json::json!({
+                "textDocument": {"uri": uri_of(&dir, "app.rb"), "version": version},
+                "contentChanges": [{"text": format!("{source}{call}\n")}],
+            }),
+        );
+        let lines = call.lines().count() as u32;
+        let last = call.lines().last().unwrap_or_default();
+        session.request(
+            "textDocument/signatureHelp",
+            serde_json::json!({
+                "textDocument": {"uri": uri_of(&dir, "app.rb")},
+                "position": {"line": 3 + lines, "character": last.len()},
+            }),
+        )["result"]
+            .clone()
+    };
+    assert_eq!(help("Mailer.new(to: 1, su")["activeParameter"], 1);
+    assert_eq!(help("Mailer.new(bo")["activeParameter"], 2);
+    let point = help("Point.new(");
+    let label = point["signatures"][0]["label"].as_str().unwrap_or_default();
+    assert!(label.ends_with("(lat, lng)"), "{point}");
+
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// A name made from a `def` elsewhere in the body takes that `def`'s
 /// parameters.
 #[test]

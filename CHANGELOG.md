@@ -121,6 +121,10 @@
 - **Completion on an explicit receiver leaves out what Ruby makes private**:
   `initialize`, `initialize_copy`, `initialize_dup`, `initialize_clone` and
   `respond_to_missing?`, and a `Singleton` class's `new` and `allocate`.
+- **Signature help highlights a keyword whose name is half typed**:
+  `Mailer.new(to: 1, su` highlights `subject:`, and `greet('hi', pu`
+  `punct:`. A `Data`'s members show as required (`lat, lng`), not
+  `lat = …`.
 
 ## 0.11.1 — 2026-11-24
 
