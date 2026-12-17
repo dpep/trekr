@@ -19423,6 +19423,9 @@ real `save` counts a spec's calls too, and a spec's stand-in counts the app's,
 since the app runs it while the specs do. So neither is reported dead for the
 other's sake.
 
+**A subclass the tests define** does not make the app's call on `self`
+ambiguous either: what the app makes is never one.
+
 **Kept as it was.** A class only the tests define has only their methods.
 `--ancestors` lists what the specs mix in, as the file that mixes it says. A
 `super` follows the chain as written.

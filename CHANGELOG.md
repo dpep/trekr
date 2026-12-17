@@ -49,6 +49,9 @@
   `spec/support/` extended or prepended a module over a real method, every call
   in the app went to the helper, at confidence 1, and `--refs` excluded those
   calls from the real method. A call written in a test still runs the helper.
+- **A subclass only the tests define no longer makes the app's call
+  `ambiguous`**: `perform` in `Job#run` is `Job#perform`, though a spec's
+  `FakeJob` overrides it.
 - **A call in a component's template is `ambiguous` where a subclass overrides
   the method**, as the same call in the component's own methods is.
 - Completion in a callback's block (`before_action do`) offers the instance's

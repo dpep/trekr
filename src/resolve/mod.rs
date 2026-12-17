@@ -296,7 +296,8 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
                 .or_else(|| constructed_without_core(tree, call, &receiver))
             {
                 Some(found)
-                    if let Some(answer) = through_delegate(tree, call, &receiver, &found) =>
+                    if let Some(answer) =
+                        through_delegate(tree, call, &receiver, &found, loaded) =>
                 {
                     answer
                 }
@@ -340,7 +341,7 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
                         sites.push(MethodSite::bare(at));
                     }
                     let overrides = match receiver.on_self() {
-                        true => self_overrides(tree, &receiver, &call.name, &found),
+                        true => self_overrides(tree, &receiver, &found, loaded),
                         false => Vec::new(),
                     };
                     MethodAnswer {
@@ -810,6 +811,7 @@ fn through_delegate(
     call: &Call,
     receiver: &Receiver,
     landed: &crate::tree::MethodDef,
+    loaded: Loaded,
 ) -> Option<MethodAnswer> {
     let refs::Delegated::To { fqn, bound } = refs::delegated(tree, receiver, landed)? else {
         return None;
@@ -829,8 +831,8 @@ fn through_delegate(
         overrides_of(
             tree,
             &target,
-            &call.name,
             &found,
+            loaded,
             "a subclass overrides it, and the delegate's target may be one",
         )
     } else {
@@ -1329,34 +1331,36 @@ fn member_answer(tree: &Tree, call: &Call, member: Member<'_>, path: &str) -> Me
 fn self_overrides(
     tree: &Tree,
     receiver: &Receiver,
-    name: &str,
     found: &crate::tree::MethodDef,
+    loaded: Loaded,
 ) -> Vec<Candidate> {
     overrides_of(
         tree,
         receiver,
-        name,
         found,
+        loaded,
         "a subclass overrides it, and `self` may be one",
     )
 }
 
-/// The definitions of `name` a receiver of `receiver`'s type may run in
-/// place of `found`: a subclass's, or a module's a subclass mixes in.
+/// The definitions a receiver of `receiver`'s type may run in place of
+/// `found`: a subclass's, or a module's a subclass mixes in. A subclass only
+/// the tests have is never what the app's `self` is (DEC-896).
 fn overrides_of(
     tree: &Tree,
     receiver: &Receiver,
-    name: &str,
     found: &crate::tree::MethodDef,
+    loaded: Loaded,
     why: &'static str,
 ) -> Vec<Candidate> {
     // Every definition of the name, not every subclass: the name's list is
     // short, and a class with thousands of descendants is not.
-    tree.named(name)
+    tree.named(&found.name)
         .iter()
         .filter(|method| {
             method.singleton == receiver.singleton
                 && method.owner != found.owner
+                && (loaded == Loaded::Tests || !tree.is_test(&method.site))
                 && overrides_for_self(tree, receiver, method)
         })
         .map(|method| Candidate {

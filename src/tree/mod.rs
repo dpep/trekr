@@ -4154,7 +4154,8 @@ impl Tree {
         Some(found)
     }
 
-    fn is_test(&self, site: &Site) -> bool {
+    /// Is this definition in one of the checkout's test directories?
+    pub(crate) fn is_test(&self, site: &Site) -> bool {
         self.in_tests(&site.path)
     }
 
