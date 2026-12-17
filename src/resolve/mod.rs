@@ -92,7 +92,7 @@ impl Receiver {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub(crate) struct Candidate {
     pub(crate) owner: String,
     pub(crate) singleton: bool,
@@ -103,7 +103,7 @@ pub(crate) struct Candidate {
     pub(crate) site: Site,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub(crate) struct MethodAnswer {
     pub(crate) status: Status,
     /// 1 when the receiver's type is settled and Ruby's lookup finds the method

@@ -14,6 +14,70 @@ use crate::tree::Tree;
 use std::ops::Deref;
 use std::path::Path;
 
+/// A call nothing written defines, answered by the route Rails generates its
+/// method from: `post_path`, by the line that draws the route and the action a
+/// request to it runs (DEC-902). `None` where no route has the name, or where
+/// the call is on some other object that may have a method of its own by it.
+fn route_answer(
+    tree: &Tree,
+    files: &super::members::CheckoutFiles<'_>,
+    facts: &Facts,
+    call: &crate::core::Call,
+    answer: &crate::resolve::MethodAnswer,
+    relative: &str,
+) -> Option<crate::resolve::MethodAnswer> {
+    use super::routes;
+    use crate::core::{RecvShape, RecvValue};
+    use crate::resolve::members::Files;
+    if answer.status != crate::tree::Status::Residue {
+        return None;
+    }
+    routes::route_name(&call.name)?;
+    let on_self = matches!(call.recv, RecvShape::Implicit | RecvShape::SelfRecv);
+    // `helpers.post_path`, an engine's `billing.invoice_path`.
+    let receiver = match &call.recv_value {
+        Some(RecvValue::Call(at)) => facts.calls.iter().find(|c| c.pos == *at),
+        _ => None,
+    };
+    let receiver = receiver.map(|c| c.name.as_str());
+    let drawn = routes::Routes::of(&files.calling("draw"), &|path| files.source(path));
+    let found = drawn.helpers(&call.name);
+    let has_helpers = receiver.is_some_and(|name| {
+        matches!(
+            name,
+            "url_helpers" | "main_app" | "helpers" | "view_context" | "h"
+        ) || found.iter().any(|h| h.in_engine(name))
+    });
+    if !on_self && !has_helpers {
+        return None;
+    }
+    let route = routes::meant(found, receiver, relative)?;
+    let drawn_at = crate::resolve::MethodSite::bare(crate::tree::Site {
+        path: tree.site_path(&route.path),
+        line: route.pos.line,
+        col: route.pos.col,
+        kind: "route".to_string(),
+    });
+    let action = route.action(tree);
+    let reason = action
+        .as_ref()
+        .map(|action| format!("A request to it runs `{}#{}`", action.owner, action.name));
+    let action = action.as_ref().map(crate::resolve::MethodSite::of);
+    Some(crate::resolve::MethodAnswer {
+        status: crate::tree::Status::Resolved,
+        confidence: 1.0,
+        resolved_via: Some("route".to_string()),
+        kind: Some(crate::tree::Kind::Declaration),
+        defined_via: Some(route.via.clone()),
+        sites: std::iter::once(drawn_at).chain(action).collect(),
+        agreement: None,
+        candidates: Vec::new(),
+        unresolved_ancestors: Vec::new(),
+        reason,
+        ..answer.clone()
+    })
+}
+
 /// The method the call `call` in the file at `relative` runs (DEC-856): by
 /// the receiver ladder, and in a shared group's body by what its includers
 /// define (DEC-490), which only `files` can read.
@@ -25,6 +89,9 @@ pub(crate) fn method_answer(
     relative: &str,
 ) -> crate::resolve::MethodAnswer {
     let answer = crate::resolve::method_at(tree, facts, call, relative);
+    if let Some(route) = route_answer(tree, files, facts, call, &answer, relative) {
+        return route;
+    }
     if !crate::resolve::members::includers_may_answer(call, &answer) {
         return answer;
     }

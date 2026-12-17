@@ -468,44 +468,17 @@ fn dead_name(row: &DeadRow) -> String {
 }
 
 /// Each method a route reaches, by its owner and name, with the route's
-/// file and line: a route's controller is the class its path camelizes to,
-/// matched without case or underscores (`api/v1/oauth` is `Api::V1::OAuth
-/// Controller` under an acronym inflection), and an engine's own first; its
-/// action is what that class's lookup of the name finds, which may be a
-/// superclass's (DEC-344).
+/// file and line (DEC-344).
 fn routed_actions(
     tree: &crate::tree::Tree,
     routes: &routes::Routes,
 ) -> HashMap<(String, String), routes::At> {
-    let plain = |name: &str| name.replace('_', "").to_lowercase();
-    // In name order, so of two controllers that compare alike the same one wins.
-    let mut declared = tree.declared();
-    declared.sort();
-    let controllers: HashMap<String, String> = declared
-        .into_iter()
-        .filter(|(fqn, kind)| kind == "class" && fqn.ends_with("Controller"))
-        .map(|(fqn, _)| (plain(&fqn), fqn))
-        .collect();
+    let controllers = routes::Controllers::of(tree);
     let mut routed = HashMap::new();
     for route in &routes.routes {
-        let class = route.controllers.iter().find_map(|controller| {
-            let path = format!(
-                "{}controller",
-                controller.split('/').collect::<Vec<_>>().join("::")
-            );
-            let engine = route
-                .engine
-                .as_ref()
-                .map(|engine| format!("{engine}::{path}"));
-            engine
-                .iter()
-                .chain(std::iter::once(&path))
-                .find_map(|name| controllers.get(&plain(name)))
-        });
-        let Some(class) = class else {
-            continue;
-        };
-        let Some(method) = tree.lookup(class, false, &route.action) else {
+        let engine = route.engine.as_deref();
+        let Some(method) = controllers.action(tree, &route.controllers, engine, &route.action)
+        else {
             continue;
         };
         routed

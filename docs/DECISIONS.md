@@ -16,8 +16,8 @@ belongs to:
 | Store and schema | 001, 002, 003, 004, 005, 006, 009, 012, 013, 026, 042, 051, 057, 058, 061, 079, 190, 191, 193, 234, 300, 622, 650, 651, 873, 878, 882 |
 | Indexing and freshness | 014, 035, 041, 043, 046, 047, 048, 049, 055, 066, 139, 171, 195, 232, 320, 400, 500, 501, 512, 884 |
 | Extraction: macros, made methods, schema | 022, 033, 069, 070, 085, 086, 094, 110, 111, 130, 131, 132, 160, 161, 162, 163, 164, 212, 310, 312, 480, 561, 643, 645, 710, 711, 712, 740, 741, 883 |
-| Tree: namespace, ancestry, snapshots | 007, 025, 054, 060, 065, 072, 075, 097, 098, 099, 100, 101, 102, 103, 104, 105, 138, 192, 194, 200, 201, 202, 203, 210, 231, 235, 241, 251, 252, 313, 560, 647, 648, 653, 761, 790, 840, 841, 871, 885, 886 |
-| Resolve: the receiver ladder, confidence, residue | 008, 010, 011, 019, 020, 027, 028, 031, 068, 071, 077, 081, 082, 089, 093, 112, 116, 126, 127, 133, 136, 137, 140, 165, 166, 172, 211, 213, 214, 260, 261, 280, 311, 314, 340, 341, 342, 350, 351, 380, 390, 391, 392, 401, 440, 441, 442, 444, 445, 541, 795, 796, 797, 798, 825, 826, 827, 828, 837, 868, 869, 872, 891, 892 |
+| Tree: namespace, ancestry, snapshots | 007, 025, 054, 060, 065, 072, 075, 097, 098, 099, 100, 101, 102, 103, 104, 105, 138, 192, 194, 200, 201, 202, 203, 210, 231, 235, 241, 251, 252, 313, 560, 647, 648, 653, 761, 790, 840, 841, 871, 885, 886, 899, 901 |
+| Resolve: the receiver ladder, confidence, residue | 008, 010, 011, 019, 020, 027, 028, 031, 068, 071, 077, 081, 082, 089, 093, 112, 116, 126, 127, 133, 136, 137, 140, 165, 166, 172, 211, 213, 214, 260, 261, 280, 311, 314, 340, 341, 342, 350, 351, 380, 390, 391, 392, 401, 440, 441, 442, 444, 445, 541, 795, 796, 797, 798, 825, 826, 827, 828, 837, 868, 869, 872, 891, 892, 900, 902 |
 | Core, stdlib, gems, the checkout's Ruby | 015, 016, 017, 018, 023, 029, 078, 134, 150, 151, 152, 153, 180, 181, 182, 220, 240, 242, 262, 263, 265, 270, 271, 272, 273, 274, 276, 291, 292, 293, 610, 847, 876, 879 |
 | RSpec | 084, 087, 088, 090, 091, 092, 095, 096, 113, 114, 115, 120, 123, 124, 490, 491, 495, 497, 498, 499, 659 |
 | Views and templates | 360, 520, 521, 522, 523, 524, 525, 526, 630, 644, 658 |
@@ -19561,3 +19561,41 @@ Two discourse and two mastodon answers now name the macro that declares the
 method (`has_many`, `scope`) where Ruby ran Rails' own code for it, which the
 scorer counts as wrong. `--dead app lib plugins` drops 19 rows net, plugin
 methods the app does call.
+
+## DEC-902 — A route helper is answered by its route
+
+**Decided.** `posts_path` and `posts_url` are methods Rails generates, so no
+source defines them and each was a residue. A residue on `self`, on
+`url_helpers`, `main_app`, `helpers`, `view_context` or `h`, or on an engine's
+proxy (`billing.invoices_path`), whose name is a route's, is now answered by
+the line that draws the route, then the action a request to it runs. Of several
+verbs on one name it is the one a GET reaches, where there is one. Two route
+sets with one name are told apart by the proxy, then by which is drawn nearest
+the calling file, so an engine's own code means the engine's.
+
+**Read, not stored.** The routes files are read when a helper is asked about,
+from the editor's buffers where it has them: 10 ms, on mastodon and on
+discourse's 2,000-line file. A name depends on every `draw` and `concern`
+around it, which no one file's facts hold.
+
+**Names by Rails' own rule.** `Naming` follows the mapper's scope: its
+`scope_level`, `as`, `shallow_prefix` and parent resource. Checked by drawing
+the same files with ActionDispatch 8.1:
+
+| | names Rails draws | found | of those, wrong action or line |
+| --- | ---: | ---: | ---: |
+| mastodon | 565 | 565 | 0 |
+| discourse and its plugins | 832 | 826 | 0 |
+| 3,407 generated files | 62,984 | 62,984 | 0 |
+
+Discourse's six are written `get({ path => to }.merge(…))`, which Rails 8.2
+drops. Of 1,226 calls in mastodon of a name ending `_path` or `_url`, 976 were
+residues and 162 are; most of those are not routes (`account.inbox_url`).
+
+**Left:** routes a gem draws (`use_doorkeeper`), `polymorphic_path`, and a name
+built at runtime. `devise_for` is a table of Devise's own names, checked
+against its documentation only. `--refs` at a helper says which route makes it
+and points at the name's listing.
+
+**The gold set counts each as wrong**: what Ruby ran is Rails' own
+`route_set.rb`, for every route alike.

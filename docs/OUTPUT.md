@@ -100,7 +100,7 @@ They answer different questions; read them separately.
   `local:new`, `literal`, `sig`, `sig:param`, `sig:step`, `includer`,
   `rbi_dsl`, `super`, and `flow` for a variable; `view`, `sidecar` (a
   component's template, on the component), `controller`, `render` and
-  `rabl:object` in templates; `require` for a `require` string. `chain` means the receiver is a
+  `rabl:object` in templates; `route` for a route helper; `require` for a `require` string. `chain` means the receiver is a
   call whose method's return type is declared (`x.strip.downcase` with `x`
   typed); `chain:name` that its receiver was untyped, so every definition of
   that name was asked — `ambiguous` when some declare no return type. Ruby
@@ -171,6 +171,15 @@ answer). No `snapped_to` means the column hit the name. The string in
 snapped: it answers the shared group of that name. Nor is a symbol no rule
 reads as a method's name (`on: :create`, a hash key): `residue`,
 `under: symbol`.
+
+**Route helpers.** `posts_path` and `posts_url`, which Rails generates, are
+answered by the route that names them: `resolved_via: route`,
+`kind: declaration`, `defined_via` the call that draws it (`resources`,
+`get`), and `definition` the line of that call (`kind: route`), then the
+action a request to it runs, when the checkout defines one. Where several
+verbs share the name it is the first of `index`, `show`, `update`, `destroy`
+and `create` the route has. A method the source defines by that name is the
+answer instead.
 
 **`require` strings.** Anywhere in the string of a `require`,
 `require_relative`, `load` or `autoload`, quotes included, `--def` answers

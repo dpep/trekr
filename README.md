@@ -255,9 +255,8 @@ answer in them, and a helper or model method a view calls has that call.
   template that `extends` another lends it its object.
 
 A Haml template's `if`/`else` chain is read flat — each condition and
-branch a statement — and a `do` block binds its parameters inside it. Route helpers
-(`posts_path`) are residue, and Slim is not read (`--dead` says when a Slim
-view names a row). Measured against a runtime trace of
+branch a statement — and a `do` block binds its parameters inside it. Slim is
+not read (`--dead` says when a Slim view names a row). Measured against a runtime trace of
 mastodon's mailer templates, DEC-523.
 
 ## In Claude Code
@@ -375,9 +374,11 @@ to surprise you:
   class answers `residue` for such a name, never "no such method", and the
   string's own calls are still read.
 - Slim templates are not read (ERB, Haml and RABL are), and `refine` is
-  not modeled. In a view, route helpers (`posts_path`) are residue, and
-  every template sees every helper: `clear_helpers` and a controller's own
-  `helper` list are not modeled.
+  not modeled. Every template sees every helper: `clear_helpers` and a
+  controller's own `helper` list are not modeled.
+- A route helper (`posts_path`) is answered from the checkout's own
+  `config/routes.rb` files and what they `draw`. Routes a gem draws, and ones
+  named at runtime, are residue.
 
 ## Development
 

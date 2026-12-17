@@ -1,0 +1,25 @@
+# Rails generates `posts_path` from a route, so no source defines it and every
+# call was a residue. It is answered by the line that draws the route, then the
+# action a request to it runs, an inherited one too (DEC-902).
+def app/controllers/posts_controller.rb:3:17 status=resolved via=route kind=declaration defined_via=resources sites=config/routes.rb:2,app/controllers/application_controller.rb:6
+def app/controllers/posts_controller.rb:4:17 status=resolved via=route sites=config/routes.rb:2,app/controllers/posts_controller.rb:2
+def app/controllers/posts_controller.rb:5:17 status=resolved via=route sites=config/routes.rb:3,app/controllers/comments_controller.rb:2
+# No action: a redirect.
+def app/controllers/posts_controller.rb:6:17 status=resolved via=route defined_via=get sites=config/routes.rb:5
+# In a file the routes `draw`.
+def app/controllers/posts_controller.rb:7:17 status=resolved via=route sites=config/routes/admin.rb:2,app/controllers/admin/posts_controller.rb:2
+# An engine's, through its proxy.
+def app/controllers/posts_controller.rb:8:25 status=resolved via=route sites=engines/billing/config/routes.rb:2,engines/billing/app/controllers/billing/invoices_controller.rb:3
+# A method the source does define is that method.
+def app/controllers/posts_controller.rb:9:17 status=resolved owner=ApplicationController
+# A name no route has, and an object of its own that may have the method.
+def app/controllers/posts_controller.rb:10:17 status=residue
+def app/controllers/posts_controller.rb:11:23 status=residue
+def app/controllers/posts_controller.rb:12:42 status=resolved via=route sites=config/routes.rb:2,app/controllers/posts_controller.rb:2
+# An engine's code means the engine's own route, unless it says `main_app`.
+def engines/billing/app/controllers/billing/invoices_controller.rb:4:7 status=resolved via=route sites=engines/billing/config/routes.rb:3,engines/billing/app/controllers/billing/invoices_controller.rb:10
+def engines/billing/app/controllers/billing/invoices_controller.rb:5:16 status=resolved via=route sites=config/routes.rb:2,app/controllers/application_controller.rb:6
+def app/views/posts/show.html.erb:1:20 status=resolved via=route sites=config/routes.rb:2,app/controllers/application_controller.rb:6
+def spec/requests/posts_spec.rb:2:12 status=resolved via=route sites=config/routes.rb:2,app/controllers/application_controller.rb:6
+hover app/controllers/posts_controller.rb:4:17 Declared by `resources` in
+hover app/controllers/posts_controller.rb:4:17 A request to it runs `PostsController#show`

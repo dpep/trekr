@@ -1866,11 +1866,23 @@ fn cmd_refs_at(
                 .map(|owner| (owner, query.singleton, query.name))
         }
         Some(crate::query::position::Under::Call(call)) => {
-            let answer = crate::resolve::method_at(&tree, &facts, &call, &relative);
+            let mut answer = crate::resolve::method_at(&tree, &facts, &call, &relative);
             let (name, singleton) = crate::resolve::asked_at(&tree, &call, &answer);
             // A call whose method trekr cannot place has no references to
             // narrow: say so, and point at the name's.
             let Some(owner) = answer.owner.clone() else {
+                let found =
+                    crate::query::def::method_answer(&tree, &files, &facts, &call, &relative);
+                if found.resolved_via.as_deref() == Some("route")
+                    && let Some(at) = found.sites.first()
+                {
+                    let path = shown(&at.site.path);
+                    answer.reason = Some(format!(
+                        "Rails makes `{name}` from the route at {path}:{}; no method of that \
+                         name is written",
+                        at.site.line
+                    ));
+                }
                 return refs_of_unplaced_call(out, written, &name, &answer);
             };
             Some((owner, singleton, name))

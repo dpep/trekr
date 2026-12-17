@@ -1,6 +1,7 @@
 # Each testbed input's stored facts, hashed, at the store version below.
 # Regenerate: UPDATE_GOLDEN=1 cargo test --lib extraction_matches_its_golden
 version 81
+erb tests/testbed/1058-a-route-helper-goes-to-its-route/app/views/posts/show.html.erb 5e6f51e250165b3e
 erb tests/testbed/315-dead-says-what-it-cannot-see/app/views/widgets/index.html.erb fb6993b57ce1afc0
 erb tests/testbed/430-a-view-or-a-script-references-a-constant/app/views/widgets/index.html.erb df75e9ccc30b1507
 erb tests/testbed/520-an-erb-templates-calls-are-call-sites/app/views/widgets/show.html.erb 7d61239ea66915a3
@@ -308,6 +309,15 @@ ruby tests/testbed/1056-an-ivar-set-in-another-file-of-its-class/app/widget_setu
 ruby tests/testbed/1057-a-mixin-sent-at-boot-is-an-edge/app/post.rb b32bc59c3950aaa8
 ruby tests/testbed/1057-a-mixin-sent-at-boot-is-an-edge/config/application.rb 9cd36a32cc207a84
 ruby tests/testbed/1057-a-mixin-sent-at-boot-is-an-edge/plugins/plugin.rb 87c96206ae39f5e6
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/app/controllers/admin/posts_controller.rb 1f658084760abf01
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/app/controllers/application_controller.rb 3197159e743e7524
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/app/controllers/comments_controller.rb 3675987110dbfc25
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/app/controllers/posts_controller.rb fc23aa55f38b1e41
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/config/routes.rb 1160054a78ddee04
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/config/routes/admin.rb 165113a7ba55f3c9
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/engines/billing/app/controllers/billing/invoices_controller.rb 633fb33198a2ee71
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/engines/billing/config/routes.rb 7b11088653a961f7
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/spec/requests/posts_spec.rb f84d12abf2a7fdb7
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b
@@ -380,7 +390,7 @@ ruby tests/testbed/344-a-route-reaches-a-controller-action/app/controllers/api/v
 ruby tests/testbed/344-a-route-reaches-a-controller-action/app/controllers/widgets_controller.rb 9d63a2b947dcd346
 ruby tests/testbed/344-a-route-reaches-a-controller-action/config/routes.rb cef3cfa9631297ca
 ruby tests/testbed/345-routes-not-all-read-are-said/app/controllers/widgets_controller.rb 42e7b553a7901961
-ruby tests/testbed/345-routes-not-all-read-are-said/config/routes.rb 06318b828ecb0d86
+ruby tests/testbed/345-routes-not-all-read-are-said/config/routes.rb 335b65e48c591ec6
 ruby tests/testbed/350-a-receivers-name-reaches-the-split-class-its-file-does/app/models/widget.rb 4ed48299e032debf
 ruby tests/testbed/350-a-receivers-name-reaches-the-split-class-its-file-does/app/services/remover.rb 28c8ab23eb54c51a
 ruby tests/testbed/350-a-receivers-name-reaches-the-split-class-its-file-does/scripts/bench/data.rb 98712e793aceafce
@@ -949,7 +959,7 @@ ruby tests/testbed/801-a-test-cases-test-method-is-run-by-its-runner/lib/widget.
 ruby tests/testbed/801-a-test-cases-test-method-is-run-by-its-runner/test/support.rb 292fc34d42aea06c
 ruby tests/testbed/801-a-test-cases-test-method-is-run-by-its-runner/test/widget_test.rb ab2ff94499b13237
 ruby tests/testbed/801-a-test-cases-test-method-is-run-by-its-runner/vendor/minitest/test.rb 55ef1f469f353d3a
-ruby tests/testbed/802-a-call-ruled-out-on-a-class-a-module-may-join-lowers-it/app/models/topic_query.rb 924cb0f54fa8f296
+ruby tests/testbed/802-a-call-ruled-out-on-a-class-a-module-may-join-lowers-it/app/models/topic_query.rb dcdf572ac6240a70
 ruby tests/testbed/802-a-call-ruled-out-on-a-class-a-module-may-join-lowers-it/config/application.rb 20ee429834700754
 ruby tests/testbed/805-a-test-method-runs-only-in-a-test-case/spec/widget_spec.rb 690d3cff349f744b
 ruby tests/testbed/805-a-test-method-runs-only-in-a-test-case/test/client_test.rb 9c89bb80be6e8c58

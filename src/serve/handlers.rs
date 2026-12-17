@@ -1929,9 +1929,9 @@ pub(super) fn landed(
 ) -> anyhow::Result<Result<Landed, String>> {
     use crate::tree::Status;
     let root = &located.root;
-    let tree = session.tree(root)?;
-    let answer = crate::resolve::method_at(tree, facts, call, &located.relative);
+    let answer = method_answer(session, located, facts, call)?;
     note(&answer);
+    let tree = session.tree(root)?;
     // An `X.new` lands on the `initialize` it runs (DEC-541): that is the
     // method to describe, not an `X#new` no class defines.
     let (name, _) = crate::resolve::asked_at(tree, call, &answer);
@@ -1949,6 +1949,9 @@ pub(super) fn landed(
         .filter(|method| method.name == *name)
         .map(|method| method.singleton);
     let caveat = match answer.status {
+        Status::Resolved if answer.resolved_via.as_deref() == Some("route") => {
+            answer.reason.map(|reason| format!("{reason}."))
+        }
         // Where the call really lands is the delegate; say so (DEC-211).
         _ if answer.resolved_via.as_deref() == Some("delegate") => {
             let reason = answer

@@ -1463,15 +1463,16 @@ time, and two of them only by some fronts:
    `runs_its_block_on_an_instance`), the methods Ruby calls by protocol
    (`refs::protocol_hook`), RSpec's vocabulary (`members.rs`).
 5. **Library conventions** (`src/cli/conventions.rs`,
-   `src/cli/dead_consts/ways.rs`, `src/cli/routes.rs`): what a library calls
-   by name — a Thor command, a Pundit policy, a route's action. Only `--dead`
-   reads them; `--refs` and the editor do not.
+   `src/cli/dead_consts/ways.rs`): what a library calls by name — a Thor
+   command, a Pundit policy. Only `--dead` reads them; `--refs` and the editor
+   do not. Routes (`src/query/routes.rs`) sit beneath both fronts: `--dead`
+   reads the actions they reach, and a definition the helpers they name
+   (DEC-902).
 6. **Templates** (`src/tree/views.rs`): which `self` a template runs on.
 
 Pick the earliest that can say it: a fact every front sees beats a rule one
-front applies. A route helper (`posts_path`) reaching `--def` or the editor
-starts by moving `cli/routes.rs` beneath both fronts, into `query/` or
-`tree/`: `tests/layers.rs` refuses the language server a module under `cli/`.
+front applies, and `tests/layers.rs` refuses the language server a module
+under `cli/`.
 
 **A framework DSL**, in this order, stopping at the first step that covers it:
 

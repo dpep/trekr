@@ -178,7 +178,7 @@
 798-refs-at-a-top-level-def 47d7acb704715a8e
 800-a-predicate-matcher-references-its-predicate 2a3743aa879449bf
 801-a-test-cases-test-method-is-run-by-its-runner 0721f1435305f8f4
-802-a-call-ruled-out-on-a-class-a-module-may-join-lowers-it 120a2462b31112c5
+802-a-call-ruled-out-on-a-class-a-module-may-join-lowers-it 677bcb53daf64bec
 805-a-test-method-runs-only-in-a-test-case c291c6afa6b672b1
 807-every-dispatch-by-name-lowers-its-file 3a28e122dd178b38
 808-a-suffix-shape-sent-by-name-lowers-its-receivers-methods 21294aca190ae33f
