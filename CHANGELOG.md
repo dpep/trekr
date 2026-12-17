@@ -15,9 +15,7 @@
   `Struct` or `Data` its members.
 - **Completion after `@` or `@@` offers the variables its class sets**: in the
   open file, the class's other files (64 at most) and its ancestors. In a view
-  template, those of the controllers that render it, its own action's first. A
-  `Struct.new do` or `class_methods do` block counts as the class around it, and a
-  `setup do` or `test do` block as the class body, as Go to Definition has it.
+  template, those of the controllers that render it, its own action's first.
 
 - **`include Singleton` is understood**: `Tags.instance` goes to the stdlib's
   method, and `Tags.instance.uri_for`, or a variable holding the instance, to
@@ -27,6 +25,11 @@
 
 ### Fixed
 
+- **An instance variable belongs to the object its block runs on**, for Go to
+  Definition, references, hover and completion. `@total` in a `Struct.new do`,
+  `Class.new do` or `class_methods do` block is not the surrounding class's,
+  and one set in `setup do`, `before do` or `before_action do` is the same
+  variable the class's methods and other tests read.
 - **A helper the specs mix in no longer answers for the app's calls.** Where
   `spec/support/` extended or prepended a module over a real method, every call
   in the app went to the helper, at confidence 1, and `--refs` excluded those

@@ -1172,7 +1172,7 @@ impl<'a> Extractor<'a> {
 
 /// A constant path exactly as written: `Foo`, `A::B`, `::Foo`. `None` when any
 /// segment is dynamic (`foo::Bar`) — there is no name to record.
-fn const_name(node: &Node<'_>) -> Option<String> {
+pub(crate) fn const_name(node: &Node<'_>) -> Option<String> {
     if let Some(read) = node.as_constant_read_node() {
         return String::from_utf8(read.name().as_slice().to_vec()).ok();
     }
@@ -1570,7 +1570,7 @@ fn const_defaults(node: &ruby_prism::DefNode<'_>) -> Vec<(String, String)> {
 }
 
 /// What `self` is in a block handed to this call, by Ruby's own table.
-fn block_self(call: &ruby_prism::CallNode<'_>) -> ruby::BlockSelf {
+pub(crate) fn block_self(call: &ruby_prism::CallNode<'_>) -> ruby::BlockSelf {
     let Some(name) = method_name(call) else {
         return ruby::BlockSelf::Unknown;
     };

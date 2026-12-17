@@ -19390,11 +19390,8 @@ caveat, and its keywords mark the list incomplete.
 typo. The files read are Go to Definition's (DEC-064), and a template's are
 its controllers' (DEC-522), what its action runs ranked first.
 
-**Known wrong, shared with Go to Definition.** Which object a variable is on is
-`vars::Owner`'s answer: a `Struct.new do` body counts as the class around it,
-and a `setup do` block as the class body, though Rails runs it on the
-instance. Completion shows those names unasked, where a click had to name
-them. The fix belongs in `vars`, and moves definition, references and hover.
+**Which object a variable is on** is `vars::Owner`'s answer, shared with Go to
+Definition (DEC-898).
 
 **The highlighted parameter is the one Ruby binds** in the list as it stands:
 required ones at both ends first, then optional, then the splat. So with
@@ -19453,3 +19450,29 @@ The method takes no parameters: DEC-392's rule, unchanged.
 asked the instance side for the name. The assignment already recorded which
 side it was written on; the typing now reads it.
 
+## DEC-898 — An instance variable is on the object its block runs on
+
+**Decided.** `vars` gave every instance variable to the class its line is
+written in. It now asks what the block around it runs on, from the same table
+calls use (`ruby::block_self`, DEC-645):
+
+- `Point = Struct.new(:x) do`, `Data.define`, `Class.new`: the class made, by
+  the constant it is assigned to, so `class Point` in another file is the same
+  object. Assigned to no constant, it is an object of its own.
+- `Widget.class_eval do`: Widget. `x.instance_eval do`: an object nothing here
+  names, never the one around it.
+- `class_methods do`: the concern's `ClassMethods`, as the module written out is.
+- A Rails callback's block, or its lambda: an instance.
+
+A **class variable** is not moved: Ruby looks one up where it is written.
+
+**Tests by name.** `setup`, `test`, `it`, `before`, `let` and their kin run on
+an instance too, through an `instance_exec` in minitest, ActiveSupport or
+shoulda. `vars` reads one file and no tree, so they are a list
+(`ruby::runs_in_a_test`), taken only in a class body or an RSpec group. It
+moves variables alone: a *call* in such a block is still placed by what its
+macro does with the block (DEC-260).
+
+**Left where they were.** An unnamed `Module.new do` is mostly mixed into the
+class around it, and `base.class_eval do` in a hook reopens the module's
+includer, so both stay with the class they are written in.

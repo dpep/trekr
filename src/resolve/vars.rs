@@ -10,6 +10,8 @@
 //! each one with its written nesting and whether `self` is the class or an
 //! instance there; which files make up the class is the session's question.
 
+use crate::core::ruby::{BlockSelf, runs_in_a_test};
+use crate::extract::{block_self, const_name};
 use ruby_prism::{Node, Visit};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -278,7 +280,13 @@ struct Walker<'s> {
     loop_seq: usize,
     /// Each block body's occurrences, in the order the blocks close.
     blocks: Vec<Range<usize>>,
+    /// The classes and modules around, which a class variable belongs to.
     nesting: Vec<String>,
+    /// The class whose objects an instance variable is on, where a block made
+    /// it or runs as it: `Point = Struct.new(:x) do`. `nesting` elsewhere.
+    object: Option<Vec<String>>,
+    /// The constant the call about to be visited is assigned to.
+    naming: Option<String>,
     /// Inside `class << self`.
     eigen: bool,
     /// The enclosing method and whether it is a singleton one.
@@ -304,6 +312,8 @@ impl<'s> Walker<'s> {
             loop_seq: 0,
             blocks: Vec::new(),
             nesting: Vec::new(),
+            object: None,
+            naming: None,
             eigen: false,
             method: None,
             binding: Binding::Assign,
@@ -333,10 +343,17 @@ impl<'s> Walker<'s> {
         var
     }
 
-    fn owner_id(&mut self, singleton: bool) -> u32 {
-        let owner = Owner {
-            nesting: self.nesting.clone(),
-            singleton,
+    fn owner_id(&mut self, sigil: Sigil, singleton: bool) -> u32 {
+        // A class variable is shared by the class and its instances alike.
+        let owner = match &self.object {
+            Some(object) if sigil == Sigil::Instance => Owner {
+                nesting: object.clone(),
+                singleton,
+            },
+            _ => Owner {
+                nesting: self.nesting.clone(),
+                singleton: sigil == Sigil::Instance && singleton,
+            },
         };
         let next = self.owners.len() as u32;
         *self.owner_ids.entry(owner.clone()).or_insert_with(|| {
@@ -415,8 +432,7 @@ impl<'s> Walker<'s> {
         singleton: bool,
     ) -> &mut Occurrence {
         let name = String::from_utf8_lossy(name).into_owned();
-        // A class variable is shared by the class and its instances alike.
-        let owner = self.owner_id(sigil == Sigil::Instance && singleton);
+        let owner = self.owner_id(sigil, singleton);
         let next = self.vars.len() as u32;
         let var = *self
             .vars
@@ -553,9 +569,17 @@ impl<'pr> Visit<'pr> for Walker<'_> {
     }
 
     fn visit_class_node(&mut self, node: &ruby_prism::ClassNode<'pr>) {
-        self.visit_opt(node.superclass());
         let path = node.constant_path().location();
         let name = self.text(path.start_offset()..path.end_offset());
+        // `class Point < Struct.new(:x) do`: one object, whichever class of
+        // the two a method is written in.
+        if node
+            .superclass()
+            .is_some_and(|s| s.as_call_node().is_some())
+        {
+            self.naming = Some(name.clone());
+        }
+        self.visit_opt(node.superclass());
         self.enter_namespace(Some(name), false, node.body());
     }
 
@@ -591,7 +615,15 @@ impl<'pr> Visit<'pr> for Walker<'_> {
         self.block(node.parameters(), node.body());
     }
 
+    fn visit_constant_write_node(&mut self, node: &ruby_prism::ConstantWriteNode<'pr>) {
+        if node.value().as_call_node().is_some() {
+            self.naming = String::from_utf8(node.name().as_slice().to_vec()).ok();
+        }
+        self.visit(&node.value());
+    }
+
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode<'pr>) {
+        let naming = self.naming.take();
         let name = node.name().as_slice();
         let implicit = node.receiver().is_none_or(|r| r.as_self_node().is_some());
         let args: Vec<Node<'pr>> = node
@@ -640,6 +672,27 @@ impl<'pr> Visit<'pr> for Walker<'_> {
                 .unwrap_or_else(|| "define_method".into());
             let saved = self.method.replace((method, self.eigen));
             self.visit_block_node(&block);
+            self.method = saved;
+            return;
+        }
+        if let Some(block) = node.block().and_then(|b| b.as_block_node())
+            && let Some((object, eigen)) = self.block_object(node, naming)
+        {
+            self.visit_opt(node.receiver());
+            for arg in &args {
+                self.visit(arg);
+            }
+            // The block still sees the locals around it.
+            self.on_object(Some(object), eigen, |w| w.visit_block_node(&block));
+            return;
+        }
+        // A callback or a test runs on an instance, its lambdas too.
+        let runs = std::str::from_utf8(name).is_ok_and(runs_in_a_test)
+            || block_self(node) == BlockSelf::Instance;
+        if implicit && runs && self.method.is_none() {
+            let name = String::from_utf8_lossy(name).into_owned();
+            let saved = self.method.replace((name, self.eigen));
+            ruby_prism::visit_call_node(self, node);
             self.method = saved;
             return;
         }
@@ -1066,13 +1119,69 @@ impl Walker<'_> {
         if let Some(name) = name {
             self.nesting.insert(0, name);
         }
-        let saved_eigen = std::mem::replace(&mut self.eigen, eigen);
-        let saved_method = self.method.take();
-        self.fresh(|w| w.visit_opt(body));
-        self.method = saved_method;
-        self.eigen = saved_eigen;
+        // `class << self` keeps the object a block around it made.
+        let object = self.object.clone().filter(|_| !pushed);
+        self.on_object(object, eigen, |w| w.fresh(|w| w.visit_opt(body)));
         if pushed {
             self.nesting.remove(0);
+        }
+    }
+
+    /// Runs `f` as a body of `object`'s class, or of the nesting's.
+    fn on_object(&mut self, object: Option<Vec<String>>, eigen: bool, f: impl FnOnce(&mut Self)) {
+        let object = std::mem::replace(&mut self.object, object);
+        let eigen = std::mem::replace(&mut self.eigen, eigen);
+        let method = self.method.take();
+        f(self);
+        self.method = method;
+        self.eigen = eigen;
+        self.object = object;
+    }
+
+    /// `name`, as the class around names it.
+    fn nested(&self, name: String) -> Vec<String> {
+        let around = self.object.as_ref().unwrap_or(&self.nesting);
+        std::iter::once(name)
+            .chain(around.iter().cloned())
+            .collect()
+    }
+
+    /// The object a call's block runs on, when that is not the `self` around
+    /// it: the class, and whether a `def` there is the class's own method.
+    fn block_object(
+        &self,
+        node: &ruby_prism::CallNode<'_>,
+        naming: Option<String>,
+    ) -> Option<(Vec<String>, bool)> {
+        let name = node.name().as_slice();
+        let constant = node.receiver().and_then(|r| const_name(&r));
+        // No constant is spelled so: an object this file alone knows.
+        let unnamed = || vec![format!("<block at {}>", node.location().start_offset())];
+        match block_self(node) {
+            BlockSelf::Made => match naming {
+                Some(name) => Some((self.nested(name), false)),
+                // An unnamed module is mostly mixed into the class around it.
+                None if constant.as_deref() == Some("Module") => None,
+                None => Some((unnamed(), false)),
+            },
+            BlockSelf::Receiver => {
+                let instance = name.starts_with(b"instance_");
+                match constant {
+                    Some(constant) => Some((self.nested(constant), instance)),
+                    // `base.class_eval do` in a module's hook: its includer,
+                    // whose instances are the module's too.
+                    None => instance.then(|| (unnamed(), true)),
+                }
+            }
+            _ if name == b"class_methods"
+                && node.receiver().is_none()
+                && node.arguments().is_none()
+                && self.method.is_none()
+                && !self.nesting.is_empty() =>
+            {
+                Some((self.nested("ClassMethods".to_string()), false))
+            }
+            _ => None,
         }
     }
 
@@ -1222,6 +1331,58 @@ mod tests {
         let src = "x = 1\ndef run\n  x\nend\n";
         let vars = analyze(src.as_bytes());
         assert!(vars.at(offset(src, 3, "x", 0)).is_none());
+    }
+
+    /// Every line that mentions the variable at the `nth` `name` of a line.
+    fn same_lines(src: &str, line: usize, name: &str) -> Vec<usize> {
+        let vars = analyze(src.as_bytes());
+        let at = vars.at(offset(src, line, name, 0)).unwrap();
+        let line_of = |o: &&Occurrence| src[..o.span.start].matches('\n').count() + 1;
+        vars.same(at).iter().map(line_of).collect()
+    }
+
+    #[test]
+    fn a_block_that_makes_a_class_has_its_own_variables() {
+        for made in ["Struct.new(:x)", "Class.new(Base)", "Data.define(:x)"] {
+            for named in ["Point = ", "x = "] {
+                let src = format!(
+                    "class Outer\n  def a = @x = 1\n  {named}{made} do\n    def b = @x = 2\n    def c = @x\n  end\n  def d = @x\nend\n"
+                );
+                assert_eq!(same_lines(&src, 2, "@x"), [2, 7], "{src}");
+                assert_eq!(same_lines(&src, 4, "@x"), [4, 5], "{src}");
+            }
+        }
+        // The class it names, and the class a constant written again opens.
+        let src = "class P < Struct.new(:x) do\n  def a = @x = 1\nend\n  def b = @x\nend\nQ = Struct.new(:x) do\n  def a = @x = 1\nend\nclass Q\n  def b = @x\nend\n";
+        assert_eq!(same_lines(src, 2, "@x"), [2, 4]);
+        assert_eq!(same_lines(src, 7, "@x"), [7, 10]);
+        // A class variable is where it is written, and a local still seen.
+        let src = "class O\n  @@n = 1\n  size = 2\n  P = Struct.new(:x) do\n    define_method(:a) { @@n + size }\n  end\nend\n";
+        assert_eq!(same_lines(src, 2, "@@n"), [2, 5]);
+        assert_eq!(same_lines(src, 3, "size"), [3, 5]);
+    }
+
+    #[test]
+    fn a_callbacks_or_a_tests_block_is_on_an_instance() {
+        let src = "class PostTest < ActiveSupport::TestCase\n  @post = 0\n  setup do\n    @post = 1\n  end\n  def helper = @post\n  test \"x\" do\n    [1].each { @post }\n  end\nend\n";
+        assert_eq!(same_lines(src, 4, "@post"), [4, 6, 8]);
+        assert_eq!(same_lines(src, 2, "@post"), [2]);
+        let src = "class C\n  before_action -> { @a = 1 }\n  before_action { @a = 2 }\n  def show = @a\nend\n";
+        assert_eq!(same_lines(src, 4, "@a"), [2, 3, 4]);
+        // RSpec's, with no class around them.
+        let src = "describe Post do\n  before { @a = 1 }\n  def a = @a\n  it { @a }\nend\n";
+        assert_eq!(same_lines(src, 4, "@a"), [2, 3, 4]);
+    }
+
+    #[test]
+    fn a_block_run_on_another_object_has_that_objects_variables() {
+        let src = "class A\n  def a\n    @x = 1\n    thing.instance_eval { @x = 2 }\n    B.class_eval do\n      def b = @x = 3\n    end\n    instance_eval { @x }\n  end\nend\n";
+        assert_eq!(same_lines(src, 3, "@x"), [3, 8]);
+        assert_eq!(same_lines(src, 4, "@x"), [4]);
+        assert_eq!(same_lines(src, 6, "@x"), [6]);
+        let src = "module M\n  extend ActiveSupport::Concern\n  class_methods do\n    def all = @all ||= []\n  end\n  module ClassMethods\n    def each = @all\n  end\n  def mine = @all\nend\n";
+        assert_eq!(same_lines(src, 4, "@all"), [4, 7]);
+        assert_eq!(same_lines(src, 9, "@all"), [9]);
     }
 
     #[test]
