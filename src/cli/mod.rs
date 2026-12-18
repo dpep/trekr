@@ -935,6 +935,10 @@ impl Rooting {
 /// any other path, or when the files cannot be written, which leaves the
 /// site rootless.
 fn core_file(path: &str) -> Option<(String, String)> {
+    // `core_dir` writes every stub out: not for a path that is none.
+    if !crate::tree::is_core(path) {
+        return None;
+    }
     let dir = crate::store::core_dir().ok()?;
     let (dir, file) = crate::tree::core_file_of(&dir, path)?;
     Some((dir.to_string_lossy().into_owned(), file))
