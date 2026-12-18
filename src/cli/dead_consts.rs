@@ -119,6 +119,29 @@ fn concern_class_methods(tree: &Tree, fqn: &str) -> bool {
     })
 }
 
+/// The classes a `const_get` sent to `self` may look in: each `self` may be
+/// when the call runs, and a class's subclasses, which its class methods
+/// run on too. `None` where the scope is not one the index knows.
+fn sent_to_self(
+    tree: &Tree,
+    facts: &crate::core::Facts,
+    call: &crate::core::Call,
+) -> Option<Vec<String>> {
+    let mut classes: Vec<String> = Vec::new();
+    for (class, _) in crate::resolve::self_is::self_is(tree, facts, call)?.classes(tree) {
+        let below = match tree.kind_of(&class) {
+            Some("class") => tree.includers_of(&class),
+            _ => Vec::new(),
+        };
+        for class in std::iter::once(class).chain(below) {
+            if !classes.contains(&class) {
+                classes.push(class);
+            }
+        }
+    }
+    Some(classes)
+}
+
 /// One declaration `--dead` weighs: its name, kind and first site in scope.
 struct Declared {
     fqn: String,
@@ -455,32 +478,39 @@ pub(super) fn dead_constants(
     }
     let mut named = Named::read(texts);
     // `const_get` looks in the class it is sent to and its ancestors; the
-    // top level, where it looks last, is already a shape of its own.
+    // top level, where it looks last, is already a shape of its own. Sent
+    // to `self`, the class is any `self` may be when it runs (DEC-904).
     for get in std::mem::take(&mut named.scoped_shapes) {
         let call = &get.facts.calls[get.call];
         let (shape, at) = (get.shape.as_str(), &get.at);
-        let class = match call
+        let classes = match call
             .recv_text
             .as_ref()
             .filter(|_| call.recv == RecvShape::Const)
         {
             // At the top of a file, `self` is `main`, an Object.
             None if call.nesting.is_empty() => continue,
-            None => tree.scope_fqn(&call.nesting),
+            None => sent_to_self(tree, &get.facts, call),
             Some(written) => tree
                 .resolve(written, &call.nesting)
                 .fqn
-                .and_then(|fqn| tree.namespace_named(&fqn)),
+                .and_then(|fqn| tree.namespace_named(&fqn))
+                .map(|class| vec![class]),
         };
         let top = |scope: &str| scope == "Object" || tree.inherits("Object", scope);
-        let scopes: Vec<String> = match class {
-            Some(class) => tree
-                .ancestors(&class)
-                .chain
-                .iter()
-                .filter(|scope| !top(scope))
-                .map(|scope| format!("{}::{shape}", crate::tree::public_name(scope)))
-                .collect(),
+        let scopes: Vec<String> = match classes {
+            Some(classes) => {
+                let mut scopes: Vec<String> = Vec::new();
+                for class in classes {
+                    for scope in tree.ancestors(&class).chain.iter().filter(|s| !top(s)) {
+                        let scoped = format!("{}::{shape}", crate::tree::public_name(scope));
+                        if !scopes.contains(&scoped) {
+                            scopes.push(scoped);
+                        }
+                    }
+                }
+                scopes
+            }
             None => vec![format!("*::{shape}")],
         };
         for scoped in scopes {

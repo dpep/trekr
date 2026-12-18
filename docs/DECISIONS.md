@@ -22,7 +22,7 @@ belongs to:
 | RSpec | 084, 087, 088, 090, 091, 092, 095, 096, 113, 114, 115, 120, 123, 124, 490, 491, 495, 497, 498, 499, 659 |
 | Views and templates | 360, 520, 521, 522, 523, 524, 525, 526, 630, 644, 658 |
 | `--refs` and the CLI's contract | 021, 024, 036, 059, 067, 073, 076, 080, 121, 122, 125, 135, 170, 204, 205, 230, 233, 250, 290, 563, 812, 855, 856, 870 |
-| `--dead` | 037, 038, 074, 315, 316, 343, 344, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 402, 403, 420, 421, 422, 450, 492, 493, 494, 496, 510, 540, 562, 620, 621, 631, 652, 654, 655, 657, 660, 661, 662, 663, 664, 665, 666, 670, 680, 690, 720, 721, 730, 750, 751, 760, 762, 770, 771, 772, 791, 792, 800, 801, 802, 803, 804, 805, 806, 807, 808, 809, 815, 816, 817, 818, 819, 820, 821, 822, 842, 843, 845, 846, 857, 858, 874, 875, 877, 880, 881, 887, 893 |
+| `--dead` | 037, 038, 074, 315, 316, 343, 344, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 402, 403, 420, 421, 422, 450, 492, 493, 494, 496, 510, 540, 562, 620, 621, 631, 652, 654, 655, 657, 660, 661, 662, 663, 664, 665, 666, 670, 680, 690, 720, 721, 730, 750, 751, 760, 762, 770, 771, 772, 791, 792, 800, 801, 802, 803, 804, 805, 806, 807, 808, 809, 815, 816, 817, 818, 819, 820, 821, 822, 842, 843, 845, 846, 857, 858, 874, 875, 877, 880, 881, 887, 893, 904 |
 | LSP and editors | 032, 034, 039, 040, 044, 045, 050, 052, 053, 056, 062, 064, 083, 167, 264, 275, 321, 322, 323, 330, 331, 332, 333, 443, 481, 511, 646, 810, 811, 836, 864, 865, 866, 867, 888 |
 | Scope and housekeeping | 030, 063, 640, 835, 838, 860, 863 |
 
@@ -19717,3 +19717,15 @@ questions: `--refs` missed the call in 145, now 0; `--def` named other owners
 than Ruby ran in 246, now 41. **Left:** those 41 are `--def` looking in the
 module's own chain before its holders', which a holder's prepend or an
 extend of a module that defines nothing ahead of it gets wrong.
+
+## DEC-904 — `const_get` on `self` looks wherever `self` runs
+
+**Decided.** `--dead` lowers a constant a `const_get("Kind#{n}")` may reach,
+in the class the call is sent to and its ancestors (DEC-363). Sent to
+`self`, the class was the one the call is written in, so `Base.kind` called
+as `Sub.kind("A")` left `Sub::KindA` clear, and so did a concern's
+`class_methods` method run on its includer. Now the classes are DEC-903's:
+what `self_is` says `self` may be, and a class's subclasses, which its class
+methods run on too, each with its ancestors. The shape's call is the one the
+file's parse holds, not a nesting copied from it, so the same rule answers
+both.

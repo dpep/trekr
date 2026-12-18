@@ -102,8 +102,11 @@
   `--refs` excluded it as no such method, and `--dead` called `k_a`
   unreferenced.
 - **`--dead` lowers a constant a computed name may reach**: the namespace a
-  `"Handlers::#{n}".constantize` goes through, and a constant of the class
-  that sends `const_get("Kind#{n}")`, or of its ancestors. Both were
+  `"Handlers::#{n}".constantize` goes through, and a constant of a class a
+  `const_get("Kind#{n}")` may be sent to, or of its ancestors. Sent to
+  `self`, that is any class `self` may be: the class a class method is
+  written in and its subclasses, a concern's includers in its
+  `class_methods`, a class that `extend`s the module. Both were
   `unreferenced`, clear.
 - **A route helper in the code of an engine that calls `isolate_namespace` is
   the engine's own**: a name only the app draws was answered there at 1.0,
