@@ -57,7 +57,8 @@
   method the source defines by the name comes first, and where nothing says
   `self` has the route helpers the answer is `ambiguous`. A mailer has only
   the `_url` helpers, as Rails gives it, so its `_path` call is residue
-  that says so. In `--json`:
+  that says so, unless it or a class or module above it includes
+  `url_helpers`. In `--json`:
   `resolved_via` is `route`, and so is the route's `kind`.
 - `--dead` reads more routes: those a literal list's `each` draws, a bare verb
   in a `namespace`, each path of `get :a, :b`, a `to:` that names only the

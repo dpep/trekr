@@ -1,0 +1,6 @@
+# A mailer has the `_path` helpers when a class above it or a module it
+# mixes in includes `url_helpers` (checked against actionmailer 8.1):
+# only its own file's include was read, so each was residue.
+def app/mailers/child_mailer.rb:3:5 status=resolved via=route
+def app/mailers/con_mailer.rb:5:5 status=resolved via=route
+def app/mailers/plain_mailer.rb:3:5 status=residue reason=_url

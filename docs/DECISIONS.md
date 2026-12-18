@@ -19650,8 +19650,8 @@ engine's controller under the app's `ApplicationController` has the engine's,
 then the app's; `isolate_namespace Admin` in `Shop::Engine` gives `Admin`'s
 controllers the engine's and `Shop`'s the app's. A mailer is given
 `RoutesHelpers.with(routes, false)`, the `_url` helpers alone, so its
-`_path` call is residue that names the route, unless its file includes
-`url_helpers`. Other code, a view or a
+`_path` call is residue that names the route, unless its file, a class
+above it or a module it mixes in includes `url_helpers`. Other code, a view or a
 helper, goes by where it is written: an isolated engine's has the engine's
 and not the app's, any other engine's the app's. An engine whose `isolate_namespace` is not
 in the checkout is taken for one that does not isolate.

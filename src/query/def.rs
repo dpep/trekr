@@ -55,7 +55,7 @@ fn route_answer(
             match subclassed(tree, answer) {
                 Some(class) => {
                     sets.extend(given_by_subclassing(tree, drawn, class));
-                    url_only = !given && mails(tree, class);
+                    url_only = !given && mails(tree, class) && !given_above(tree, files, class);
                 }
                 None => sets.push(Set::Here),
             }
@@ -200,6 +200,21 @@ fn subclassed<'a>(tree: &Tree, answer: &'a crate::resolve::MethodAnswer) -> Opti
     let is_one = ancestry.chain.iter().any(|a| hooked(a.as_str()))
         || ancestry.unresolved.iter().any(|a| hooked(a));
     (is_one && tree.kind_of(class) == Some("class")).then_some(class)
+}
+
+/// Does a class above `class`, or a module it mixes in, include
+/// `url_helpers` (`ApplicationMailer`, a concern), giving it `_path` too?
+fn given_above(tree: &Tree, files: &super::members::CheckoutFiles<'_>, class: &str) -> bool {
+    use crate::resolve::members::Files;
+    let chain = tree.ancestors(class);
+    files.calling("url_helpers").iter().any(|path| {
+        files.facts(path).is_some_and(|facts| {
+            given_url_helpers(&facts).any(|given| {
+                tree.scope_fqn(&given.nesting)
+                    .is_some_and(|scope| chain.chain.iter().any(|a| *a == scope))
+            })
+        })
+    })
 }
 
 /// Is `class` a mailer, which Rails gives its routes' `_url` helpers only?
