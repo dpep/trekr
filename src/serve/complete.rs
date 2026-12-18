@@ -110,7 +110,7 @@ impl Members {
             *counts.entry(method.name.clone()).or_default() += 1;
             let member = Member {
                 private: method.visibility == "private"
-                    || !singleton && ALWAYS_PRIVATE.contains(&method.name.as_str()),
+                    || crate::core::ruby::always_private(&method.name, singleton),
                 rbi: method.site.is_rbi(),
                 via: method.via.clone(),
                 name: method.name.clone(),
@@ -153,16 +153,6 @@ impl Members {
         }
     }
 }
-
-/// What Ruby makes private wherever an instance method of the name is
-/// defined (`rb_method_entry_make`).
-const ALWAYS_PRIVATE: [&str; 5] = [
-    "initialize",
-    "initialize_copy",
-    "initialize_dup",
-    "initialize_clone",
-    "respond_to_missing?",
-];
 
 /// How many classes that mix a module in lend their methods to a bare word
 /// in it. Past this the list is every class's, and says it is incomplete.

@@ -422,17 +422,10 @@ fn add_method(
 ) {
     let key = (singleton, name.to_string());
     // Implicitly private in Ruby whatever the section says.
-    let visibility = match name {
-        "initialize"
-        | "initialize_copy"
-        | "initialize_clone"
-        | "initialize_dup"
-        | "respond_to_missing?"
-            if !singleton =>
-        {
-            Vis::Private
-        }
-        _ => visibility,
+    let visibility = if crate::core::ruby::always_private(name, singleton) {
+        Vis::Private
+    } else {
+        visibility
     };
     match class.methods.get_mut(&key) {
         Some(existing) if overloading => {

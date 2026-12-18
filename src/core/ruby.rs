@@ -17,6 +17,19 @@ const EVALUATES: [&str; 6] = [
 /// ActiveSupport's `try(:x)`, which a `nil` receiver skips.
 pub(crate) const SENDS: [&str; 5] = ["send", "public_send", "__send__", "try", "try!"];
 
+/// Whether Ruby makes a method of the name private wherever it is defined:
+/// these instance methods are (`rb_method_entry_make`).
+pub(crate) fn always_private(name: &str, singleton: bool) -> bool {
+    const NAMES: [&str; 5] = [
+        "initialize",
+        "initialize_copy",
+        "initialize_dup",
+        "initialize_clone",
+        "respond_to_missing?",
+    ];
+    !singleton && NAMES.contains(&name)
+}
+
 /// Run a method by the name they are handed, now or later: `SENDS`, and
 /// `method`, whose answer is called.
 pub(crate) const BY_NAME: [&str; 7] = [
