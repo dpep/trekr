@@ -19998,9 +19998,9 @@ nothing here depends on a store digest being complete.
 **Layout**, in the snapshot's frame (magic, format, key, length, checksum —
 now `tree/frame.rs`, shared): the modules some class holds, sorted by name,
 binary-searched; each one's holders as a range of snapshot name ids, ascending
-(the key includes the snapshot's, so the ids are that snapshot's); the
-modules every class holds (Class's ancestry, on the class side), listed with
-none; and every class. Modules are named, not numbered: an id would hold only
+(the key includes the snapshot's, so the ids are that snapshot's) — or, for
+a module more than half the classes hold, the classes that do not, with the
+module named in a complement list; and every class. Modules are named, not numbered: an id would hold only
 if every module a chain names were a snapshot name.
 
 **Lifecycle, the snapshot's.** Written temp → fsync → rename, so racing
@@ -20076,8 +20076,18 @@ Topic#title` on discourse and `Persistence#save` on rails.
 Files, includers + extenders (snapshot): graphql 0.27 + 0.11 MB (2.2), rails
 1.6 + 0.49 (5.3), discourse 1.7 + 0.37 (7.8), 32k classes 1.9 + 0.13 (3.4).
 The 32k app's includers are mostly Object, Kernel and BasicObject listed for
-every class; listing those as `every` on the instance side too would halve
-it, and is not done.
+every class.
+
+**Addendum: the complement.** A module more than half the classes hold lists
+the classes that do not hold it (format 2). This replaced an `every` list
+kept for the class side alone (Class's ancestry), which no module could join
+on the instance side: Object does not hold itself, nor BasicObject anything.
+One rule covers both sides, and the expectation it replaced, with its
+rebuild when a class lacked one, is gone. Includers files (MB, base →
+complement): graphql 0.27 → 0.14, rails 1.64 → 0.98, discourse 1.74 →
+0.59, 32k classes 1.91 → 1.39; discourse's extenders 0.37 → 0.29, the
+others unchanged. `script/resources.py`, medians of 3 interleaved, load
+30–35: every query's instructions within ±2 %, stdout identical on all 25.
 
 ## DEC-923 — `call_name` is keyed by blob and name, with no rowid
 

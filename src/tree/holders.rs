@@ -17,10 +17,10 @@ use super::snapshot::Snapshot;
 use super::{Fqn, Names, SideWalks, Tree, public_name};
 use sha1::{Digest, Sha1};
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// Bumped whenever the layout below changes shape.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 const KIND: frame::Kind = frame::Kind {
     magic: b"trekrhld",
     format: FORMAT,
@@ -33,8 +33,9 @@ const NAME_OFFS: usize = 1;
 const HOLDER_OFFS: usize = 2;
 /// Snapshot name ids, ascending per module.
 const HOLDERS: usize = 3;
-/// The modules every class holds, by position, listed nowhere else.
-const EVERY: usize = 4;
+/// The modules, by position, whose ids in `HOLDERS` are the classes that do
+/// not hold them, ascending.
+const COMPLEMENT: usize = 4;
 /// Every class's snapshot name id, ascending.
 const CLASSES: usize = 5;
 
@@ -55,8 +56,8 @@ impl Side {
 }
 
 /// One side's index: every module some class holds on it, sorted by name,
-/// each with the snapshot name ids of its holders, ascending. A module
-/// every class holds is listed with none, and answers with all of them.
+/// each with the snapshot name ids of its holders, ascending — or, when
+/// fewer, of the classes that do not hold it.
 pub(super) struct Held {
     frame: Frame,
 }
@@ -103,16 +104,34 @@ impl Held {
             return Vec::new();
         };
         let f = &self.frame;
-        let every = (0..f.count(EVERY, 1)).any(|i| f.word(EVERY, i) as usize == at);
-        let (section, ids) = match every {
-            true => (CLASSES, 0..f.count(CLASSES, 1)),
-            false => (
-                HOLDERS,
-                f.word(HOLDER_OFFS, at) as usize..f.word(HOLDER_OFFS, at + 1) as usize,
-            ),
+        let listed = f.word(HOLDER_OFFS, at) as usize..f.word(HOLDER_OFFS, at + 1) as usize;
+        let mut listed = listed.map(|i| f.word(HOLDERS, i)).peekable();
+        let ids: Vec<u32> = match self.complemented(at) {
+            false => listed.collect(),
+            // Both ascending: skip each class the list names.
+            true => (0..f.count(CLASSES, 1))
+                .map(|i| f.word(CLASSES, i))
+                .filter(|&id| listed.next_if_eq(&id).is_none())
+                .collect(),
         };
-        ids.map(|i| names.fqn_of(f.word(section, i)).to_string())
+        ids.into_iter()
+            .map(|id| names.fqn_of(id).to_string())
             .collect()
+    }
+
+    /// Does the module at `at` list the classes that do not hold it?
+    fn complemented(&self, at: usize) -> bool {
+        let f = &self.frame;
+        let (mut low, mut high) = (0, f.count(COMPLEMENT, 1));
+        while low < high {
+            let mid = low + (high - low) / 2;
+            match (f.word(COMPLEMENT, mid) as usize).cmp(&at) {
+                std::cmp::Ordering::Less => low = mid + 1,
+                std::cmp::Ordering::Greater => high = mid,
+                std::cmp::Ordering::Equal => return true,
+            }
+        }
+        false
     }
 }
 
@@ -139,7 +158,7 @@ impl Tree {
     pub(crate) fn includers_of(&self, module: &str) -> Vec<String> {
         self.includers
             .get_or_init(|| {
-                self.held(Side::Instance, Vec::new(), &|class| {
+                self.held(Side::Instance, &|class| {
                     self.ancestors(class)
                         .chain
                         .iter()
@@ -156,14 +175,12 @@ impl Tree {
     ///
     /// Each class side is walked and dropped, not memoized as a lookup's
     /// is: the index would hold them all. The walks share what each class
-    /// brings, since every subclass passes it. Class's ancestry is the tail
-    /// of every class's side, so it is not listed per class.
+    /// brings, since every subclass passes it.
     fn extenders_of(&self, module: &str) -> Vec<String> {
         self.extenders
             .get_or_init(|| {
-                let every = self.ancestors("Class").chain.clone();
                 let walks = RefCell::new(SideWalks::new(false, self.names.len()));
-                self.held(Side::Class, every, &|class| {
+                self.held(Side::Class, &|class| {
                     self.class_side_in(class, &mut walks.borrow_mut())
                         .into_iter()
                         .filter(|(_, singleton)| !singleton)
@@ -202,9 +219,9 @@ impl Tree {
 
     /// One side's index: mapped from beside the snapshot when a file there
     /// answers to its key, built and kept there otherwise.
-    fn held(&self, side: Side, every: Vec<Fqn>, holds: &dyn Fn(&str) -> Vec<Fqn>) -> Held {
+    fn held(&self, side: Side, holds: &dyn Fn(&str) -> Vec<Fqn>) -> Held {
         let key = self.held_key(side);
-        let build = || self.lay_out(every, holds, &key);
+        let build = || self.lay_out(holds, &key);
         match &self.beside {
             Some(beside) => beside.derived(side.name(), &key, Held::parse, build),
             None => {
@@ -249,60 +266,46 @@ impl Tree {
     /// flat. Only classes: resolving a module receiver to another module
     /// would just move the problem.
     ///
-    /// `every` names modules expected on every class's side, which go
-    /// unlisted. Should a class lack one, the index is built again listing
-    /// all, so the expectation saves space and never changes an answer.
-    fn lay_out(&self, every: Vec<Fqn>, holds: &dyn Fn(&str) -> Vec<Fqn>, key: &Key) -> Vec<u8> {
-        let classes: Vec<(u32, &str)> = self
+    /// A module most classes hold — Kernel on the instance side, Class's
+    /// ancestry on the class side — lists those that do not, the shorter.
+    fn lay_out(&self, holds: &dyn Fn(&str) -> Vec<Fqn>, key: &Key) -> Vec<u8> {
+        let classes: Vec<u32> = self
             .snapshot()
             .names()
             .filter(|name| name.kind() == "class")
-            .map(|name| (name.id(), name.fqn()))
+            .map(|name| name.id())
             .collect();
-        let every: HashSet<Fqn> = every.into_iter().collect();
         let mut by_module: HashMap<Fqn, Vec<u32>> = HashMap::new();
-        let mut found: HashSet<&Fqn> = HashSet::new();
-        for &(id, class) in &classes {
-            found.clear();
-            for module in holds(class) {
-                match every.get(&module) {
-                    Some(shared) => _ = found.insert(shared),
-                    None => by_module.entry(module).or_default().push(id),
-                }
-            }
-            if found.len() < every.len() {
-                return self.lay_out(Vec::new(), holds, key);
+        for &id in &classes {
+            for module in holds(self.snapshot().fqn_of(id)) {
+                by_module.entry(module).or_default().push(id);
             }
         }
-        // In class order already; a module both included and prepended is
-        // in a chain twice.
-        for ids in by_module.values_mut() {
-            ids.dedup();
-        }
-        let mut modules: Vec<(&str, Option<&Vec<u32>>)> = by_module
-            .iter()
-            .map(|(module, ids)| (module.as_str(), Some(ids)))
-            .chain(every.iter().map(|module| (module.as_str(), None)))
-            .collect();
-        modules.sort_unstable_by(|a, b| a.0.cmp(b.0));
+        let mut modules: Vec<(Fqn, Vec<u32>)> = by_module.into_iter().collect();
+        modules.sort_unstable_by(|a, b| a.0.cmp(&b.0));
         let mut names = Vec::new();
         let (mut name_offs, mut holder_offs) = (vec![0], vec![0]);
-        let (mut holders, mut listed_nowhere) = (Vec::new(), Vec::new());
-        for (at, (module, ids)) in modules.into_iter().enumerate() {
+        let (mut holders, mut complement) = (Vec::new(), Vec::new());
+        for (at, (module, mut ids)) in modules.into_iter().enumerate() {
+            // In class order already; a module both included and prepended
+            // is in a chain twice.
+            ids.dedup();
             names.extend_from_slice(module.as_bytes());
             name_offs.push(offset(names.len()));
-            match ids {
-                Some(ids) => holders.extend(ids),
-                None => listed_nowhere.push(offset(at)),
+            if ids.len() * 2 > classes.len() {
+                let mut held = ids.into_iter().peekable();
+                holders.extend(classes.iter().filter(|&&id| held.next_if_eq(&id).is_none()));
+                complement.push(offset(at));
+            } else {
+                holders.extend(ids);
             }
             holder_offs.push(offset(holders.len()));
         }
-        let ids: Vec<u32> = classes.iter().map(|&(id, _)| id).collect();
         frame::encode(
             &KIND,
             key,
             &names,
-            &[&name_offs, &holder_offs, &holders, &listed_nowhere, &ids],
+            &[&name_offs, &holder_offs, &holders, &complement, &classes],
         )
     }
 
@@ -327,7 +330,7 @@ mod tests {
     #![allow(clippy::disallowed_methods, reason = "a test reads its own fixtures")]
 
     use super::*;
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, HashSet};
     use std::path::{Path, PathBuf};
 
     fn ruby_files(dir: &Path, found: &mut Vec<PathBuf>) {
@@ -548,8 +551,8 @@ mod tests {
                 }
             }
             assert!(
-                new.frame.count(EVERY, 1) > 0,
-                "{}: Class's ancestry listed",
+                new.frame.count(COMPLEMENT, 1) > 0,
+                "{}: Class's ancestry listed by the classes without it",
                 case.display()
             );
             modules_checked += matches(&case, new, &tree, &old, |m| tree.extenders_of(m));

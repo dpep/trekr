@@ -388,7 +388,7 @@ built by the first query that needs it and mapped by every later one. The key
 is the snapshot's plus this tree's placed macro mixins and the index's code,
 computed in the process that asks: placing a macro mixin reads method lookups
 and body calls, which the snapshot's key leaves out, so a key over the placed
-edges is fresh by construction, whatever a store digest covers. Modules are sorted names, holders snapshot name ids. A
+edges is fresh by construction, whatever a store digest covers. Modules are sorted names, holders snapshot name ids; a module most classes hold lists those that do not. A
 new snapshot retires the files named from its predecessor, and `--gc` keeps
 only those whose snapshot key is live. Macro-mixin and dynamic-marker
 placement are not kept: their only cheap key is the LSP's stamp, which is as
