@@ -113,6 +113,8 @@ enum MixinKind {
 struct Mixin {
     kind: MixinKind,
     target: Target,
+    /// Written in an `.rbi` (DEC-937).
+    rbi: bool,
 }
 
 /// An edge a module's hook sends to whatever mixes the module in by `how`.
@@ -250,12 +252,13 @@ impl<'a> EntryRef<'a> {
         }
     }
 
-    fn mixins(self) -> Vec<(MixinKind, Written<'a>)> {
+    /// Each include and prepend, and whether an `.rbi` wrote it.
+    fn mixins(self) -> Vec<(MixinKind, Written<'a>, bool)> {
         match self {
             EntryRef::Building(e) => e
                 .mixins
                 .iter()
-                .map(|m| (m.kind, m.target.written()))
+                .map(|m| (m.kind, m.target.written(), m.rbi))
                 .collect(),
             EntryRef::Frozen(n) => n.mixins(),
         }
@@ -731,9 +734,10 @@ impl Serialize for Fqn {
     }
 }
 
-/// A class's includes and prepends, in source order, and each `extend` with how
-/// many of those were written before it.
-type MixedIn<'a> = (Vec<(MixinKind, Written<'a>)>, Vec<(u32, Written<'a>)>);
+/// A class's includes and prepends, in source order, each with whether an
+/// `.rbi` wrote it, and each `extend` with how many of those were written
+/// before it.
+type MixedIn<'a> = (Vec<(MixinKind, Written<'a>, bool)>, Vec<(u32, Written<'a>)>);
 
 /// A linearized ancestor chain, and how much of it we could actually build.
 #[derive(Debug, Default)]
@@ -1708,14 +1712,17 @@ impl Tree {
                     continue;
                 }
                 let entry = tree.names.building().entry(owner).or_default();
+                let rbi = edge.path.ends_with(".rbi");
                 match edge.relation.as_str() {
                     "prepend" => entry.mixins.push(Mixin {
                         kind: MixinKind::Prepend,
                         target: target.clone(),
+                        rbi,
                     }),
                     "include" => entry.mixins.push(Mixin {
                         kind: MixinKind::Include,
                         target: target.clone(),
+                        rbi,
                     }),
                     "extend" => entry
                         .extends
@@ -1840,7 +1847,11 @@ impl Tree {
                         }
                         _ => continue,
                     };
-                    let mixin = Mixin { kind, target };
+                    let mixin = Mixin {
+                        kind,
+                        target,
+                        rbi: false,
+                    };
                     match after {
                         Some(at) => {
                             entry.mixins.insert(at, mixin);
@@ -2219,7 +2230,7 @@ impl Tree {
 
         // A concern leaves the concerns it includes to whoever includes it.
         let applies = !self.is_concern(fqn);
-        for (at, (kind, target)) in self.mixed_in(fqn).0.into_iter().enumerate() {
+        for (at, (kind, target, _)) in self.mixed_in(fqn).0.into_iter().enumerate() {
             let Some(module) = self.mixed_module(&target, out) else {
                 continue;
             };
@@ -2279,7 +2290,7 @@ impl Tree {
         }
         let (mut prepends, mut includes) = (Vec::new(), Vec::new());
         let mut held: Vec<String> = Vec::new();
-        for (kind, target) in self.mixed_in(concern).0 {
+        for (kind, target, _) in self.mixed_in(concern).0 {
             let Some(module) = self.mixed_module(&target, out) else {
                 continue;
             };
@@ -4113,14 +4124,22 @@ impl Tree {
     fn mixed_in(&self, class: &str) -> MixedIn<'_> {
         let entry = self.names.get(class);
         let mut mixins = entry.map(EntryRef::mixins).unwrap_or_default();
+        if self.is_source_concern(class) {
+            mixins.retain(|(kind, target, rbi)| {
+                !rbi || *kind != MixinKind::Include
+                    || !self
+                        .resolve_lexical(target.name, &target.nesting)
+                        .is_some_and(|fqn| self.is_source_concern(&self.namespace_of(&fqn)))
+            });
+        }
         let mut extends = entry.map(EntryRef::extends).unwrap_or_default();
         for (relation, target) in self.macro_mixins.get(class).into_iter().flatten() {
             match relation {
                 crate::core::Relation::Include => {
-                    mixins.push((MixinKind::Include, target.written()))
+                    mixins.push((MixinKind::Include, target.written(), false))
                 }
                 crate::core::Relation::Prepend => {
-                    mixins.push((MixinKind::Prepend, target.written()))
+                    mixins.push((MixinKind::Prepend, target.written(), false))
                 }
                 crate::core::Relation::Extend => {
                     extends.push((mixins.len() as u32, target.written()))
@@ -4167,6 +4186,18 @@ impl Tree {
                     }
                 })
         })
+    }
+
+    /// A concern that real source writes. Tapioca writes what such a concern's
+    /// `included` block includes as the concern's own body include, which
+    /// would make it a Concern dependency; the source already places it
+    /// (DEC-937).
+    fn is_source_concern(&self, module_name: &str) -> bool {
+        self.is_concern(module_name)
+            && self
+                .names
+                .get(module_name)
+                .is_some_and(|entry| entry.sites().iter().any(|site| !site.is_rbi()))
     }
 
     /// A concern's nested `ClassMethods`, if this module is one.
@@ -5160,7 +5191,7 @@ impl Tree {
         let map = self.mixers.get_or_init(|| {
             let mut map: HashMap<String, Vec<String>> = HashMap::new();
             self.names.for_each(|fqn, entry| {
-                for (_, target) in entry.mixins() {
+                for (_, target, _) in entry.mixins() {
                     if let Some(found) = self.resolve_lexical(target.name, &target.nesting) {
                         map.entry(self.namespace_of(&found))
                             .or_default()

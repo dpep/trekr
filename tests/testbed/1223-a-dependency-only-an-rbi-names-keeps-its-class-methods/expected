@@ -1,0 +1,6 @@
+# Base has no RBI of its own, so only the include Scoping's `included`
+# block runs extends Base with Default's ClassMethods. The RBI's body
+# `include Default`, read as Scoping's own, put Default in the chain
+# first, and the block's include then found it there and brought nothing.
+ancestors Base Base,Scoping::Default,Scoping
+def base.rb:5:5 status=resolved owner=Scoping::Default::ClassMethods

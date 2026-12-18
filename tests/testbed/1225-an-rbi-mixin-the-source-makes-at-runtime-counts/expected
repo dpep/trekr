@@ -1,0 +1,6 @@
+# Tapioca records mixins the source makes where the index cannot follow:
+# an `extend` inside a method, an `include` in a block run at boot. On a
+# class, even one real source writes, the RBI's mixins count.
+ancestors Widget Widget,Tracking,Object
+def widget.rb:7:5 status=resolved owner=Tracking
+def widget.rb:13:8 status=resolved owner=SafeInit

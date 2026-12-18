@@ -20216,6 +20216,59 @@ times as a candidate.
 ambiguous-wrong → correct (`set_callback` ×4, `time_value.rb:14`), none
 moved the other way.
 
+## DEC-937 — An RBI's include of one source concern in another is no dependency
+
+*Extends DEC-019 to mixins.*
+
+**Decided.** In a module that real source writes as an
+`ActiveSupport::Concern`, an `include` that only an `.rbi` writes, of
+another concern real source writes, is not one of its mixins. Every other
+RBI mixin counts as before: on a class, on a module only an RBI writes,
+of a module that is no concern, and every `extend` and `prepend`. Whether
+a module is a concern is the tree's `is_concern` (DEC-903); a mixin
+carries whether an `.rbi` wrote it.
+
+**Why.** Tapioca writes the includes a concern's `included` block makes as
+body includes of the concern: `module ActiveRecord::Scoping; include
+::ActiveRecord::Scoping::Default; end`. Read as the concern's own, the
+include is a Concern dependency, which goes in *before* the concern, so
+`Scoping::ClassMethods` sat ahead of `Default::ClassMethods`, the reverse
+of Ruby. The source's `included` block already places the include where
+Ruby does, so the RBI says nothing the tree lacks.
+
+**Measured**, widget_shop gold, 3,150 sites: `scope_attributes?` at
+`core.rb:272` and `:283`, and `dangerous_attribute_method?` at
+`enum.rb:398`, wrong at confidence 1.0 → correct. No other site moved,
+in verdict, status or confidence. `fuzz_mixins.py` (no RBIs), seeds 1
+and 2 × 200: 41 and 37 wrong, as before.
+
+**Rejected.**
+- *An RBI include is never a Concern dependency, and counts as a plain
+  include.* It fixes the three sites when the includer's own RBI also
+  writes Tapioca's `extend`s of each `ClassMethods`, and only then. In a
+  class with no RBI, the plain include put `Default` in `Scoping`'s own
+  chain, so the `included` block's include found it there and brought
+  nothing: `Default::ClassMethods` left the class side, and a method only
+  it defines went from resolved to residue (testbed 1223).
+- *Real source wins the chain: drop every RBI mixin of a module real
+  source writes.* Gains the same 3 sites and loses 13, each a mixin
+  Tapioca saw that the source makes where the index cannot follow:
+  `extend Concurrent::Synchronization::SafeInitialization` from inside
+  `safe_initialization!` (5 sites of `new` correct → wrong at 1.0),
+  solid_queue's `include ActiveJob::ConcurrencyControls` from an
+  `on_load` inside an engine `initializer` (5 `class_attribute` sites →
+  residue), and `include Helpers::AcceptsMultiparameterTime.new`, a
+  `Module` subclass whose `initialize` includes `InstanceMethods` (3
+  sites lost, one to a confident wrong answer). On a class, an RBI's
+  mixin is often the only evidence there is (testbed 1225).
+
+**Reverses if** a concern's RBI include proves to be the only evidence
+of a dependency the source makes dynamically, which the rule would drop.
+Reading such an include as an `included`-block include on the includer
+is the alternative to measure then.
+
+Tests: testbed 1222–1226.
+
 ## DEC-931 — A measurement script keeps out of the usage counts
 
 **Decided.** Every `script/*.py` that runs trekr sets `TREKR_USAGE=off`

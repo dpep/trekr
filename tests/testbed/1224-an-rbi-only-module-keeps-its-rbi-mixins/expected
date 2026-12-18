@@ -1,0 +1,4 @@
+# Only an RBI writes Kit::Helpers, so its RBI include is all there is to
+# say what it mixes in, and it counts.
+ancestors Widget Widget,Kit::Helpers,Kit::Formatting
+def widget.rb:5:5 status=resolved owner=Kit::Formatting

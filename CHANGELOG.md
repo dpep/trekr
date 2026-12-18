@@ -16,6 +16,12 @@
 
 ### Fixed
 
+- **A concern's class methods come in the order Ruby gives them when a
+  Sorbet RBI writes what its `included` block includes**: Tapioca writes
+  `include ::ActiveRecord::Scoping::Default` in `ActiveRecord::Scoping`,
+  which was read as a Concern dependency, so `scope_attributes?` answered
+  `Scoping::ClassMethods`, confidently, where Ruby runs
+  `Scoping::Default::ClassMethods`. The index is rebuilt on the first run.
 - **The language server rebuilds its tree when a class macro is swapped
   for another in place**: `acts_as_tracked` saved as `acts_as_audited` on
   the same line changes what the class mixes in, where it kept answering

@@ -1,0 +1,7 @@
+# Tapioca writes the includes a concern's `included` block makes as body
+# includes in its RBI. Read as a Concern dependency, Default went in
+# before Scoping and its ClassMethods behind Scoping's, the reverse of Ruby.
+# Real source writes Scoping, so its chain is the source's.
+ancestors Base Base,Scoping::Default,Scoping
+def base.rb:5:5 status=resolved owner=Scoping::Default::ClassMethods
+def base.rb:9:16 status=resolved owner=Scoping::Default::ClassMethods

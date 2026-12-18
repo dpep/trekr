@@ -1,0 +1,5 @@
+# A concern that source says includes a concern still makes it a Concern
+# dependency when an RBI writes the same include: Api goes in first, so
+# Admin's ClassMethods are ahead of Api's.
+ancestors Console Console,Admin,Api
+def concerns.rb:22:5 status=resolved owner=Admin::ClassMethods

@@ -16,7 +16,7 @@ use super::{Entry, MixinKind, Site, Target, Written};
 use std::collections::HashMap;
 
 /// Bumped whenever the layout below changes shape.
-pub(super) const FORMAT: u32 = 3;
+pub(super) const FORMAT: u32 = 4;
 const KIND: frame::Kind = frame::Kind {
     magic: b"trekrtre",
     format: FORMAT,
@@ -41,8 +41,11 @@ const SECTIONS: usize = 10;
 const NAME_WORDS: usize = 10;
 /// A site: path, line, col, kind.
 const SITE_WORDS: usize = 4;
-/// A mixin: kind (0 prepend, 1 include), target.
+/// A mixin: kind (0 prepend, 1 include; plus 2 when an `.rbi` wrote it),
+/// target.
 const MIXIN_WORDS: usize = 2;
+/// A mixin kind's bit for one an `.rbi` wrote.
+const RBI: u32 = 2;
 /// A singleton mixin: kind (0 extend, 1 singleton prepend), target, and for
 /// an extend how many mixins were written before it.
 const EXTEND_WORDS: usize = 3;
@@ -197,15 +200,17 @@ impl<'a> NameRef<'a> {
             .collect()
     }
 
-    pub(super) fn mixins(self) -> Vec<(MixinKind, Written<'a>)> {
+    pub(super) fn mixins(self) -> Vec<(MixinKind, Written<'a>, bool)> {
         let s = self.snap;
         self.range(4)
             .map(|i| {
-                let kind = match s.word(MIXINS, i * MIXIN_WORDS) {
+                let word = s.word(MIXINS, i * MIXIN_WORDS);
+                let kind = match word & 1 {
                     0 => MixinKind::Prepend,
                     _ => MixinKind::Include,
                 };
-                (kind, s.target(s.word(MIXINS, i * MIXIN_WORDS + 1)))
+                let target = s.target(s.word(MIXINS, i * MIXIN_WORDS + 1));
+                (kind, target, word & RBI != 0)
             })
             .collect()
     }
@@ -255,7 +260,7 @@ pub(super) fn encode(names: &HashMap<String, Entry>, key: &Key) -> anyhow::Resul
             let kind = match mixin.kind {
                 MixinKind::Prepend => 0,
                 MixinKind::Include => 1,
-            };
+            } | if mixin.rbi { RBI } else { 0 };
             let target = w.target(&mixin.target.name, &mixin.target.nesting)?;
             w.mixins.extend([kind, target]);
         }
@@ -489,12 +494,12 @@ mod tests {
             let mixins: Vec<_> = got
                 .mixins()
                 .into_iter()
-                .map(|(k, t)| (k, read(t)))
+                .map(|(k, t, rbi)| (k, read(t), rbi))
                 .collect();
             let want: Vec<_> = entry
                 .mixins
                 .iter()
-                .map(|m| (m.kind, written(&m.target)))
+                .map(|m| (m.kind, written(&m.target), m.rbi))
                 .collect();
             assert_eq!(mixins, want, "{fqn}");
             let extends: Vec<_> = got

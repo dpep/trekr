@@ -258,7 +258,9 @@ Two things the blob layer cannot know, resolved here:
   whose own mixins name the module that way — an include right after the
   module, as Ruby inserts it — repeating for what they add until nothing new
   applies. A concern's `included do` sends its `include` and `prepend` the
-  same way (DEC-103).
+  same way (DEC-103). Tapioca writes those includes as the concern's own,
+  so an `.rbi`'s include of a source concern in a source concern is no
+  mixin of it (DEC-937).
 - **An `on_load` hook's mixins** (DEC-098). `ActiveSupport.run_load_hooks(
   :active_record, Base)` is an edge of relation `load_hooks`, owner `Base`
   (sent) or the class body it is written in (`self`), target the hook's name.
