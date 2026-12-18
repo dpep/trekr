@@ -20089,6 +20089,18 @@ complement): graphql 0.27 → 0.14, rails 1.64 → 0.98, discourse 1.74 →
 others unchanged. `script/resources.py`, medians of 3 interleaved, load
 30–35: every query's instructions within ±2 %, stdout identical on all 25.
 
+**Addendum: what the index answers besides.** `Held::holds` answers one
+class's membership by binary search, and `reaches_ahead` asks it before
+walking a holder's class side: graphql `--refs GraphQL::Query#context`
+1,803 → 1,707 M instructions. **Measured and not taken** (thread CPU per
+function, each `resources.py` query's second run):
+- **`brought_in` by merge or set**: at most 10 calls a query, and extenders
+  × includers was 0 on every corpus.
+- **`Held::of` returning ids, or `SelfIs::classes` memoized per `SelfIs`**:
+  under 0.3 % of CPU on every query but the 32k app's `--dead .` (1.5 %,
+  64k `includers_of` calls over distinct classes, which a per-`SelfIs`
+  memo would not share).
+
 ## DEC-923 — `call_name` is keyed by blob and name, with no rowid
 
 **Decided.** `call_name` is `WITHOUT ROWID` with `PRIMARY KEY (blob_id,
