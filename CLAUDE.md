@@ -148,6 +148,11 @@ brew unlink trekr   # …verify…   then:   brew link trekr
   `make gold-gem GEM=…`; the other engines are scored by `script/compare.py`
   against the same sites over LSP ([COMPARISON.md](docs/COMPARISON.md)), which
   shows the latest run only — a re-run replaces the tables; git keeps the old.
+- Cost is `script/resources.py run --bin base=OLD --bin new=NEW --out x.json`:
+  instructions, peak footprint and stdout hash per CLI query, an LSP session's
+  steady and peak footprint, and the store's bytes, per corpus, interleaved;
+  `script/resources.py compare BASE.json NEW.json` flags a move past 5 %. Not
+  in the gate.
 
 ## Landing changes
 
