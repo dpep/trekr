@@ -50,7 +50,12 @@ fn route_answer(
         let by_rails = !on_class && rails_gives_helpers(tree, answer, relative);
         let sure = given || by_rails;
         // What a class includes is all it has, unless Rails gave it the app's.
-        if by_rails || !given {
+        if by_rails {
+            match subclassed(tree, answer) {
+                Some(class) => sets.extend(given_by_subclassing(tree, drawn, class)),
+                None => sets.push(Set::Here),
+            }
+        } else if !given {
             sets.push(Set::Here);
         }
         let rivals = match sure {
@@ -162,6 +167,48 @@ fn route_answer(
         reason: (!reasons.is_empty()).then(|| reasons.join(". ")),
         ..answer.clone()
     })
+}
+
+/// The class at a call that Rails gives route helpers to as it is subclassed:
+/// a controller's or a mailer's.
+fn subclassed<'a>(tree: &Tree, answer: &'a crate::resolve::MethodAnswer) -> Option<&'a str> {
+    const HOOKED: [&str; 3] = [
+        "ActionController::Base",
+        "ActionController::API",
+        "ActionMailer::Base",
+    ];
+    let class = answer.receiver_type.as_deref()?;
+    let ancestry = tree.ancestors(class);
+    let hooked = |name: &str| HOOKED.contains(&name.trim_start_matches("::"));
+    let is_one = ancestry.chain.iter().any(|a| hooked(a.as_str()))
+        || ancestry.unresolved.iter().any(|a| hooked(a));
+    (is_one && tree.kind_of(class) == Some("class")).then_some(class)
+}
+
+/// The route sets an instance of `class` has: those each class from it up
+/// was given as it was subclassed, nearest first — the engine's for one in a
+/// namespace an engine isolates, else the app's (`RoutesHelpers.with`).
+fn given_by_subclassing<'r>(
+    tree: &Tree,
+    routes: &'r super::routes::Routes,
+    class: &str,
+) -> Vec<super::routes::Set<'r>> {
+    use super::routes::Set;
+    let mut sets = Vec::new();
+    for class in tree.superclass_chain(class) {
+        // Where the hook is defined, not a class it was handed.
+        if ["ActionController::", "ActionMailer::"]
+            .iter()
+            .any(|framework| class.starts_with(framework))
+        {
+            break;
+        }
+        let set = routes.isolating(&class).map_or(Set::App, Set::Engine);
+        if !sets.contains(&set) {
+            sets.push(set);
+        }
+    }
+    sets
 }
 
 /// The call a call is sent to what it returns: `url_helpers`, in

@@ -97,7 +97,10 @@
 - **A route helper in the code of an engine that calls `isolate_namespace` is
   the engine's own**: a name only the app draws was answered there at 1.0,
   where Rails raises `NoMethodError`; `main_app.` still reaches the app's. Any
-  other engine's code has the app's helpers.
+  other engine's code has the app's helpers. A controller has what Rails gives
+  its class and each above it: under the app's `ApplicationController` the
+  app's too, and `isolate_namespace Admin` gives the engine's to `Admin`'s
+  controllers and the app's to those of the engine's own module.
 - **A route helper drawn under conditions is `ambiguous` among the routes a
   booting app may draw**: both arms of an `if` (`if Rails.env.production?` …
   `else` …), a `case`, a ternary, a modifier `if`/`unless` pair, the right

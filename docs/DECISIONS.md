@@ -19642,11 +19642,15 @@ bound on 84 of 84.
 goes by the name it is mounted as, and `Billing::Engine.routes.url_helpers` is
 that engine's, called or included. A bare name is the set drawn nearest the
 calling file; an engine's is not offered to code outside the engine, nor one
-app's to another in the same repository. An engine's own code has the engine's
-only where the engine calls `isolate_namespace`, and then not the app's; any
-other engine's code has the app's, as Rails' `RoutesHelpers.with` gives a
-controller the helpers of the first module around it that isolates its
-namespace and the app's otherwise. An engine whose `isolate_namespace` is not
+app's to another in the same repository. Rails' `RoutesHelpers.with` gives a
+controller or mailer, as it is subclassed, the helpers of the first module
+around it that an engine isolates, and the app's otherwise; so an instance has
+those given to its class and to each class above it, nearest first. An
+engine's controller under the app's `ApplicationController` has the engine's,
+then the app's; `isolate_namespace Admin` in `Shop::Engine` gives `Admin`'s
+controllers the engine's and `Shop`'s the app's. Other code, a view or a
+helper, goes by where it is written: an isolated engine's has the engine's
+and not the app's, any other engine's the app's. An engine whose `isolate_namespace` is not
 in the checkout is taken for one that does not isolate.
 
 **Read, not stored.** The routes files are read when a helper is asked about,

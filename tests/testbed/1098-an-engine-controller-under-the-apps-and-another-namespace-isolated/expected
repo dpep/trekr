@@ -1,0 +1,12 @@
+# Rails gives a controller, as it is subclassed, the helpers of the first
+# module around it that isolates its namespace, and the app's where none does
+# (`RoutesHelpers.with`). `isolate_namespace Admin` in `Shop::Engine` isolates
+# Admin, not Shop: Shop's controller has the app's, and Admin's the engine's.
+def engines/shop/app/controllers/shop/items_controller.rb:4:7 status=resolved via=route site=config/routes.rb:2
+def engines/shop/app/controllers/shop/items_controller.rb:5:7 status=residue reason=route
+def engines/shop/app/controllers/admin/items_controller.rb:4:7 status=residue reason=route
+def engines/shop/app/controllers/admin/items_controller.rb:5:7 status=resolved via=route site=engines/shop/config/routes.rb:2
+# An isolated engine's controller under the app's `ApplicationController` has
+# the engine's helpers, then the app's its superclass was given.
+def engines/blog/app/controllers/blog/posts_controller.rb:6:7 status=resolved via=route site=config/routes.rb:2
+def engines/blog/app/controllers/blog/posts_controller.rb:7:7 status=resolved via=route site=engines/blog/config/routes.rb:2

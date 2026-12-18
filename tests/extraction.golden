@@ -407,6 +407,15 @@ ruby tests/testbed/1096-a-route-name-given-later-or-drawn-after-and-or/app/contr
 ruby tests/testbed/1096-a-route-name-given-later-or-drawn-after-and-or/config/routes.rb 005fbd5bb434f0e2
 ruby tests/testbed/1097-a-route-name-both-arms-of-an-if-take-first/app/controllers/photos_controller.rb ce70536e3cb6e48a
 ruby tests/testbed/1097-a-route-name-both-arms-of-an-if-take-first/config/routes.rb 3c2fd0b909b4bd9c
+ruby tests/testbed/1098-an-engine-controller-under-the-apps-and-another-namespace-isolated/app/controllers/home_controller.rb b12cef8b083d62a7
+ruby tests/testbed/1098-an-engine-controller-under-the-apps-and-another-namespace-isolated/config/routes.rb 184db815b9821ad4
+ruby tests/testbed/1098-an-engine-controller-under-the-apps-and-another-namespace-isolated/engines/blog/app/controllers/blog/posts_controller.rb 32f5196a5d67c223
+ruby tests/testbed/1098-an-engine-controller-under-the-apps-and-another-namespace-isolated/engines/blog/config/routes.rb 12814aad936c68f5
+ruby tests/testbed/1098-an-engine-controller-under-the-apps-and-another-namespace-isolated/engines/blog/lib/blog/engine.rb dd26d6d5a02921ca
+ruby tests/testbed/1098-an-engine-controller-under-the-apps-and-another-namespace-isolated/engines/shop/app/controllers/admin/items_controller.rb 13283abab70c360c
+ruby tests/testbed/1098-an-engine-controller-under-the-apps-and-another-namespace-isolated/engines/shop/app/controllers/shop/items_controller.rb f11faeb156df1ba6
+ruby tests/testbed/1098-an-engine-controller-under-the-apps-and-another-namespace-isolated/engines/shop/config/routes.rb 095b8d73858f0cd5
+ruby tests/testbed/1098-an-engine-controller-under-the-apps-and-another-namespace-isolated/engines/shop/lib/shop/engine.rb 2c1f1914a69e488e
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b
