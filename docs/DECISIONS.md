@@ -19608,13 +19608,16 @@ runs. Of several verbs on one name it is the one a GET reaches, where there is
 one. Rails raises on a name `as:` gives twice and keeps the first of a name it
 makes up, so of the routes drawn with one name in one route set, the route is
 any a booting app may draw first: one that no earlier route is drawn
-alongside every time it is drawn, and, for a name given, no later one either.
+alongside every time it is drawn, nor a later route that gives the name by
+`as:`, since Rails raises on a name given that is already taken, whatever took
+it, and skips a name it makes up that is.
 A branch is an arm of an `if`, `unless`, `case` or ternary, followed through
 the `draw`s and `concerns` that lead to the route. Several
 are a choice made at boot (`Rails.env.production?`): the answer is
 `ambiguous`, the first, at one over their count, and the reason names the
 others' lines. `if V; get …, as: :x; end; get …, as: :x` is the second's: with
-`V` set Rails raises.
+`V` set Rails raises. So is `resources :x if V` followed by `get …, as: :x`,
+while `get …, as: :x if V` followed by `resources :x` is either.
 
 **Where the source defines nothing instead.** A shared group's includers are
 asked first, so a `let` by the name wins. On `self`, the answer is `resolved`

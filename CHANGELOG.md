@@ -102,8 +102,8 @@
   booting app may draw**: both arms of an `if` (`if Rails.env.production?` …
   `else` …), a `case`, a ternary, a modifier `if`/`unless` pair, a `draw` in
   each arm. The first was answered at 1.0 and the others never named. A name
-  given by `as:` under a condition and again under none is the second's,
-  since Rails raises on the first.
+  drawn under a condition and given by `as:` again under none is the
+  second's, since with the condition set Rails raises.
 - **`--dead` grades a namespace no surer than what it holds**: a module whose
   controllers a runtime-built `scope module:` may route to was `clear`, though
   deleting it deletes them. Its caveat names the constant it holds, which

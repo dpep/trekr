@@ -90,15 +90,16 @@ type Arm = (String, usize, usize);
 
 /// Of the routes drawn with one name in one route set, in the order drawn,
 /// those a run that boots may make the helper: one no earlier route is drawn
-/// whenever it is, and, for a name given, no later one either, since Rails
-/// raises on the second. A route drawn in no branch is drawn whenever any is.
+/// whenever it is, nor a later one that gives the name, since Rails raises on
+/// a name given that is taken (and skips a name it makes up). A route drawn
+/// in no branch is drawn whenever any is.
 fn may_name(drawn: &[&Helper]) -> Vec<usize> {
     let whenever = |of: &Helper, by: &Helper| of.arms.iter().all(|arm| by.arms.contains(arm));
     let may: Vec<usize> = (0..drawn.len())
         .filter(|&i| {
             let (before, after) = (&drawn[..i], &drawn[i + 1..]);
             !before.iter().any(|b| whenever(b, drawn[i]))
-                && !(drawn[i].given && after.iter().any(|a| whenever(a, drawn[i])))
+                && !after.iter().any(|a| a.given && whenever(a, drawn[i]))
         })
         .collect();
     // None, where Rails refuses whatever runs: the first, as written.
