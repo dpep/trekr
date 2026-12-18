@@ -1,0 +1,7 @@
+# A block handed to `class_eval` on anything but `self` may run on another
+# object: in a module's `def self.x`, `klass.class_eval { o_helper }` runs
+# on the includer, whose own `o_helper` wins. It was answered the module's
+# at 1.0, as if `self` were the module; the module's own call still is.
+def app/models/o.rb:4:24 status=ambiguous owner=O candidates=1 candidate1=OHost
+def app/models/o.rb:20:23 status=ambiguous owner=G candidates=1 candidate1=OHost
+def app/models/o.rb:10:5 status=resolved owner=O candidates=0

@@ -1,0 +1,4 @@
+# `module_eval` and `module_exec` are `class_eval`'s other names: a block
+# an `included` hook hands them on its parameter runs on the includer.
+def app/models/e.rb:3:25 status=resolved owner=EHost
+def app/models/e.rb:4:25 status=resolved owner=EHost

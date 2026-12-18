@@ -136,10 +136,7 @@ fn in_hook_block(facts: &Facts, call: &Call) -> bool {
         }
         if owner.recv == RecvShape::Local
             && base.is_some_and(|base| owner.recv_text.as_deref() == Some(base))
-            && matches!(
-                owner.name.as_str(),
-                "class_eval" | "class_exec" | "instance_eval" | "instance_exec"
-            )
+            && EVALUATORS.contains(&owner.name.as_str())
         {
             return true;
         }
@@ -179,8 +176,42 @@ fn enclosing_def<'f>(
 
 /// Is `self` at a call on it the module itself, which no includer
 /// inherits: nothing below it overrides what its singleton runs.
+/// Not in a block Ruby's own evaluators may run on another object.
 pub(crate) fn module_itself(tree: &Tree, facts: &Facts, call: &Call) -> bool {
     matches!(self_is(tree, facts, call), Some(SelfIs::Module { .. }))
+        && !in_evaluated_block(facts, call)
+}
+
+/// Ruby's ways to run a block with another `self`.
+const EVALUATORS: [&str; 6] = [
+    "class_eval",
+    "class_exec",
+    "module_eval",
+    "module_exec",
+    "instance_eval",
+    "instance_exec",
+];
+
+/// Is the call in a block an evaluator runs on something other than `self`?
+fn in_evaluated_block(facts: &Facts, call: &Call) -> bool {
+    owners(facts, call).any(|owner| {
+        !matches!(owner.recv, RecvShape::Implicit | RecvShape::SelfRecv)
+            && EVALUATORS.contains(&owner.name.as_str())
+    })
+}
+
+/// The calls whose blocks a call is written in, innermost first.
+fn owners<'f>(facts: &'f Facts, call: &'f Call) -> impl Iterator<Item = &'f Call> {
+    let mut current = call;
+    // Each step goes to an enclosing block, which is earlier in the file.
+    (0..facts.calls.len()).map_while(move |_| {
+        let at = current.block_owner?;
+        current = facts
+            .calls
+            .iter()
+            .find(|c| c.pos == at && c.recv != RecvShape::Symbol)?;
+        Some(current)
+    })
 }
 
 /// The module a class-side call's method was filed in, when the method is

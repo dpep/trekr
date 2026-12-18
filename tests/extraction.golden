@@ -456,6 +456,8 @@ ruby tests/testbed/1125-a-guessed-receiver-is-not-refused-for-certain/app.rb bf0
 ruby tests/testbed/1126-a-macros-methods-ignore-a-private-section/app.rb b418bb410f9a2da8
 ruby tests/testbed/1127-a-private-in-a-later-block-stays-there/app.rb f940a63b6d44f07c
 ruby tests/testbed/1128-a-protected-call-in-a-class-body-block/app.rb 0c0e40cb73aec09d
+ruby tests/testbed/1135-a-block-whose-self-may-change-is-no-modules-own/app/models/o.rb ee4f4591694c4dbb
+ruby tests/testbed/1136-a-hooks-module-eval-on-its-base-runs-on-the-includer/app/models/e.rb 7b19fd31679c5fec
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b
