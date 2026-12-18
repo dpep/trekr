@@ -392,12 +392,13 @@ pub(super) fn cmd_dead(out: Output, paths: &[PathBuf]) -> anyhow::Result<ExitCod
     .filter(|(n, _)| *n > 0)
     .map(|(n, what)| format!("{n} of them {what}"))
     .collect();
+    // The grades count every candidate, so they sit beside the total.
     println!(
-        "\n{} candidates in {scope} file(s): {} ({} clear, {} lower){}",
+        "\n{} candidates in {scope} file(s), {} clear and {} lower: {}{}",
         rows.len(),
-        tiers.join(", "),
         summary.confidence.clear,
         summary.confidence.lower,
+        tiers.join(", "),
         match of_them.is_empty() {
             true => String::new(),
             false => format!("; {}", of_them.join(", ")),

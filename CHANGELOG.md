@@ -116,6 +116,9 @@
   value of its path key, was read as no action, so `--def` stopped at the route and `--dead` called the
   action unreferenced.
 - **`render :edit` goes to the template**, not to the action of that name.
+- `--dead`'s closing line puts how many are clear and how many lower beside
+  the candidates they count (`7 candidates in 1 file(s), 6 clear and 1 lower:
+  4 unreferenced, …`), not after the last tier, where they read as its own.
 - A route helper's plain answer names the action it runs on a second line,
   and a helper no route makes says so, and where routes went unread. `--ancestors` says where the chain is
   cut by an ancestor trekr has not indexed, and `--dead` says why a single
