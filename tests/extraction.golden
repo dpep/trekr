@@ -458,6 +458,12 @@ ruby tests/testbed/1127-a-private-in-a-later-block-stays-there/app.rb f940a63b6d
 ruby tests/testbed/1128-a-protected-call-in-a-class-body-block/app.rb 0c0e40cb73aec09d
 ruby tests/testbed/1135-a-block-whose-self-may-change-is-no-modules-own/app/models/o.rb ee4f4591694c4dbb
 ruby tests/testbed/1136-a-hooks-module-eval-on-its-base-runs-on-the-includer/app/models/e.rb 7b19fd31679c5fec
+ruby tests/testbed/1137-only-an-include-of-url-helpers-gives-a-mailer-path-helpers/app/mailers/local_child.rb 45887dd3a2b5b9c4
+ruby tests/testbed/1137-only-an-include-of-url-helpers-gives-a-mailer-path-helpers/app/mailers/local_mailer.rb 050b629b23801f5b
+ruby tests/testbed/1137-only-an-include-of-url-helpers-gives-a-mailer-path-helpers/app/mailers/meth_child.rb 95af0c4f821f48e8
+ruby tests/testbed/1137-only-an-include-of-url-helpers-gives-a-mailer-path-helpers/app/mailers/meth_mailer.rb 7bd030a9ea25dbe1
+ruby tests/testbed/1137-only-an-include-of-url-helpers-gives-a-mailer-path-helpers/app/mailers/sib_a.rb 56540ef23b1e478c
+ruby tests/testbed/1137-only-an-include-of-url-helpers-gives-a-mailer-path-helpers/config/routes.rb 0d401872f247e3d6
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b

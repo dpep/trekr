@@ -1,0 +1,7 @@
+# Only an `include` of `url_helpers` in a class or module body gives a
+# mailer the `_path` helpers: one held in a local, or included in a method
+# nothing calls, does not, and Ruby raises NameError for `home_path`.
+def app/mailers/local_mailer.rb:8:5 status=residue reason=_url
+def app/mailers/local_child.rb:3:5 status=residue reason=_url
+def app/mailers/meth_child.rb:3:5 status=residue reason=_url
+def app/mailers/sib_a.rb:5:5 status=resolved via=route

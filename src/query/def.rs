@@ -277,19 +277,27 @@ fn url_helpers_of<'f>(
     }
 }
 
-/// The `url_helpers` a file hands to something, an `include` mostly: not those
-/// it calls a helper on.
+/// The `url_helpers` a file includes in a class or module body: not one a
+/// local holds, nor one a method includes when it runs.
 fn given_url_helpers(facts: &Facts) -> impl Iterator<Item = &crate::core::Call> {
-    let called = |at: Pos| {
-        facts
-            .calls
-            .iter()
-            .any(|c| matches!(&c.recv_value, Some(crate::core::RecvValue::Call(on)) if *on == at))
+    use crate::core::RecvShape;
+    let in_method = |line: u32| {
+        facts.defs.iter().any(|def| {
+            def.kind == crate::core::Kind::Method && (def.pos.line..=def.end_line).contains(&line)
+        })
+    };
+    let included = move |given: &crate::core::Call| {
+        facts.calls.iter().any(|mixin| {
+            matches!(mixin.name.as_str(), "include" | "prepend")
+                && matches!(mixin.recv, RecvShape::Implicit | RecvShape::SelfRecv)
+                && mixin.pos.line == given.pos.line
+                && mixin.nesting == given.nesting
+        }) && !in_method(given.pos.line)
     };
     facts
         .calls
         .iter()
-        .filter(move |c| c.name == "url_helpers" && !called(c.pos))
+        .filter(move |c| c.name == "url_helpers" && included(c))
 }
 
 /// May the candidate be what runs on a `self` that has the route helpers? One
