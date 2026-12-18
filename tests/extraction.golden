@@ -404,6 +404,12 @@ ruby tests/testbed/1085-a-class-eval-blocks-mixin-is-looked-up-where-it-is-writt
 ruby tests/testbed/1085-a-class-eval-blocks-mixin-is-looked-up-where-it-is-written/app/tracking.rb 79b0466c8ffd0a12
 ruby tests/testbed/1085-a-class-eval-blocks-mixin-is-looked-up-where-it-is-written/app/use.rb c6f71cae3b0f48dc
 ruby tests/testbed/1085-a-class-eval-blocks-mixin-is-looked-up-where-it-is-written/config/initializers/patch.rb 93d4f4e599417371
+ruby tests/testbed/1086-self-is-what-holds-the-module-on-the-side-it-holds-it/app/models/order.rb 9c37a85daf3f9298
+ruby tests/testbed/1087-const-get-on-self-looks-where-self-runs/app/models/base.rb e358f5eff34a873a
+ruby tests/testbed/1087-const-get-on-self-looks-where-self-runs/app/models/catalog.rb 1980bd3b9fc48dba
+ruby tests/testbed/1087-const-get-on-self-looks-where-self-runs/app/models/conc.rb 55f6bab146ae0edb
+ruby tests/testbed/1087-const-get-on-self-looks-where-self-runs/app/models/main.rb 5af495b3bebec963
+ruby tests/testbed/1087-const-get-on-self-looks-where-self-runs/app/models/sub.rb c390597e97156700
 ruby tests/testbed/1096-a-route-name-given-later-or-drawn-after-and-or/app/controllers/pages_controller.rb 08113fc08c2247a1
 ruby tests/testbed/1096-a-route-name-given-later-or-drawn-after-and-or/config/routes.rb 005fbd5bb434f0e2
 ruby tests/testbed/1097-a-route-name-both-arms-of-an-if-take-first/app/controllers/photos_controller.rb ce70536e3cb6e48a

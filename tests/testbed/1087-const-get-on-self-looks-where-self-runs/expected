@@ -1,0 +1,8 @@
+# `const_get("Kind#{n}")` on `self` looks where `self` is when it runs: a
+# class method's class and every subclass it is called on, a concern's
+# `class_methods` method's includers, an extended module's extenders — each
+# with its ancestors, then the top level. A class the shape cannot reach
+# stays clear. Rows marked KNOWN-WRONG pin today's answer until it is fixed.
+dead app Other::KindB=unreferenced~ Other::PartB=unreferenced~
+# KNOWN-WRONG: scoped to the class the call is written in.
+dead app Sub::KindA=unreferenced~ Holder::SortA=unreferenced~ Catalog::PartA=unreferenced~
