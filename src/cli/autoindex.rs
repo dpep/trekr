@@ -184,6 +184,11 @@ fn wait(
                     ours.child.id() == warming.pid || warming.pid == std::process::id()
                 });
                 filled |= mine;
+                // A query that found the checkout idle may have lost its
+                // claim since: it waits for the winner, and says so.
+                if !mine {
+                    heads.why = Why::UnderWay;
+                }
                 // Another's index reads this query's file next, as it would
                 // the editor's (DEC-512).
                 if let (false, Some((file, _)), Some(main)) = (mine, &file, store.path())

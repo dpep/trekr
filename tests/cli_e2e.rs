@@ -3534,6 +3534,49 @@ fn a_first_index_longer_than_a_second_says_so_on_stderr() {
     }
 }
 
+/// A query that finds the checkout idle, then loses its claim to another's
+/// index, says it waits for that index — not that it is indexing.
+#[test]
+fn a_query_that_loses_its_claim_says_whose_index_it_waits_for() {
+    let (dir, db) = ruby_scratch("claim-lost");
+    repo(&dir);
+    old_store(&db);
+    // Rebuilt and nothing indexed since: an idle checkout reads "upgraded".
+    assert_eq!(trekr(&db, &dir, &["--status"]).status.code(), Some(2));
+    let mut other = Command::new("sleep").arg("30").spawn().unwrap();
+    let holder = rusqlite::Connection::open(&db).unwrap();
+    holder.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let query = piped_trekr(&db, &dir, &["--refs", "Widget#resize", "--json"])
+        .env("TREKR_TEST_WRITER_WAIT_MS", "1500")
+        .spawn()
+        .unwrap();
+    // Its claim finds the write lock held; the other's mark lands before
+    // that has lasted long enough to start an index anyway.
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let root = fs::canonicalize(&dir).unwrap();
+    holder
+        .execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
+            [
+                format!("warming {}", root.to_string_lossy()),
+                format!("{} 0 1", other.id()),
+            ],
+        )
+        .unwrap();
+    holder.execute_batch("COMMIT").unwrap();
+    let out = query.wait_with_output().unwrap();
+    other.kill().unwrap();
+    other.wait().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{stderr}");
+    assert!(
+        stderr.contains("waiting for the index of"),
+        "the other's index: {stderr}"
+    );
+    assert!(!stderr.contains("indexing"), "{stderr}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// Several first queries at once: one index, every query answered, no
 /// "database is locked".
 #[test]

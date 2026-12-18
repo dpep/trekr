@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- **A query that loses the checkout to another trekr's index says it is
+  waiting for that index**, where it said it was indexing the checkout
+  itself, after an upgrade or for the first time.
+
 ### Changed
 
 - **The language server holds less memory**: completion's listing keeps
