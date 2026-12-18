@@ -167,17 +167,64 @@ struct Entry {
 
 /// A mixin, superclass or alias target as a query reads it, from either
 /// representation of the namespace.
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 struct Written<'a> {
     name: &'a str,
-    nesting: Vec<&'a str>,
+    nesting: Nesting<'a>,
+}
+
+/// A written target's nesting, read in place from either representation.
+#[derive(Clone, Copy)]
+enum Nesting<'a> {
+    Owned(&'a [String]),
+    /// A range of the snapshot's nesting items.
+    Mapped(&'a snapshot::Snapshot, u32, u32),
+}
+
+impl<'a> Nesting<'a> {
+    fn iter(self) -> Scopes<'a> {
+        Scopes {
+            nesting: self,
+            at: 0,
+        }
+    }
+}
+
+/// A nesting's scopes. A named type, not `impl Iterator`,
+/// so its lifetime shortens where it is chained with a borrow's.
+#[derive(Clone)]
+struct Scopes<'a> {
+    nesting: Nesting<'a>,
+    at: usize,
+}
+
+impl<'a> Iterator for Scopes<'a> {
+    type Item = &'a str;
+
+    fn next(&mut self) -> Option<&'a str> {
+        let scope = match self.nesting {
+            Nesting::Owned(scopes) => scopes.get(self.at)?.as_str(),
+            Nesting::Mapped(snapshot, start, end) => {
+                let at = start as usize + self.at;
+                (at < end as usize).then(|| snapshot.nest_item(at))?
+            }
+        };
+        self.at += 1;
+        Some(scope)
+    }
+}
+
+impl std::fmt::Debug for Nesting<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
 }
 
 impl Target {
     fn written(&self) -> Written<'_> {
         Written {
             name: &self.name,
-            nesting: self.nesting.iter().map(String::as_str).collect(),
+            nesting: Nesting::Owned(&self.nesting),
         }
     }
 }
@@ -2350,7 +2397,7 @@ impl Tree {
     /// The module a mixin names, or nothing plus a note that the index does
     /// not hold it: the chain is short there, and the answer says so.
     fn mixed_module(&self, target: &Written, out: &mut Ancestry) -> Option<String> {
-        let found = self.resolve_lexical(target.name, &target.nesting);
+        let found = self.resolve_written(*target);
         if found.is_none() {
             out.note_unresolved(target.name);
         }
@@ -2365,7 +2412,7 @@ impl Tree {
         let (head, rest) = split_path(target.name);
         if head.starts_with("::") {
             return self
-                .resolve_lexical(target.name, &target.nesting)
+                .resolve_written(*target)
                 .map(|found| self.namespace_of(&found));
         }
         let own = public_name(fqn);
@@ -2377,7 +2424,7 @@ impl Tree {
             .iter()
             .flat_map(|ancestry| ancestry.chain.iter())
             .map(|ancestor| public_name(ancestor));
-        let scopes = lexical.copied().chain(inherited).chain([""]);
+        let scopes = lexical.chain(inherited).chain([""]);
         let mut current = first_qualified(scopes, head, |candidate| {
             candidate != own && self.names.contains(candidate)
         })?;
@@ -2388,7 +2435,7 @@ impl Tree {
     }
 
     fn resolves_to(&self, target: &Written, fqn: &str) -> bool {
-        self.resolve_lexical(target.name, &target.nesting)
+        self.resolve_written(*target)
             .is_some_and(|found| self.namespace_of(&found) == fqn)
     }
 
@@ -2401,13 +2448,24 @@ impl Tree {
     /// superclass expression in the enclosing lexical scope, which is exactly
     /// this.
     fn resolve_lexical(&self, written: &str, nesting: &[impl AsRef<str>]) -> Option<String> {
+        self.resolve_in(written, nesting.iter().map(AsRef::as_ref))
+    }
+
+    /// `resolve_lexical` for a target as a query reads it.
+    fn resolve_written(&self, target: Written) -> Option<String> {
+        self.resolve_in(target.name, target.nesting.iter())
+    }
+
+    fn resolve_in<'s>(
+        &self,
+        written: &str,
+        nesting: impl Iterator<Item = &'s str>,
+    ) -> Option<String> {
         let (head, rest) = split_path(written);
         let mut current = if let Some(head) = head.strip_prefix("::") {
             self.names.contains(head).then(|| head.to_string())
         } else {
-            first_qualified(nesting.iter().map(AsRef::as_ref).chain([""]), head, |c| {
-                self.names.contains(c)
-            })
+            first_qualified(nesting.chain([""]), head, |c| self.names.contains(c))
         }?;
         for segment in rest {
             current = self.descend(&current, segment)?;
@@ -2437,7 +2495,7 @@ impl Tree {
             let Some(alias) = self.names.get(&current).and_then(EntryRef::alias_of) else {
                 break;
             };
-            match self.resolve_lexical(alias.name, &alias.nesting) {
+            match self.resolve_written(alias) {
                 Some(next) => current = next,
                 None => break,
             }
@@ -4044,7 +4102,7 @@ impl Tree {
         let prepends: Vec<_> = prepended
             .unwrap_or_default()
             .into_iter()
-            .filter_map(|target| self.resolve_lexical(target.name, &target.nesting))
+            .filter_map(|target| self.resolve_written(target))
             .map(|module| instances(&self.namespace_of(&module)))
             .collect();
         let mixins: Vec<_> = self
@@ -4157,7 +4215,7 @@ impl Tree {
         if target.name == "self" {
             return Some(class.to_string());
         }
-        self.resolve_lexical(target.name, &target.nesting)
+        self.resolve_written(*target)
             .map(|fqn| self.namespace_of(&fqn))
     }
 
@@ -4175,7 +4233,7 @@ impl Tree {
         self.names.get(module_name).is_some_and(|entry| {
             entry.kind() == "module"
                 && entry.extends().iter().any(|(_, target)| {
-                    let Some(fqn) = self.resolve_lexical(target.name, &target.nesting) else {
+                    let Some(fqn) = self.resolve_written(*target) else {
                         return written(target.name);
                     };
                     let fqn = self.namespace_of(&fqn);
@@ -5192,7 +5250,7 @@ impl Tree {
             let mut map: HashMap<String, Vec<String>> = HashMap::new();
             self.names.for_each(|fqn, entry| {
                 for (_, target, _) in entry.mixins() {
-                    if let Some(found) = self.resolve_lexical(target.name, &target.nesting) {
+                    if let Some(found) = self.resolve_written(target) {
                         map.entry(self.namespace_of(&found))
                             .or_default()
                             .push(fqn.to_string());

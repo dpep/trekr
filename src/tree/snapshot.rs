@@ -12,7 +12,7 @@
 //! to the same bytes. Two processes that build it at once write one file.
 
 use super::frame::{self, Bytes, Frame, Invalid, Key, NONE, id};
-use super::{Entry, MixinKind, Site, Target, Written};
+use super::{Entry, MixinKind, Nesting, Site, Target, Written};
 use std::collections::HashMap;
 
 /// Bumped whenever the layout below changes shape.
@@ -137,16 +137,19 @@ impl Snapshot {
     fn target(&self, id: u32) -> Written<'_> {
         let base = id as usize * TARGET_WORDS;
         let nesting = self.word(TARGETS, base + 1) as usize;
-        let (start, end) = (
-            self.word(NEST_OFFS, nesting) as usize,
-            self.word(NEST_OFFS, nesting + 1) as usize,
-        );
         Written {
             name: self.str(self.word(TARGETS, base)),
-            nesting: (start..end)
-                .map(|i| self.str(self.word(NEST_ITEMS, i)))
-                .collect(),
+            nesting: Nesting::Mapped(
+                self,
+                self.word(NEST_OFFS, nesting),
+                self.word(NEST_OFFS, nesting + 1),
+            ),
         }
+    }
+
+    /// One scope of a target's nesting, by its place among them all.
+    pub(super) fn nest_item(&self, at: usize) -> &str {
+        self.str(self.word(NEST_ITEMS, at))
     }
 }
 

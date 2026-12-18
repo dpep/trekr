@@ -419,7 +419,7 @@ mod tests {
                 .get(class)
                 .map(super::super::EntryRef::singleton_prepends);
             for target in prepended.unwrap_or_default() {
-                if let Some(module) = tree.resolve_lexical(target.name, &target.nesting) {
+                if let Some(module) = tree.resolve_written(target) {
                     super::super::mix_in(
                         &mut prepends,
                         instances(&tree.namespace_of(&module)),
