@@ -109,9 +109,12 @@ pub(crate) fn self_is(tree: &Tree, facts: &Facts, call: &Call) -> Option<SelfIs>
     })
 }
 
-/// Is the call in a block a concern's `included` or `prepended` hands to
-/// the module, which runs it on an includer's class (DEC-127)?
+/// Is the call in a block that runs on an includer's class: one a concern's
+/// `included` or `prepended` hands to the module (DEC-127), or one the
+/// module's `included`/`prepended` hook hands to its parameter's
+/// `class_eval`, `class_exec`, `instance_eval` or `instance_exec`?
 fn in_hook_block(facts: &Facts, call: &Call) -> bool {
+    let base = hook_parameter(facts, call);
     let mut current = call;
     // Each step goes to an enclosing block, which is earlier in the file.
     for _ in 0..facts.calls.len() {
@@ -131,9 +134,28 @@ fn in_hook_block(facts: &Facts, call: &Call) -> bool {
         {
             return true;
         }
+        if owner.recv == RecvShape::Local
+            && base.is_some_and(|base| owner.recv_text.as_deref() == Some(base))
+            && matches!(
+                owner.name.as_str(),
+                "class_eval" | "class_exec" | "instance_eval" | "instance_exec"
+            )
+        {
+            return true;
+        }
         current = owner;
     }
     false
+}
+
+/// The parameter of the module's `def self.included(base)` or
+/// `def self.prepended(base)` the call is written in: the includer.
+fn hook_parameter<'f>(facts: &'f Facts, call: &Call) -> Option<&'f str> {
+    let def = enclosing_def(facts, call, &call.nesting, true)?;
+    matches!(def.name.as_str(), "included" | "prepended")
+        .then(|| def.params.first())
+        .flatten()
+        .map(|param| param.name.as_str())
 }
 
 /// The innermost method on `side`, in scope `nesting`, the call is written in.

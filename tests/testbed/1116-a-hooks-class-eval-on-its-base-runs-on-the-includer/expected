@@ -1,0 +1,7 @@
+# A block an `included` hook hands to `base.instance_eval` (or
+# `instance_exec`) runs on the includer's class. The call was read on the
+# module itself. The module's own `def self.own` still runs on the module.
+def app/models/widget.rb:5:7 status=resolved owner=Widget
+def app/models/widget.rb:11:5 status=residue
+refs Widget.track_b confirmed=0 possible=1
+dead app Widget.track_b=single-caller

@@ -436,6 +436,7 @@ ruby tests/testbed/1113-a-mailer-has-only-url-route-helpers/app/mailers/link_mai
 ruby tests/testbed/1113-a-mailer-has-only-url-route-helpers/config/routes.rb 0d401872f247e3d6
 ruby tests/testbed/1114-module-function-of-a-name-makes-the-instance-method-private/app/models/fx.rb 40c5d4024753885e
 ruby tests/testbed/1115-a-class-method-defined-in-an-included-block-runs-on-the-includer/app/models/order.rb f24bf83d6072033c
+ruby tests/testbed/1116-a-hooks-class-eval-on-its-base-runs-on-the-includer/app/models/widget.rb 7ee9e5a9aa3874ea
 ruby tests/testbed/1117-a-modules-own-singleton-method-is-not-an-includers-to-override/app/models/helpy.rb 51e423713bc5ad47
 ruby tests/testbed/1120-a-private-method-refuses-an-explicit-receiver/app.rb 068b9f84419a5144
 ruby tests/testbed/1121-a-protected-method-answers-its-kind/app.rb 17c1d60c4e8525ea
