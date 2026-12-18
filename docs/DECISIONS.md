@@ -20380,3 +20380,108 @@ Tests: `usage_says_which_resolver_answered_and_when_it_was_core`,
 `an_older_trekr_keeps_counting_after_this_one_wrote_the_file`,
 `only_a_known_resolver_is_stored_as_a_kind`,
 `the_summary_says_which_resolver_answered`.
+
+## DEC-939 — What a resident LSP holds: the listing interned, disk reads kept by recency
+
+**Decided.** Two cuts to what `trekr --lsp` keeps between requests:
+
+- **Completion's listing** (`complete::Members`) holds each method name once.
+  A member is an index into the sorted name pool the untyped-receiver
+  guesses already kept, an index into a pool of `via`s, and two flags, in a
+  boxed slice cut to length — where it was two `String`s in a `Vec` grown by
+  doubling.
+- **Disk reads** (`Session::document` for a file the editor does not have
+  open: a hover's definition file, a doc, an ivar's class files) are kept up
+  to 64, and past that the one asked for longest ago goes. They were kept up
+  to 256 and then all dropped at once.
+
+**Where the memory was.** Discourse, a scripted session (each file opened,
+`documentSymbol`, then hover, definition and completion at three random
+identifiers, an edit, a hover, close), with the system
+allocator and `MallocStackLogging`, `malloc_history -callTree` attributing
+live bytes by stack:
+
+| live heap | before | after |
+| --- | ---: | ---: |
+| after warm-up, no file open | 49 MB | 28 MB |
+| — completion's listing | 45 | 24 |
+| after 300 files | 122 | 83 |
+| — completion's listing | 50 | 24 |
+| — disk reads' parses (hover's `describe`) | 33 | 23 |
+| — the tree's memos: names loaded, lookups, macro callers, placed markers | 29 | 29 |
+| — the tree's build | 3.6 | 3.6 |
+
+The listing was 19 MB of `Vec` slack and 10 MB of repeated name and `via`
+strings. A disk read's parse averages about 150 KB, and one file dominates:
+`db/structure.sql`, whose column methods parse to 15 MB (11.5 MB of it one
+`Vec<Def>`), read by any hover on a column. It is hot, so recency keeps it.
+
+**Measured** (`script/resources.py run --no-queries --lsp-n 3`, head and
+new interleaved, jemalloc, medians of 3 at load 50–240; LSP footprint):
+
+| | steady before → after | peak before → after |
+| --- | ---: | ---: |
+| discourse | 115 → 93 MB | 160 → 148 MB |
+| rails | 84 → 68 MB | 94 → 75 MB |
+| graphql | 53 → 51 MB | 68 → 64 MB |
+| k32 | 37 → 30 MB | 40 → 36 MB |
+
+Instructions per session are unchanged within noise (discourse 28.0 → 28.2
+G). Every response of a 150-file discourse session (1,655) and of a
+400-file one is byte-identical before and after, and across every cache
+size below.
+
+The cache size, from the 400-file session (footprint at 100/200/300/400
+files; every response identical):
+
+| disk reads kept | footprint | peak | instructions |
+| --- | --- | ---: | ---: |
+| 256, then all dropped (before) | 81 / 94 / 99 / 81 MB | 104 MB | 31.6 G |
+| 256, oldest dropped | 81 / 94 / 99 / 106 MB | 106 MB | 31.1 G |
+| **64, oldest dropped** | 79 / 89 / 89 / 92 MB | 92 MB | 31.6 G |
+| 32, oldest dropped | 76 / 84 / 85 / 77 MB | 88 MB | 32.2 G |
+| 16, oldest dropped | 61 / 82 / 71 / 75 MB | 87 MB | 34.5 G |
+
+64 costs nothing in instructions against the old policy, whose flush threw
+away the hot files with the cold; 32 and 16 buy 4–5 MB more for 2 and 9 %
+more instructions, on a session that hovers at random — the worst case for
+any cache.
+
+**Growth.** None found. A 400-file session's footprint levels off once the
+disk reads fill; `did_close` drops the editor's copy, and a disk read is
+bounded. Four branch switches and back on a rails clone (300 commits apart,
+1,139 Ruby files changed, sent as `workspace/didChangeWatchedFiles`) moved
+nothing: 94 → 100 MB across 120 files and all four round trips, the rise
+being the files themselves. The tree's memos grow with the names asked
+about and are bounded by the checkout; they are dropped with the tree.
+
+**Measuring it.** The harness's steady sample, 2 s after the last request,
+lands while the footprint is still moving: after a `references`, discourse
+reads 86–98 MB, then 72–74 MB a few seconds later with no instruction
+retired. About 30 MB of it is the system malloc zone (`vmmap`: 1.2 MB
+allocated, 31 MB dirty), which serves the C code — Prism's parses and
+SQLite — that the global allocator does not; it keeps freed pages until the
+kernel takes them back. `malloc_zone_pressure_relief` after each request
+returned 0 bytes. Compare steady numbers only interleaved and as medians.
+
+**Where the peak is.** The `references` request: discourse goes from 59 to
+143 MB within it, reading 180 files in parallel. Not addressed here; it is
+transient and bounded by the files one name is called from.
+
+**Left, with the reasons.**
+- **Route C allocations through jemalloc.** tikv-jemallocator's
+  `override_allocator_on_supported_platforms` registers jemalloc as the
+  default zone on macOS and unprefixes it on Linux, where the options
+  symbol becomes `malloc_conf` instead of `_rjem_malloc_conf` (so
+  `src/main.rs` would export it per platform). It would put the 30 MB above
+  under decay 0. Not built: the disk this lane had was under its floor.
+- **The tree's memos** (29 MB): DEC-045's interning estimate stands.
+- **The listing's constants** keep their kind as a `String` and its
+  name pool a 40-byte stride from the sort: 1–3 MB.
+
+**Reverses if** a session that hovers with locality — the same few files
+again and again — is shown to reread files at 64, or a client is found
+whose working set of definition files is larger.
+
+Tests: `past_the_disk_cache_the_read_asked_for_longest_ago_goes`;
+completion's existing tests and e2e for the listing.

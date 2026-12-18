@@ -1182,7 +1182,7 @@ the new binary in place (DEC-050).
 | `mod.rs` | the loop: initialize, dispatch, shutdown/exit, error codes, idle warm-up, answers rewritten into the client's path spelling |
 | `wire.rs` | stdio framing, read leniently (DEC-810): stdin read on the loop's own thread from the raw descriptor (no hidden read-ahead), stdout written by a thread; a header section past 8 KiB or a `Content-Length` past 256 MiB is refused as bad framing (DEC-864) |
 | `inbox.rs` | reading the wire ahead, so `$/cancelRequest` is seen before the request it withdraws is reached, and mid-scan |
-| `state.rs` | per-checkout trees, mapped from their snapshots and reloaded when the tree key — checkout and gems — moves; completion listings; documents — the editor's copy, or a disk read revalidated by mtime+length |
+| `state.rs` | per-checkout trees, mapped from their snapshots and reloaded when the tree key — checkout and gems — moves; completion listings; documents — the editor's copy, or a disk read revalidated by mtime+length, the 64 asked for last kept (DEC-939) |
 | `handlers.rs` | the nine agent operations, syntax diagnostics, `require` strings as links |
 | `gather.rs` | how much of a references answer is kept, in what order, and what is said about the rest (DEC-056) |
 | `variables.rs` | a variable under the cursor: definition, references, highlight, hover; an ivar's class files (`query::variables`, which `--refs FILE:LINE:COL` shares), read when asked (DEC-064) |
