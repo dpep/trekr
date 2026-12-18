@@ -1128,11 +1128,12 @@ usage_daily(day, surface, feature, flags, origin, outcome, latency, cold, versio
   `session`, `resume`, `reload`, `reload-failed`, `retire`, `index`.
 - `flags` names the knobs and variants reached for (`json`, `explain`, `bare`,
   `by-name`, `snapped`, `stale`, `require`, `cut`, `gems` for `--dead` on a
-  bundle file, `all` for `--status --all`, `older-than`, `jobs`, `core` when
-  a definition's answer lands in Ruby's own signatures, `tree-built` when the
-  operation had to assemble the tree rather than map its snapshot, and
-  `holders-built` when it built a kept holders index rather than map it,
-  wherever its workers did), never their values.
+  bundle file, `scoped` for `--dead` on less than a whole checkout, `all`
+  for `--status --all`, `older-than`, `jobs`, `core` when a definition's
+  answer lands in Ruby's own signatures, `tree-built` when the operation had
+  to assemble the tree rather than map its snapshot, and `holders-built` when
+  it built a kept holders index rather than map it, wherever its workers
+  did), never their values.
 - `origin` is rq's caller taxonomy (`claude-code`, `cursor`, `ci`, `human`,
   `piped`); an LSP session with no agent in its environment is labelled by the
   client's `clientInfo.name`.

@@ -20255,6 +20255,7 @@ code (DEC-063's rule holds):
 |---|---|---|
 | `kind` column | the answer's `resolved_via` (`route`, `chain`, `delegate`, `render`, `rabl`, …), for `--def`, the bare grammar, and the editor's definition, hover and signature help on a call; `''` for none | which special resolvers carry real traffic, so precision work goes where it is used and a resolver nobody reaches can be cut — a route helper's answer is `kind` `route` |
 | `core` flag | the first definition is in Ruby's own signatures (core or stdlib stubs) | whether indexing Ruby's signatures — index time, store rows, the `trekr.core` files — earns its keep |
+| `scoped` flag | `--dead` was given a path narrower than its checkout | whether `--dead`, the slowest feature in use, should be made fast on a whole checkout or on a file or directory |
 | `files` column | a decade of the file count of the checkout whose tree answered (`<100`, `<1k`, `<10k`, `<100k`, `100k+`), the largest when an operation used several; `''` when none was built | whether performance, memory and disk work should aim at monoliths or small repos — the product's stated target is the first, and nothing said whether its use is |
 
 The file count is one `COUNT(*)` over the checkout's file rows when a tree
@@ -20280,6 +20281,7 @@ resolution fails better than adoption counts do.
 
 Tests: `usage_says_which_resolver_answered_and_when_it_was_core`,
 `usage_says_how_big_the_checkout_was`,
+`usage_tells_modes_and_knobs_apart_and_records_the_version`,
 `the_largest_checkout_an_operation_used_is_its_size`,
 `a_core_method_lands_on_a_readable_stub_rather_than_nothing`,
 `a_table_from_before_kinds_keeps_its_rows_and_their_versions`,

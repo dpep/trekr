@@ -2716,6 +2716,7 @@ fn usage_tells_modes_and_knobs_apart_and_records_the_version() {
     trekr(&db, &dir, &["--index"]);
     for args in [
         &["--dead", "."][..],
+        &["--dead", "widget.rb"],
         &["--dead", "Gemfile"],
         &["--status"],
         &["--status", "--all"],
@@ -2738,7 +2739,11 @@ fn usage_tells_modes_and_knobs_apart_and_records_the_version() {
         flags
     };
     // The first `--dead` builds the kept holders (DEC-922).
-    assert_eq!(flags("dead"), ["gems", "holders-built"], "{rows:?}");
+    assert_eq!(
+        flags("dead"),
+        ["gems", "holders-built", "scoped"],
+        "{rows:?}"
+    );
     assert_eq!(flags("status"), ["", "all"], "{rows:?}");
     assert_eq!(flags("gc"), ["dry-run", "dry-run,older-than"], "{rows:?}");
     assert!(flags("index").contains(&"jobs"), "{rows:?}");

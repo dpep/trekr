@@ -285,6 +285,17 @@ pub(super) fn cmd_dead(out: Output, paths: &[PathBuf]) -> anyhow::Result<ExitCod
             None => checkouts.push((root, vec![path.clone()])),
         }
     }
+    // Narrower than a whole checkout: whether a sweep's speed or a file's is
+    // the one to work on (DEC-932).
+    let whole = |path: &Path, root: &Path| {
+        std::fs::canonicalize(path).ok() == std::fs::canonicalize(root).ok()
+    };
+    if checkouts
+        .iter()
+        .any(|(root, paths)| paths.iter().any(|path| !whole(path, root)))
+    {
+        crate::usage::flag("scoped");
+    }
     let mut store = open_store()?;
     for (root, _) in &checkouts {
         if let Some(code) = autoindex::ensure(out, &store, root, Need::Whole)? {
