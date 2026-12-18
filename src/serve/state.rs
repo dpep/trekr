@@ -82,6 +82,8 @@ pub(crate) struct Session {
     /// How many times the editor's copies have changed: a tree holds the
     /// copies as of one count, and is handed them again when it moves.
     edits: u64,
+    /// How many times a document has been asked for (`Document::asked`).
+    asks: u64,
 }
 
 /// The early store being read in place of the store, and the store, kept for
@@ -187,6 +189,9 @@ pub(crate) struct Document {
     /// closes the file; a disk read is only as good as the file it was read
     /// from, and is re-read the moment that file changes.
     origin: Origin,
+    /// When it was last asked for, on the session's count of asks: the disk
+    /// read asked longest ago is the one let go.
+    asked: u64,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -200,11 +205,11 @@ pub(crate) enum Origin {
     },
 }
 
-/// How many disk reads to keep. An agent that walks a codebase would
-/// otherwise pin every file it ever asked about in memory for the life of the
-/// session; past this, the whole disk cache is dropped and rebuilt on demand,
-/// which costs one read per file and nothing else.
-const DISK_CACHE: usize = 256;
+/// How many disk reads to keep, each with its parse. An agent that walks a
+/// codebase would otherwise pin every file it ever asked about in memory for
+/// the life of the session; past this, the one asked for longest ago goes,
+/// and is read and parsed again if it is asked for again.
+const DISK_CACHE: usize = 64;
 
 impl Document {
     fn new(path: &Path, text: String, origin: Origin) -> Document {
@@ -216,6 +221,7 @@ impl Document {
             path: path.to_string_lossy().into_owned(),
             tables: None,
             origin,
+            asked: 0,
         }
     }
 
@@ -352,6 +358,7 @@ impl Session {
             stamps: HashMap::new(),
             resume: Vec::new(),
             edits: 0,
+            asks: 0,
         }
     }
 
@@ -934,16 +941,25 @@ impl Session {
                 .values()
                 .filter(|d| matches!(d.origin, Origin::Disk { .. }))
                 .count();
-            if disk >= DISK_CACHE {
-                self.open
-                    .retain(|_, d| matches!(d.origin, Origin::Editor { .. }));
+            if disk >= DISK_CACHE
+                && let Some(oldest) = self
+                    .open
+                    .iter()
+                    .filter(|(_, d)| matches!(d.origin, Origin::Disk { .. }))
+                    .min_by_key(|(_, d)| d.asked)
+                    .map(|(path, _)| path.clone())
+            {
+                self.open.remove(&oldest);
             }
             self.open.insert(
                 path.to_path_buf(),
                 Document::new(path, text, Origin::Disk { modified, len }),
             );
         }
-        self.open.get_mut(path)
+        self.asks += 1;
+        let document = self.open.get_mut(path)?;
+        document.asked = self.asks;
+        Some(document)
     }
 
     /// The editor's text for a file, if the editor has it open — and only
@@ -1039,6 +1055,34 @@ mod tests {
         std::fs::write(&file, "class Widget\n  def go; end\nend\n").unwrap();
         indexer.refresh(&mut session, &file, ASIDE);
         assert!(!session.stamps.contains_key(&root), "bytes it had not");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn past_the_disk_cache_the_read_asked_for_longest_ago_goes() {
+        let dir = std::env::temp_dir().join(format!("trekr-disk-cache-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = dir.canonicalize().unwrap();
+        let files: Vec<PathBuf> = (0..=DISK_CACHE)
+            .map(|i| {
+                let file = root.join(format!("f{i}.rb"));
+                std::fs::write(&file, format!("class F{i}\nend\n")).unwrap();
+                file
+            })
+            .collect();
+        let mut session = Session::open(root.clone(), Store::open_in_memory().unwrap());
+        for file in &files[..DISK_CACHE] {
+            session.document(file).unwrap();
+        }
+        // The first file, asked again, is no longer the oldest.
+        session.document(&files[0]).unwrap();
+        session.document(&files[DISK_CACHE]).unwrap();
+        assert_eq!(session.open.len(), DISK_CACHE);
+        assert!(session.open.contains_key(&files[0]), "asked for lately");
+        assert!(
+            !session.open.contains_key(&files[1]),
+            "asked for longest ago"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
