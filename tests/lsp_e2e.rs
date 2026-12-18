@@ -4550,6 +4550,67 @@ fn completion_leaves_out_what_ruby_makes_private() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// The visibility an explicit receiver meets is the first entry its lookup
+/// finds (DEC-913): a subclass's `public :x` or `private :x` over what it
+/// inherits, `private_class_method` on an inherited `new`, and a module
+/// function's public copy.
+#[test]
+fn completion_offers_what_the_visibility_ruby_meets_allows() {
+    let source = concat!(
+        "class Base\n",                  // 0
+        "  def shown; end\n",            // 1
+        "  private\n",                   // 2
+        "  def guarded; end\n",          // 3
+        "end\n",                         // 4
+        "class Opened < Base\n",         // 5
+        "  public :guarded\n",           // 6
+        "end\n",                         // 7
+        "class Closed < Base\n",         // 8
+        "  private :shown\n",            // 9
+        "end\n",                         // 10
+        "class Hidden\n",                // 11
+        "  private_class_method :new\n", // 12
+        "end\n",                         // 13
+        "module Util\n",                 // 14
+        "  module_function\n",           // 15
+        "  def helper; end\n",           // 16
+        "end\n",                         // 17
+    );
+    let (dir, mut session) = completion_session("complete-visibility", source);
+    let mut version = 1;
+    let mut labels = |line: &str| {
+        version += 1;
+        complete(
+            &mut session,
+            &dir,
+            &format!("{source}{line}\n"),
+            18,
+            version,
+        )
+        .0
+    };
+    let has = |offered: &[String], name: &str| offered.contains(&name.to_string());
+    let base = labels("Base.new.");
+    assert!(has(&base, "shown") && !has(&base, "guarded"), "{base:?}");
+    let opened = labels("Opened.new.");
+    assert!(
+        has(&opened, "shown") && has(&opened, "guarded"),
+        "{opened:?}"
+    );
+    let closed = labels("Closed.new.");
+    assert!(
+        !has(&closed, "shown") && !has(&closed, "guarded"),
+        "{closed:?}"
+    );
+    let hidden = labels("Hidden.");
+    assert!(!has(&hidden, "new"), "{hidden:?}");
+    let util = labels("Util.");
+    assert!(has(&util, "helper"), "{util:?}");
+
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// A bare word inside a method: locals and parameters first, then the
 /// enclosing class's methods up its chain — inherited ones included, private
 /// ones too, since the receiver is self.

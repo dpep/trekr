@@ -65,6 +65,10 @@ const CONST_PLACEHOLDER: &str = "TrekrCompletionPlaceholder";
 /// owner. Built once per tree.
 pub(crate) struct Members {
     methods: HashMap<(String, bool), Vec<Member>>,
+    /// The names an owner asserts a visibility of (`private :x`, DEC-004),
+    /// and whether it lets an explicit receiver call them: rows, not
+    /// methods, which a lookup meets first (DEC-913).
+    asserted: HashMap<(String, bool), Vec<(String, bool)>>,
     /// Scope FQN (empty for top level) → its direct constants and their kinds.
     children: HashMap<String, Vec<(String, String)>>,
     /// Every method name and how many definitions carry it, sorted by name —
@@ -87,6 +91,7 @@ impl Members {
     fn empty() -> Members {
         Members {
             methods: HashMap::new(),
+            asserted: HashMap::new(),
             children: HashMap::new(),
             names: Vec::new(),
         }
@@ -94,22 +99,23 @@ impl Members {
 
     pub(crate) fn of(tree: &Tree) -> Members {
         let mut methods: HashMap<(String, bool), Vec<Member>> = HashMap::new();
+        let mut asserted: HashMap<(String, bool), Vec<(String, bool)>> = HashMap::new();
         let mut counts: HashMap<String, usize> = HashMap::new();
-        // `private :puts` is a row of its own (DEC-004), not a method: it
-        // makes the owner's `puts` private, which only a lookup by name sees.
-        let mut hidden: HashSet<(String, bool, String)> = HashSet::new();
         tree.each_method(|owner, singleton, method| {
-            match method.via.as_deref() {
-                Some("private" | "protected" | "module_function" | "private_class_method") => {
-                    hidden.insert((owner.to_string(), singleton, method.name.clone()));
-                    return;
-                }
-                Some("public" | "public_class_method") => return,
-                _ => {}
+            // `private :puts` is a row of its own (DEC-004), not a method.
+            if crate::core::asserts_visibility(method.via.as_deref()) {
+                asserted
+                    .entry((owner.to_string(), singleton))
+                    .or_default()
+                    .push((
+                        method.name.clone(),
+                        method.visibility != Visibility::Private,
+                    ));
+                return;
             }
             *counts.entry(method.name.clone()).or_default() += 1;
             let member = Member {
-                private: method.visibility == Visibility::Private
+                private: method.met_visibility() == Visibility::Private
                     || crate::core::ruby::always_private(&method.name, singleton),
                 rbi: method.site.is_rbi(),
                 via: method.via.clone(),
@@ -120,12 +126,6 @@ impl Members {
                 .or_default()
                 .push(member);
         });
-        for ((owner, singleton), members) in methods.iter_mut() {
-            for member in members.iter_mut() {
-                let key = (owner.clone(), *singleton, member.name.clone());
-                member.private |= hidden.contains(&key);
-            }
-        }
         let mut children: HashMap<String, Vec<(String, String)>> = HashMap::new();
         for (fqn, kind) in tree.declared() {
             let (scope, name) = match fqn.rsplit_once("::") {
@@ -148,6 +148,7 @@ impl Members {
         names.sort();
         Members {
             methods,
+            asserted,
             children,
             names,
         }
@@ -231,18 +232,6 @@ pub(crate) fn completion(
             match crate::resolve::receiver_type(tree, &facts, &call, &located.relative) {
                 Some(receiver) => {
                     let private = call.recv == RecvShape::SelfRecv;
-                    let chain = tree.lookup_chain(&receiver.fqn, receiver.singleton);
-                    if !private
-                        && chain
-                            .iter()
-                            // A Singleton's `included` hook extends its class
-                            // with one of these, and makes `new` private.
-                            .any(|(owner, _)| crate::tree::is_singleton_hook(owner))
-                    {
-                        // Private on this class whoever defines them: taken as seen.
-                        list.seen
-                            .extend(["new".to_string(), "allocate".to_string()]);
-                    }
                     add_methods(
                         &mut list,
                         tree,
@@ -715,16 +704,36 @@ fn add_methods(
     private: bool,
     tier: u32,
 ) {
+    // Whether an explicit receiver may call each name, by the first owner
+    // in the chain that defines it or asserts its visibility, a public row
+    // there winning (DEC-913).
+    let mut callable: HashMap<String, bool> = HashMap::new();
     for (depth, (owner, owner_singleton)) in tree.lookup_chain(fqn, singleton).iter().enumerate() {
-        let Some(methods) = members.methods.get(&(owner.clone(), *owner_singleton)) else {
-            continue;
-        };
+        // A Singleton's hook makes `new` and `allocate` private on the
+        // class it extends.
+        if crate::tree::is_singleton_hook(owner) {
+            for name in ["new", "allocate"] {
+                callable.entry(name.to_string()).or_insert(false);
+            }
+        }
+        let key = (owner.clone(), *owner_singleton);
+        let methods = members.methods.get(&key).map_or(&[][..], Vec::as_slice);
+        let asserted = members.asserted.get(&key).map_or(&[][..], Vec::as_slice);
+        let mut here: HashMap<&str, bool> = HashMap::new();
+        let rows = methods.iter().map(|m| (m.name.as_str(), !m.private));
+        for (name, open) in rows.chain(asserted.iter().map(|(n, open)| (n.as_str(), *open))) {
+            *here.entry(name).or_default() |= open;
+        }
+        for (name, open) in here {
+            callable.entry(name.to_string()).or_insert(open);
+        }
         // Real source before a Sorbet declaration of the same method, as a
         // lookup would prefer it.
         let mut methods: Vec<&Member> = methods.iter().collect();
         methods.sort_by_key(|m| m.rbi);
         for method in methods {
-            if !typeable(&method.name) || (!private && method.private) {
+            let open = callable.get(&method.name).copied().unwrap_or(true);
+            if !typeable(&method.name) || (!private && !open) {
                 continue;
             }
             let marker = if *owner_singleton { "." } else { "#" };

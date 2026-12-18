@@ -19827,3 +19827,20 @@ method is wanted, and the visibility trekr read is the only thing ruling it
 out.
 
 Testbed 1120–1125, and 311's top-level def, now `lower`.
+
+## DEC-915 — Completion offers what the visibility Ruby meets allows
+
+**Decided.** After an explicit receiver, completion leaves out a name the
+first entry in the receiver's chain makes private, as `--def` refuses it
+(DEC-913): the owner's own rows decide, a public one winning, and a
+visibility asserted of an inherited name (`public :x`, `private :x`,
+`private_class_method :new`) is an entry. A Singleton's hook is one too,
+for `new` and `allocate`, where completion kept its own list. A
+`module_function`'s public copy is offered on the module, where it was
+taken for an asserted visibility and dropped.
+
+**Not done:** a protected method is offered on any receiver, since which
+`self` the cursor is in is not asked; nor is a `def` in a block at the top
+level taken as private (DEC-913).
+
+`tests/lsp_e2e.rs` `completion_offers_what_the_visibility_ruby_meets_allows`.

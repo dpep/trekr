@@ -20,6 +20,10 @@
   calls, which were counted under `excluded_different_owner`, are counted
   here. `--dead` follows, and names a refused caller of a method it finds
   unreferenced, graded `lower`.
+- **Completion after an explicit receiver leaves out what Ruby would refuse
+  there**: a subclass's `private :x` over a method it inherits, and
+  `private_class_method :new`; it offers a subclass's `public :x` over a
+  private one, and a `module_function`'s method on the module.
 - **`--lsp` answers `textDocument/signatureHelp`**: inside a call's
   arguments, the signature and doc of the method it runs (`initialize` for
   `X.new`), with the parameter Ruby would bind the argument to highlighted.
