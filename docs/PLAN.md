@@ -338,6 +338,16 @@ From the 0.12.0 user tests and hunt (2026-12-17), deferred with their repro:
   save (ARCHITECTURE, DEC-321); completion lags a save by the reindex
   (DEC-323); `resources :posts` as a symbol goes to `User#posts`.
 
+After 0.12.0 ships, rerun the comparison (COMPARISON.md) on discourse and
+mastodon, and add two corpora:
+
+- **brew** (`~/code/lib/ruby/brew`, Homebrew/brew): non-Rails and
+  Sorbet-typed, so Sorbet can be scored honestly. Gold from its own RSpec
+  suite, traced in a clone, never the live `/opt/homebrew`.
+- **rails** (`~/code/lib/ruby/rails`): framework code, gold from one
+  component's own suite (`make gold-gem`, activerecord or actionpack), in its
+  own section since its sites are not app code.
+
 Rough total to a usable, measurably-better engine: ~3 months of focused solo work,
 front-loaded on measurement. rwr's seed and rq's store/identity code are what make the
 middle phases weeks rather than months.
