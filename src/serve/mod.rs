@@ -594,6 +594,7 @@ impl Turn<'_> {
             let counted = Counted {
                 feature: feature_of(&request.method),
                 flags: String::new(),
+                answered: Default::default(),
                 outcome: Outcome::Cancelled,
                 latency: None,
                 miss: None,
@@ -625,9 +626,10 @@ impl Turn<'_> {
         self.inbox.settle(&response.id);
         self.writer.send(Message::Response(response))?;
         let cold = *first_request && counted.latency.is_some();
-        self.log.count(
+        self.log.count_answered(
             &counted.feature,
             counted.flags,
+            counted.answered,
             counted.outcome,
             counted.latency,
             cold,
@@ -913,6 +915,7 @@ impl Spelling {
 struct Counted {
     feature: String,
     flags: String,
+    answered: crate::usage::Answered,
     outcome: Outcome,
     latency: Option<Duration>,
     /// A definition or hover that came back empty or unsure, logged once the
@@ -954,6 +957,7 @@ fn dispatch(
         let counted = Counted {
             feature: feature_of(&method),
             flags: String::new(),
+            answered: Default::default(),
             outcome: Outcome::Error("internal"),
             latency: None,
             miss: None,
@@ -1040,6 +1044,7 @@ fn answer(
     let counted = Counted {
         feature: feature_of(&method),
         flags: crate::usage::join(&note.flags),
+        answered: note.answered,
         outcome,
         latency: Some(elapsed),
         miss,

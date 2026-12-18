@@ -640,6 +640,17 @@ pub(super) fn index_free(why: &str) -> bool {
 /// signature help.
 pub(super) fn note_uncertain(answer: &crate::resolve::MethodAnswer) {
     use crate::tree::Status;
+    // What answered, as `--def` counts it.
+    if let Some(via) = &answer.resolved_via {
+        crate::usage::kind(via);
+    }
+    if answer
+        .sites
+        .first()
+        .is_some_and(|s| crate::tree::is_core(&s.site.path))
+    {
+        crate::usage::flag("core");
+    }
     if answer.status == Status::Resolved && answer.confidence >= crate::usage::LOW_CONFIDENCE {
         return;
     }

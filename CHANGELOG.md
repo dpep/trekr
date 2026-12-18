@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- **`--usage` says which resolver answered**: a `--def` row, and the
+  editor's definition row, carries `kind`, the answer's `resolved_via`, and
+  the flag `core` when the answer landed in Ruby's own signatures. The
+  summary lists the kinds under `answered via`. The usage file is rebuilt
+  with the new column on first use, its rows kept.
+
 ### Fixed
 
 - **The language server rebuilds its tree when a class macro is swapped

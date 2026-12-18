@@ -2802,6 +2802,52 @@ fn usage_shows_a_rejected_call_apart_from_the_uses() {
     let _ = fs::remove_dir_all(&plain);
 }
 
+/// A `--def` row says which resolver answered, and marks an answer in Ruby
+/// core — the sub-features a keep-or-cut call is about (DEC-932).
+#[test]
+fn usage_says_which_resolver_answered_and_when_it_was_core() {
+    let (dir, db) = ruby_scratch("usage-kind");
+    repo(&dir);
+    fs::write(dir.join("use.rb"), "\"a\".upcase\n").unwrap();
+    git(&dir, &["add", "-A"]);
+    trekr(&db, &dir, &["--index"]);
+    let own = json(&trekr(&db, &dir, &["--def", "widget.rb:7:5", "--json"]));
+    let core = json(&trekr(&db, &dir, &["--def", "use.rb:1:5", "--json"]));
+    let (own_via, core_via) = (own["resolved_via"].clone(), core["resolved_via"].clone());
+    assert!(own_via.is_string() && core_via.is_string(), "{own}\n{core}");
+
+    let rows = json(&trekr(&db, &dir, &["--usage", "--json"]));
+    let defs: Vec<&serde_json::Value> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["feature"] == "def")
+        .collect();
+    let row = |via: &serde_json::Value| {
+        *defs
+            .iter()
+            .find(|r| r["kind"] == *via)
+            .unwrap_or_else(|| panic!("no def row of kind {via} in {rows}"))
+    };
+    assert!(
+        row(&core_via)["flags"].as_str().unwrap().contains("core"),
+        "{rows}"
+    );
+    if own_via != core_via {
+        assert!(
+            !row(&own_via)["flags"].as_str().unwrap().contains("core"),
+            "{rows}"
+        );
+    }
+    let summary = stdout(&trekr(&db, &dir, &["--usage"]));
+    assert!(
+        summary.contains(&format!("def {}", core_via.as_str().unwrap())),
+        "{summary}"
+    );
+    assert!(summary.contains("def core 1"), "{summary}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// A whole question whose index finished its rows before the query first
 /// looked still waits for that index to prepare the tree, and maps it,
 /// rather than assembling a second copy itself — which the usage row said

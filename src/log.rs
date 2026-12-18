@@ -94,6 +94,19 @@ impl Log {
         latency: Option<std::time::Duration>,
         cold: bool,
     ) {
+        self.count_answered(feature, flags, Default::default(), outcome, latency, cold);
+    }
+
+    /// `count`, with what the answer noted about itself.
+    pub(crate) fn count_answered(
+        &self,
+        feature: &str,
+        flags: String,
+        answered: crate::usage::Answered,
+        outcome: crate::usage::Outcome,
+        latency: Option<std::time::Duration>,
+        cold: bool,
+    ) {
         let origin = self.origin.lock().map(|o| o.clone()).unwrap_or_default();
         self.usage.record(&crate::usage::Tally {
             surface: "lsp",
@@ -103,6 +116,7 @@ impl Log {
             outcome,
             latency,
             cold,
+            answered,
         });
     }
 

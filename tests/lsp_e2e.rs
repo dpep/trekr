@@ -1236,6 +1236,15 @@ fn a_core_method_lands_on_a_readable_stub_rather_than_nothing() {
     );
 
     session.stop();
+    // Counted as `--def` counts it: the resolver that answered, and core.
+    let rows = usage_rows(&db);
+    let definition = rows
+        .iter()
+        .find(|r| r["surface"] == "lsp" && r["feature"] == "definition")
+        .unwrap_or_else(|| panic!("{rows:?}"));
+    assert_ne!(definition["kind"], "", "{rows:?}");
+    assert!(definition["kind"].is_string(), "{rows:?}");
+    assert_eq!(definition["flags"], "core", "{rows:?}");
     let _ = fs::remove_dir_all(&dir);
 }
 

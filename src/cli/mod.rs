@@ -381,6 +381,7 @@ pub(crate) fn run(lsp: fn(bool) -> anyhow::Result<()>) -> ExitCode {
             count(
                 "invalid",
                 String::new(),
+                Default::default(),
                 Outcome::Error(Failure::Usage.as_str()),
                 started,
             );
@@ -507,7 +508,13 @@ pub(crate) fn run(lsp: fn(bool) -> anyhow::Result<()>) -> ExitCode {
             (None, Err(e)) => Outcome::Error(Failure::of(e).as_str()),
         };
         let feature = note.feature.unwrap_or(feature);
-        count(feature, crate::usage::join(&flags), outcome, started);
+        count(
+            feature,
+            crate::usage::join(&flags),
+            note.answered,
+            outcome,
+            started,
+        );
     }
     code
 }
@@ -515,7 +522,13 @@ pub(crate) fn run(lsp: fn(bool) -> anyhow::Result<()>) -> ExitCode {
 use crate::usage::Outcome;
 
 /// Count one CLI use. The caller has already written its answer.
-fn count(feature: &str, flags: String, outcome: Outcome, started: std::time::Instant) {
+fn count(
+    feature: &str,
+    flags: String,
+    answered: crate::usage::Answered,
+    outcome: Outcome,
+    started: std::time::Instant,
+) {
     crate::usage::Recorder::open().record(&crate::usage::Tally {
         surface: "cli",
         feature,
@@ -524,6 +537,7 @@ fn count(feature: &str, flags: String, outcome: Outcome, started: std::time::Ins
         outcome,
         latency: Some(started.elapsed()),
         cold: false,
+        answered,
     });
 }
 
@@ -591,6 +605,7 @@ fn clap_failure(error: clap::Error, started: std::time::Instant) -> ExitCode {
     count(
         "invalid",
         String::new(),
+        Default::default(),
         Outcome::Error(Failure::Usage.as_str()),
         started,
     );
@@ -3330,6 +3345,16 @@ fn report(
     let guesses = value["candidates"]
         .as_array()
         .is_some_and(|c| !c.is_empty());
+    if let Some(via) = value["resolved_via"].as_str() {
+        crate::usage::kind(via);
+    }
+    // Ruby's own signatures: what indexing core costs is paid for here.
+    if value["definition"][0]["path"]
+        .as_str()
+        .is_some_and(crate::tree::is_core)
+    {
+        crate::usage::flag("core");
+    }
     crate::usage::outcome(match value["status"].as_str() {
         // Residue with ranked guesses is not nothing: it is the least certain
         // answer there is, and the LSP counts it the same way.
@@ -3508,6 +3533,7 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
     }
     let mut features: BTreeMap<(String, String), Feature> = BTreeMap::new();
     let mut flags: BTreeMap<String, i64> = BTreeMap::new();
+    let mut kinds: BTreeMap<String, i64> = BTreeMap::new();
     let mut versions: BTreeMap<String, i64> = BTreeMap::new();
     // Per surface: why calls were turned away, and who sent them.
     let mut rejections: BTreeMap<(String, String), i64> = BTreeMap::new();
@@ -3545,6 +3571,10 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
         for flag in row.flags.split(',').filter(|f| !f.is_empty()) {
             let key = format!("{} {flag}", row.feature);
             *flags.entry(key).or_default() += row.count;
+        }
+        if !row.kind.is_empty() {
+            let key = format!("{} {}", row.feature, row.kind);
+            *kinds.entry(key).or_default() += row.count;
         }
     }
 
@@ -3687,6 +3717,9 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
         let list: Vec<String> = flags.iter().map(|(k, v)| format!("{k} {v}")).collect();
         let _ = writeln!(text, "\nflags and variants: {}", list.join(" · "));
     }
+    if !kinds.is_empty() {
+        let _ = writeln!(text, "answered via: {}", ranked(&kinds));
+    }
     let _ = writeln!(text, "trekr versions: {}", ranked(&versions));
     text
 }
@@ -3827,6 +3860,7 @@ mod tests {
             latency: String::new(),
             cold: false,
             version: String::new(),
+            kind: String::new(),
             count: 2,
         };
         let text = usage_text(&[row("session")], None);
@@ -3849,6 +3883,7 @@ mod tests {
             latency: "<10ms".into(),
             cold: false,
             version: String::new(),
+            kind: String::new(),
             count,
         };
         let text = usage_text(
@@ -3873,6 +3908,29 @@ mod tests {
     }
 
     #[test]
+    fn the_summary_says_which_resolver_answered() {
+        let row = |kind: &str, count| crate::usage::Row {
+            day: "2026-01-01".into(),
+            surface: "cli".into(),
+            feature: "def".into(),
+            flags: String::new(),
+            origin: "claude-code".into(),
+            outcome: "hit".into(),
+            rejected: false,
+            latency: "<10ms".into(),
+            cold: false,
+            version: String::new(),
+            kind: kind.into(),
+            count,
+        };
+        let text = usage_text(&[row("route", 2), row("chain", 3), row("", 4)], None);
+        assert!(
+            text.contains("answered via: def chain 3 · def route 2\n"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn the_summary_counts_each_version_and_the_rows_from_before_them() {
         let row = |version: &str, count| crate::usage::Row {
             day: "2026-01-01".into(),
@@ -3885,6 +3943,7 @@ mod tests {
             latency: String::new(),
             cold: false,
             version: version.into(),
+            kind: String::new(),
             count,
         };
         let text = usage_text(&[row("", 5), row("1.0.0", 2)], None);

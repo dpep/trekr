@@ -20244,3 +20244,34 @@ in `error`: they are the feature failing, not the caller.
 Tests: `a_script_that_runs_trekr_keeps_out_of_the_usage_counts`,
 `usage_shows_a_rejected_call_apart_from_the_uses`,
 `a_rejected_call_is_counted_apart_from_the_uses`.
+
+## DEC-932 — A usage row says what answered, where the keep-or-cut call is
+
+**Decided.** The counts gain the sub-features a decision about a feature
+is really about, each named by a closed vocabulary or a bucket, never by
+code (DEC-063's rule holds):
+
+| dimension | what it holds | the decision it changes |
+|---|---|---|
+| `kind` column | the answer's `resolved_via` (`route`, `chain`, `delegate`, `render`, `rabl`, …), for `--def`, the bare grammar, and the editor's definition, hover and signature help on a call; `''` for none | which special resolvers carry real traffic, so precision work goes where it is used and a resolver nobody reaches can be cut — a route helper's answer is `kind` `route` |
+| `core` flag | the first definition is in Ruby's own signatures (core or stdlib stubs) | whether indexing Ruby's signatures — index time, store rows, the `trekr.core` files — earns its keep |
+
+`usage_daily` is rebuilt with the column, as for `version` (DEC-860): a
+missing column joins the primary key, so `migrate` now copies whichever
+columns a table has and fills the rest with `''`. A trekr older than the
+file then fails its upsert, which names a key the table no longer has, and
+counts nothing until it is upgraded.
+
+**Considered and left out.** The `status` of a `--def` answer: the
+outcome already folds it (`resolved` is `hit`, `ambiguous` and a guessing
+residue `uncertain`, a bare residue `empty`). Completion's kind (method,
+keyword argument, ivar, constant): completion has 14 uses in 90 days, on
+one day, so no split of it can move a decision yet; the row it has answers
+the only live question, whether completion is used at all. What was under
+the cursor when nothing answered (`under`): the gold sets say where
+resolution fails better than adoption counts do.
+
+Tests: `usage_says_which_resolver_answered_and_when_it_was_core`,
+`a_core_method_lands_on_a_readable_stub_rather_than_nothing`,
+`a_table_from_before_kinds_keeps_its_rows_and_their_versions`,
+`the_summary_says_which_resolver_answered`.

@@ -992,8 +992,8 @@ values), `origin` (who called), `outcome` (`hit`, `uncertain`, `empty`,
 `not-indexed`, `cancelled`, `error:<kind>`), `rejected` (the outcome is
 `error:usage`, `error:not_found` or `error:not_a_repo`: the call was turned
 away before any work, and the summary counts it apart from the uses),
-`latency` (a decade bucket,
-`<1ms` … `10s+`), `cold` (an LSP session's first request), `version` (the
-counting trekr's, `+dev` for a cargo build, `""` for older rows) and
-`count`; none, exit 1. [ARCHITECTURE](ARCHITECTURE.md#usage-counts) says what each
+`latency` (a decade bucket, `<1ms` … `10s+`), `cold` (an LSP session's
+first request), `version` (the counting trekr's, `+dev` for a cargo build,
+`""` for older rows), `kind` (the resolver that answered: the answer's
+`resolved_via`, `""` for none or an older row) and `count`; none, exit 1. [ARCHITECTURE](ARCHITECTURE.md#usage-counts) says what each
 holds.
