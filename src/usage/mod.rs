@@ -40,16 +40,17 @@ CREATE TABLE IF NOT EXISTS usage_daily (
   cold    INTEGER NOT NULL,   -- 1 for an LSP session's first request
   version TEXT    NOT NULL,   -- the counting trekr's, `+dev` from a cargo build; '' before it was kept
   kind    TEXT    NOT NULL,   -- the resolver that answered (`resolved_via`), '' for none
+  files   TEXT    NOT NULL,   -- a bucket from `files_bucket` of the answering checkout, '' for none
   count   INTEGER NOT NULL,
-  PRIMARY KEY (day, surface, feature, flags, origin, outcome, latency, cold, version, kind)
+  PRIMARY KEY (day, surface, feature, flags, origin, outcome, latency, cold, version, kind, files)
 ) WITHOUT ROWID;
 ";
 
 /// Every column, in order. A table from an older trekr lacks some of the
 /// later ones; its rows keep '' there.
-const COLUMNS: [&str; 11] = [
+const COLUMNS: [&str; 12] = [
     "day", "surface", "feature", "flags", "origin", "outcome", "latency", "cold", "version",
-    "kind", "count",
+    "kind", "files", "count",
 ];
 
 /// A table missing a column is rebuilt with it. A rebuild, not `ALTER TABLE
@@ -174,6 +175,9 @@ pub(crate) struct Tally<'a> {
 pub(crate) struct Answered {
     /// The resolver that answered: the answer's `resolved_via`, '' for none.
     pub(crate) kind: String,
+    /// Files in the checkout whose tree answered, the largest when several
+    /// did; `None` when none was built.
+    pub(crate) files: Option<u64>,
 }
 
 // ----- what the operation itself noticed -----
@@ -225,6 +229,29 @@ pub(crate) fn outcome(outcome: Outcome) {
 pub(crate) fn kind(resolved_via: &str) {
     NOTE.with(|n| n.borrow_mut().answered.kind = resolved_via.to_string());
 }
+
+/// The size of a checkout whose tree the operation used.
+pub(crate) fn checkout_files(count: u64) {
+    NOTE.with(|n| {
+        let files = &mut n.borrow_mut().answered.files;
+        *files = Some(files.map_or(count, |seen| seen.max(count)));
+    });
+}
+
+/// A checkout's file count as a decade: small repo or monolith, and never
+/// which one.
+pub(crate) fn files_bucket(count: u64) -> &'static str {
+    match count {
+        0..100 => "<100",
+        100..1_000 => "<1k",
+        1_000..10_000 => "<10k",
+        10_000..100_000 => "<100k",
+        _ => "100k+",
+    }
+}
+
+/// The order of the file buckets, smallest first.
+pub(crate) const FILES_BUCKETS: [&str; 5] = ["<100", "<1k", "<10k", "<100k", "100k+"];
 
 /// Which feature answered, when the dispatcher could not tell in advance.
 pub(crate) fn feature(name: &'static str) {
@@ -312,9 +339,9 @@ fn write(conn: &mut Connection, tally: &Tally, version: &str) -> rusqlite::Resul
     // Local date, as rq's `usage_daily`: an evening's work filed under
     // tomorrow makes a per-day report quietly wrong.
     tx.execute(
-        "INSERT INTO usage_daily (day, surface, feature, flags, origin, outcome, latency, cold, version, kind, count)
-         VALUES (date('now', 'localtime'), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1)
-         ON CONFLICT(day, surface, feature, flags, origin, outcome, latency, cold, version, kind)
+        "INSERT INTO usage_daily (day, surface, feature, flags, origin, outcome, latency, cold, version, kind, files, count)
+         VALUES (date('now', 'localtime'), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1)
+         ON CONFLICT(day, surface, feature, flags, origin, outcome, latency, cold, version, kind, files)
          DO UPDATE SET count = count + 1",
         params![
             tally.surface,
@@ -326,6 +353,7 @@ fn write(conn: &mut Connection, tally: &Tally, version: &str) -> rusqlite::Resul
             tally.cold,
             version,
             tally.answered.kind,
+            tally.answered.files.map(files_bucket).unwrap_or(""),
         ],
     )?;
     tx.execute(
@@ -352,6 +380,8 @@ pub(crate) struct Row {
     pub(crate) version: String,
     /// The resolver that answered; '' for none, or a row from before it was kept.
     pub(crate) kind: String,
+    /// The answering checkout's size, a bucket; '' for none, or an older row.
+    pub(crate) files: String,
     pub(crate) count: i64,
 }
 
@@ -364,10 +394,10 @@ pub(crate) fn read(path: &std::path::Path, days: Option<u32>) -> rusqlite::Resul
     let conn = open(path)?;
     let since = format!("-{} days", days.unwrap_or(RETENTION_DAYS).saturating_sub(1));
     let mut stmt = conn.prepare(
-        "SELECT day, surface, feature, flags, origin, outcome, latency, cold, version, kind, count
+        "SELECT day, surface, feature, flags, origin, outcome, latency, cold, version, kind, files, count
            FROM usage_daily
           WHERE day >= date('now', 'localtime', ?1)
-          ORDER BY day DESC, surface, count DESC, feature, flags, origin, outcome, latency, cold, version, kind",
+          ORDER BY day DESC, surface, count DESC, feature, flags, origin, outcome, latency, cold, version, kind, files",
     )?;
     stmt.query_map(params![since], |r| {
         let outcome: String = r.get(5)?;
@@ -383,7 +413,8 @@ pub(crate) fn read(path: &std::path::Path, days: Option<u32>) -> rusqlite::Resul
             cold: r.get(7)?,
             version: r.get(8)?,
             kind: r.get(9)?,
-            count: r.get(10)?,
+            files: r.get(10)?,
+            count: r.get(11)?,
         })
     })?
     .collect()
@@ -429,7 +460,7 @@ mod tests {
         let path = dir.join("u.db");
         let mut conn = open(&path).unwrap();
         conn.execute(
-            "INSERT INTO usage_daily VALUES (date('now', 'localtime', '-200 days'), 'cli', 'def', '', 'human', 'hit', '', 0, '', '', 5)",
+            "INSERT INTO usage_daily VALUES (date('now', 'localtime', '-200 days'), 'cli', 'def', '', 'human', 'hit', '', 0, '', '', '', 5)",
             [],
         )
         .unwrap();
@@ -555,6 +586,18 @@ mod tests {
             .collect();
         assert!(kinds.contains(&("route".into(), 2)), "{kinds:?}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_largest_checkout_an_operation_used_is_its_size() {
+        assert_eq!(files_bucket(99), "<100");
+        assert_eq!(files_bucket(1_000), "<10k", "edges round up");
+        assert_eq!(files_bucket(250_000), "100k+");
+        checkout_files(40);
+        checkout_files(4_000);
+        checkout_files(400);
+        assert_eq!(take().answered.files, Some(4_000));
+        assert_eq!(take().answered.files, None);
     }
 
     #[test]

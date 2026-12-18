@@ -1245,6 +1245,7 @@ fn a_core_method_lands_on_a_readable_stub_rather_than_nothing() {
     assert_ne!(definition["kind"], "", "{rows:?}");
     assert!(definition["kind"].is_string(), "{rows:?}");
     assert_eq!(definition["flags"], "core", "{rows:?}");
+    assert_eq!(definition["files"], "<100", "{rows:?}");
     let _ = fs::remove_dir_all(&dir);
 }
 

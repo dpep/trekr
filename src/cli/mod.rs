@@ -3534,6 +3534,7 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
     let mut features: BTreeMap<(String, String), Feature> = BTreeMap::new();
     let mut flags: BTreeMap<String, i64> = BTreeMap::new();
     let mut kinds: BTreeMap<String, i64> = BTreeMap::new();
+    let mut sizes: BTreeMap<String, i64> = BTreeMap::new();
     let mut versions: BTreeMap<String, i64> = BTreeMap::new();
     // Per surface: why calls were turned away, and who sent them.
     let mut rejections: BTreeMap<(String, String), i64> = BTreeMap::new();
@@ -3575,6 +3576,9 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
         if !row.kind.is_empty() {
             let key = format!("{} {}", row.feature, row.kind);
             *kinds.entry(key).or_default() += row.count;
+        }
+        if !row.files.is_empty() {
+            *sizes.entry(row.files.clone()).or_default() += row.count;
         }
     }
 
@@ -3720,6 +3724,13 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
     if !kinds.is_empty() {
         let _ = writeln!(text, "answered via: {}", ranked(&kinds));
     }
+    if !sizes.is_empty() {
+        let list: Vec<String> = crate::usage::FILES_BUCKETS
+            .iter()
+            .filter_map(|b| sizes.get(*b).map(|n| format!("{b} {n}")))
+            .collect();
+        let _ = writeln!(text, "checkout files: {}", list.join(" · "));
+    }
     let _ = writeln!(text, "trekr versions: {}", ranked(&versions));
     text
 }
@@ -3861,6 +3872,7 @@ mod tests {
             cold: false,
             version: String::new(),
             kind: String::new(),
+            files: String::new(),
             count: 2,
         };
         let text = usage_text(&[row("session")], None);
@@ -3884,6 +3896,7 @@ mod tests {
             cold: false,
             version: String::new(),
             kind: String::new(),
+            files: String::new(),
             count,
         };
         let text = usage_text(
@@ -3921,6 +3934,7 @@ mod tests {
             cold: false,
             version: String::new(),
             kind: kind.into(),
+            files: String::new(),
             count,
         };
         let text = usage_text(&[row("route", 2), row("chain", 3), row("", 4)], None);
@@ -3944,6 +3958,7 @@ mod tests {
             cold: false,
             version: version.into(),
             kind: String::new(),
+            files: String::new(),
             count,
         };
         let text = usage_text(&[row("", 5), row("1.0.0", 2)], None);

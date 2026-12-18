@@ -1118,7 +1118,7 @@ improved on evidence (DEC-063). One table, in its own file
 (`trekr.usage.db` beside the store, `$TREKR_USAGE` to move it or `off`):
 
 ```text
-usage_daily(day, surface, feature, flags, origin, outcome, latency, cold, version, kind, count)
+usage_daily(day, surface, feature, flags, origin, outcome, latency, cold, version, kind, files, count)
   PRIMARY KEY (every column but count), WITHOUT ROWID
 ```
 
@@ -1147,6 +1147,9 @@ usage_daily(day, surface, feature, flags, origin, outcome, latency, cold, versio
   `--def`, the bare grammar, and the editor's definition, hover and signature
   help on a call — `''` for none (DEC-932). A table missing a later column is
   rebuilt with it, its rows keeping `''`.
+- `files` is the size of the checkout whose tree answered, a decade of the
+  files the store maps in it (`<100` … `100k+`), counted once per tree build;
+  `''` for an operation that built none (DEC-932).
 
 No query text, path, or repository name is stored. The CLI counts in `run()`
 after the command's output is written; the LSP after the response is sent.

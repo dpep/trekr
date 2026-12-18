@@ -2848,6 +2848,38 @@ fn usage_says_which_resolver_answered_and_when_it_was_core() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A row that used a checkout's tree says how big the checkout is, as a
+/// decade of its file count — small repo or monolith, never which (DEC-932).
+#[test]
+fn usage_says_how_big_the_checkout_was() {
+    let (dir, db) = ruby_scratch("usage-files");
+    repo(&dir);
+    for i in 0..120 {
+        fs::write(dir.join(format!("f{i}.rb")), format!("class F{i}\nend\n")).unwrap();
+    }
+    git(&dir, &["add", "-A"]);
+    trekr(&db, &dir, &["--index"]);
+    trekr(&db, &dir, &["--def", "widget.rb:7:5"]);
+    trekr(&db, &dir, &["--symbols", "widget.rb"]);
+
+    let rows = json(&trekr(&db, &dir, &["--usage", "--json"]));
+    let files = |feature: &str| {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["feature"] == feature)
+            .unwrap_or_else(|| panic!("no {feature} row in {rows}"))["files"]
+            .clone()
+    };
+    assert_eq!(files("def"), "<1k", "{rows}");
+    assert_eq!(files("symbols"), "", "reads one file, no tree: {rows}");
+    let summary = stdout(&trekr(&db, &dir, &["--usage"]));
+    assert!(summary.contains("checkout files: <1k 1\n"), "{summary}");
+    let text = rows.to_string();
+    assert!(!text.contains("121") && !text.contains(&dir.display().to_string()));
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// A whole question whose index finished its rows before the query first
 /// looked still waits for that index to prepare the tree, and maps it,
 /// rather than assembling a second copy itself — which the usage row said

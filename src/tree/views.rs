@@ -278,6 +278,11 @@ impl Tree {
         &self.root
     }
 
+    /// How many files the store maps in the checkout, gems apart.
+    pub(crate) fn checkout_files(&self) -> u64 {
+        self.files
+    }
+
     /// The checkout's files that call `name` — `render`, every place a
     /// partial may be rendered from; RABL's `extends` — relative to it.
     pub(crate) fn files_calling(&self, name: &str) -> Arc<[String]> {

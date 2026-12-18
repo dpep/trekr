@@ -628,6 +628,7 @@ impl Session {
                 .collect();
             tree.set_open(self.edits, texts);
         }
+        crate::usage::checkout_files(tree.checkout_files());
         Ok(tree)
     }
 

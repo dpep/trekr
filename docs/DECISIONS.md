@@ -20255,8 +20255,15 @@ code (DEC-063's rule holds):
 |---|---|---|
 | `kind` column | the answer's `resolved_via` (`route`, `chain`, `delegate`, `render`, `rabl`, …), for `--def`, the bare grammar, and the editor's definition, hover and signature help on a call; `''` for none | which special resolvers carry real traffic, so precision work goes where it is used and a resolver nobody reaches can be cut — a route helper's answer is `kind` `route` |
 | `core` flag | the first definition is in Ruby's own signatures (core or stdlib stubs) | whether indexing Ruby's signatures — index time, store rows, the `trekr.core` files — earns its keep |
+| `files` column | a decade of the file count of the checkout whose tree answered (`<100`, `<1k`, `<10k`, `<100k`, `100k+`), the largest when an operation used several; `''` when none was built | whether performance, memory and disk work should aim at monoliths or small repos — the product's stated target is the first, and nothing said whether its use is |
 
-`usage_daily` is rebuilt with the column, as for `version` (DEC-860): a
+The file count is one `COUNT(*)` over the checkout's file rows when a tree
+is built, kept on the tree, so a resident tree pays it once: 0.4 ms of CPU
+on discourse's 11,426 files, 2.5 ms warm on a synthetic 100,000. Not a path,
+not a hash, and not the count itself: a decade says small or monolith and
+no more.
+
+`usage_daily` is rebuilt with the columns, as for `version` (DEC-860): a
 missing column joins the primary key, so `migrate` now copies whichever
 columns a table has and fills the rest with `''`. A trekr older than the
 file then fails its upsert, which names a key the table no longer has, and
@@ -20272,6 +20279,8 @@ the cursor when nothing answered (`under`): the gold sets say where
 resolution fails better than adoption counts do.
 
 Tests: `usage_says_which_resolver_answered_and_when_it_was_core`,
+`usage_says_how_big_the_checkout_was`,
+`the_largest_checkout_an_operation_used_is_its_size`,
 `a_core_method_lands_on_a_readable_stub_rather_than_nothing`,
 `a_table_from_before_kinds_keeps_its_rows_and_their_versions`,
 `the_summary_says_which_resolver_answered`.

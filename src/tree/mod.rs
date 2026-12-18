@@ -432,6 +432,9 @@ pub(crate) struct Tree {
     /// gem or from core, which is a ranking signal: code in the repo you are
     /// standing in is likelier to be what you meant than a dependency's.
     root: String,
+    /// How many files the store maps in the checkout, gems apart: its size,
+    /// for the usage counts (DEC-932).
+    files: u64,
     /// Gems' roots inside the checkout — `vendor/bundle`, a vendored gem:
     /// what is under them is a dependency's, not the checkout's.
     nested: Vec<String>,
@@ -1177,6 +1180,8 @@ impl Tree {
         };
         let mut tree = Tree::over(snapshot, root.to_string());
         tree.beside = beside;
+        tree.files = store.file_count(&[root.to_string()])?;
+        crate::usage::checkout_files(tree.files);
         tree.stdlib = roots.stdlib.clone();
         tree.nested = roots
             .list
@@ -1434,6 +1439,7 @@ impl Tree {
         Tree {
             id: TREES.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             root,
+            files: 0,
             nested: Vec::new(),
             stdlib: None,
             stubs: None,
