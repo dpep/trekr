@@ -1,3 +1,4 @@
 # `module_function :p3` after a public `def p3` makes the instance method
 # private, as a bare `module_function` does the defs after it.
-symbols app/models/fx.rb Fx,p1,p1,p3,p3,p3,p4 private=p1,p3
+symbols app/models/fx.rb Fx,p1,p1,p3,p3,p3,p4 private=p1,p3,p3
+dead app Fx#p3=convention-only Fx#p4=unreferenced

@@ -5388,17 +5388,15 @@ impl<'pr> Extractor<'_> {
         target: String,
         (start, end): (usize, usize),
     ) {
-        if macro_name != "module_function" {
-            let nesting = &self.nesting;
-            for def in self.facts.defs.iter_mut().filter(|d| {
-                d.kind == Kind::Method
-                    && d.name == target
-                    && d.singleton == singleton
-                    && &d.nesting == nesting
-                    && !asserts_visibility(d)
-            }) {
-                def.visibility = visibility;
-            }
+        let nesting = &self.nesting;
+        for def in self.facts.defs.iter_mut().filter(|d| {
+            d.kind == Kind::Method
+                && d.name == target
+                && d.singleton == singleton
+                && &d.nesting == nesting
+                && !asserts_visibility(d)
+        }) {
+            def.visibility = visibility;
         }
         {
             let mut def = self.def(target, Kind::Method, start, end);
