@@ -338,7 +338,7 @@ def run(a):
 
         # Cold once, by definition; the binaries one after the other.
         row("cold index", {l: [measured(bins[l], ["--index", "."], root, dbs[l], l)] for l in order})
-        queries = [["noop index", ["--index", "."]]] + spec["queries"]
+        queries = [] if a.no_queries else [["noop index", ["--index", "."]]] + spec["queries"]
         for name, args in queries:
             runs = {l: [] for l in order}
             for l in order:  # warm: snapshot and kept files written, page cache filled
@@ -437,6 +437,7 @@ def main():
     r.add_argument("--lsp-n", type=int, default=1, help="LSP sessions per binary")
     r.add_argument("--rounds", type=int, default=5, help="request rounds per LSP session")
     r.add_argument("--no-lsp", action="store_true")
+    r.add_argument("--no-queries", action="store_true", help="only the cold index, the LSP and disk")
     r.add_argument("--tables", action="store_true", help="per-table sizes from dbstat")
     r.add_argument("--work", default=WORK)
     r.add_argument("--out", required=True)
