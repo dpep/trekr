@@ -91,6 +91,11 @@ fn exclusive((path, arms): &Arms, (other_path, others): &Arms) -> bool {
             .any(|(at, arm)| others.iter().any(|(o, other)| o == at && other != arm))
 }
 
+/// How near a route set is to the code that asks it: the longer the home its
+/// routes share with the calling file the nearer, then the app's before an
+/// engine's.
+type Near = (std::cmp::Reverse<Option<usize>>, bool);
+
 /// How a checkout's file is read: its bytes, by its relative path.
 type Source<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 
@@ -174,35 +179,12 @@ impl Routes {
         let Some(name) = route_name(method) else {
             return Vec::new();
         };
-        let app = self
-            .apps
-            .iter()
-            .filter(|app| path.starts_with(app.as_str()))
-            .max_by_key(|app| app.len());
-        let shared = |helper: &Helper| {
-            let home = home(&helper.path);
-            path.starts_with(home).then_some(home.len())
-        };
-        // A bare name in an engine's code is its own, not the app's
-        // (`isolate_namespace`); `main_app.` still asks for the app's.
-        let in_engine = self
-            .helpers
-            .iter()
-            .any(|h| h.engine.is_some() && shared(h).is_some_and(|at| at > 0));
-        let its_app = |h: &Helper| {
-            shared(h).is_some() || app.is_none_or(|app| h.path.starts_with(app.as_str()))
-        };
+        let asked = self.asked(set, path);
         let found = self
             .helpers
             .iter()
             .filter(|h| h.name == name)
-            .filter(|h| match set {
-                Set::App => h.engine.is_none() && its_app(h),
-                Set::Engine(engine) => h.engine.as_deref() == Some(engine),
-                Set::Here if h.engine.is_none() => !in_engine && its_app(h),
-                Set::Here => shared(h).is_some(),
-            })
-            .map(|h| ((std::cmp::Reverse(shared(h)), h.engine.is_some()), h))
+            .filter_map(|h| Some((asked(h.engine.as_deref(), &h.path)?, h)))
             .collect::<Vec<_>>();
         let Some(best) = found.iter().map(|(key, _)| *key).min() else {
             return Vec::new();
@@ -217,6 +199,43 @@ impl Routes {
             }
         }
         drawn
+    }
+
+    /// Whether a route drawn in `engine`'s set, in the file at `drawn_in`, is
+    /// in the set a call in the file at `path` asks for, and if so how near:
+    /// the nearest first.
+    fn asked<'s>(
+        &'s self,
+        set: Set<'s>,
+        path: &'s str,
+    ) -> impl Fn(Option<&str>, &str) -> Option<Near> + 's {
+        let app = self
+            .apps
+            .iter()
+            .filter(|app| path.starts_with(app.as_str()))
+            .max_by_key(|app| app.len());
+        let shared = move |drawn_in: &str| {
+            let home = home(drawn_in);
+            path.starts_with(home).then_some(home.len())
+        };
+        // A bare name in an engine's code is its own, not the app's
+        // (`isolate_namespace`); `main_app.` still asks for the app's.
+        let in_engine = self
+            .helpers
+            .iter()
+            .any(|h| h.engine.is_some() && shared(&h.path).is_some_and(|at| at > 0));
+        let its_app = move |drawn_in: &str| {
+            shared(drawn_in).is_some() || app.is_none_or(|app| drawn_in.starts_with(app.as_str()))
+        };
+        move |engine, drawn_in| {
+            let offered = match set {
+                Set::App => engine.is_none() && its_app(drawn_in),
+                Set::Engine(asked) => engine == Some(asked),
+                Set::Here if engine.is_none() => !in_engine && its_app(drawn_in),
+                Set::Here => shared(drawn_in).is_some(),
+            };
+            offered.then(|| (std::cmp::Reverse(shared(drawn_in)), engine.is_some()))
+        }
     }
 
     /// The engine whose proxy `name` is: `billing` in `billing.invoices_path`,
