@@ -16,6 +16,9 @@
 
 ### Fixed
 
+- **`--def --explain` gives the confidence `--json` does while the index
+  is still being read**, scaled by the share of files read, where it
+  printed the unscaled confidence.
 - **A concern's class methods come in the order Ruby gives them when a
   Sorbet RBI writes what its `included` block includes**: Tapioca writes
   `include ::ActiveRecord::Scoping::Default` in `ActiveRecord::Scoping`,

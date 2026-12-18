@@ -2983,7 +2983,10 @@ fn cmd_def(
         None => text,
     };
     let text = if explain && out == Output::Text {
-        format!("{text}\n{}", explanation(&answer))
+        // Laid out from what `--json` prints, a partial index's scaling included.
+        let mut shown = answer.clone();
+        disclose(&mut shown);
+        format!("{text}\n{}", explanation(&shown))
     } else {
         text
     };

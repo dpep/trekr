@@ -7990,6 +7990,11 @@ fn a_partial_index_says_so_and_claims_nothing_certain() {
 
     let text = trekr(&db, &dir, &["--def", "user.rb:8:5"]);
     assert!(String::from_utf8_lossy(&text.stderr).contains("still being indexed — 1 of 4 files"));
+    let explained = stdout(&trekr(&db, &dir, &["--def", "user.rb:8:5", "--explain"]));
+    assert!(
+        explained.contains("· confidence 0.25"),
+        "--explain gives --json's confidence: {explained}"
+    );
 
     let residue = trekr(
         &db,
