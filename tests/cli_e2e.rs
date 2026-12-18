@@ -6152,6 +6152,170 @@ fn drop_forgets_the_checkouts_tree_snapshots() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A module two macros could mix in, and a module a class may extend: who
+/// holds each decides a call on `self` inside it (DEC-903).
+const HELD_LIB: &str = "module Tracking\n  def tracked\n    helper\n  end\nend\n\
+module Auditing\n  def audited; end\nend\n\
+class Base\n  def self.acts_as_tracked\n    include Tracking\n  end\n\
+  def self.acts_as_audited\n    include Auditing\n  end\nend\n\
+module Finder\n  def find_it\n    lookup\n  end\nend\n";
+/// `helper` in `Tracking#tracked`, and `lookup` in `Finder#find_it`.
+const HELPER: &str = "lib.rb:3:5";
+const LOOKUP: &str = "lib.rb:19:5";
+
+fn held_repo(dir: &Path, widget: &str) {
+    git(dir, &["init", "-q"]);
+    fs::write(dir.join("lib.rb"), HELD_LIB).unwrap();
+    fs::write(dir.join("widget.rb"), widget).unwrap();
+    commit_all(dir);
+}
+
+const WIDGET: &str = "class Widget < Base\n  acts_as_tracked\n  def helper; end\nend\n\
+class Repo\n  def self.lookup; end\nend\n";
+
+/// Edit `widget.rb`, commit it and index, as a checkout moves on.
+fn moved_on(db: &Path, dir: &Path, widget: &str) {
+    fs::write(dir.join("widget.rb"), widget).unwrap();
+    commit_all(dir);
+    trekr(db, dir, &["--index"]);
+}
+
+/// The files beside the store with this ending, by name.
+fn kept(db: &Path, ending: &str) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(db.with_extension("trees"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(ending))
+        .collect();
+    names.sort();
+    names
+}
+
+/// Where a `--def` landed: its status and the owner it names.
+fn landed(db: &Path, dir: &Path, at: &str) -> (String, String) {
+    let answer = json(&trekr(db, dir, &["--def", at, "--json"]));
+    let owner = answer["owner"].as_str().unwrap_or("").to_string();
+    (answer["status"].as_str().unwrap().to_string(), owner)
+}
+
+/// The class-side holders are kept beside the tree, and an `extend` added
+/// since is in the next query's.
+#[test]
+fn an_extend_added_reaches_the_kept_class_side_holders() {
+    let (dir, db) = ruby_scratch("held-extend");
+    held_repo(&dir, WIDGET);
+    trekr(&db, &dir, &["--index"]);
+    assert_eq!(
+        landed(&db, &dir, LOOKUP).0,
+        "residue",
+        "nothing extends Finder"
+    );
+    assert_eq!(kept(&db, ".extenders").len(), 1, "kept for the next query");
+
+    moved_on(
+        &db,
+        &dir,
+        &WIDGET.replace("class Repo\n", "class Repo\n  extend Finder\n"),
+    );
+    assert_eq!(
+        landed(&db, &dir, LOOKUP),
+        ("resolved".into(), "Repo".into())
+    );
+    assert_eq!(kept(&db, ".extenders").len(), 1, "the old one retired");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// A macro swapped in place moves no store key the snapshot is under, yet
+/// moves who includes a module: the includers kept beside the snapshot are
+/// keyed by the macro mixins placed, so the next query does not read the
+/// old ones (DEC-922).
+#[test]
+fn a_macro_swapped_in_place_moves_the_kept_includers() {
+    let (dir, db) = ruby_scratch("held-macro");
+    held_repo(&dir, WIDGET);
+    trekr(&db, &dir, &["--index"]);
+    assert_eq!(
+        landed(&db, &dir, HELPER),
+        ("resolved".into(), "Widget".into())
+    );
+    let (tree, held) = (kept(&db, ".tree"), kept(&db, ".includers"));
+    assert_eq!(held.len(), 1);
+
+    moved_on(
+        &db,
+        &dir,
+        &WIDGET.replace("acts_as_tracked", "acts_as_audited"),
+    );
+    assert_eq!(kept(&db, ".tree"), tree, "the snapshot's key did not move");
+    assert_eq!(
+        landed(&db, &dir, HELPER).0,
+        "residue",
+        "nothing includes Tracking now"
+    );
+    assert_ne!(kept(&db, ".includers"), held);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// An edit to methods alone keeps both halves: the next query maps the
+/// files the last one wrote, and answers from them.
+#[test]
+fn a_method_edit_keeps_the_kept_holders() {
+    let (dir, db) = ruby_scratch("held-method");
+    held_repo(&dir, WIDGET);
+    trekr(&db, &dir, &["--index"]);
+    assert_eq!(landed(&db, &dir, HELPER).1, "Widget");
+    assert_eq!(landed(&db, &dir, LOOKUP).0, "residue");
+    let inodes = || -> Vec<(String, u64)> {
+        let trees = db.with_extension("trees");
+        let mut held = kept(&db, ".includers");
+        held.extend(kept(&db, ".extenders"));
+        held.into_iter()
+            .map(|name| {
+                let inode =
+                    std::os::unix::fs::MetadataExt::ino(&fs::metadata(trees.join(&name)).unwrap());
+                (name, inode)
+            })
+            .collect()
+    };
+    let (before, tree) = (inodes(), kept(&db, ".tree"));
+    assert_eq!(before.len(), 2);
+
+    moved_on(
+        &db,
+        &dir,
+        &WIDGET.replace(
+            "def self.lookup; end\n",
+            "def self.lookup; end\n  def self.polish; end\n",
+        ),
+    );
+    assert_eq!(kept(&db, ".tree"), tree, "the snapshot's key did not move");
+    assert_eq!(
+        landed(&db, &dir, HELPER),
+        ("resolved".into(), "Widget".into())
+    );
+    assert_eq!(landed(&db, &dir, LOOKUP).0, "residue");
+    assert_eq!(inodes(), before, "the same files, not rewritten");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// A kept index cut short is built again and written whole, and the answer
+/// does not change.
+#[test]
+fn a_damaged_kept_index_is_rebuilt() {
+    let (dir, db) = ruby_scratch("held-damaged");
+    held_repo(&dir, WIDGET);
+    trekr(&db, &dir, &["--index"]);
+    let good = landed(&db, &dir, HELPER);
+    assert_eq!(good, ("resolved".into(), "Widget".into()));
+    let path = db.with_extension("trees").join(&kept(&db, ".includers")[0]);
+    let bytes = fs::read(&path).unwrap();
+    fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
+
+    assert_eq!(landed(&db, &dir, HELPER), good);
+    assert!(fs::read(&path).unwrap() == bytes, "rewritten whole");
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// A Ruby installed as rvm installs one, under `home`: its stdlib holding
 /// `files`, and a default gem spec for each `(name, version, files)`.
 /// Returns the stdlib's root, canonical as trekr stores it.

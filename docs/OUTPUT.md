@@ -935,7 +935,7 @@ blob.
 - `bytes`, its pages as SQLite counts them, and `free_bytes`, those free
   inside it, both read in one snapshot with `cleanup`;
 - `stale_snapshots` (`files`, `bytes`), tree snapshots no checkout's current
-  key names (a query's tree over its edits is never counted: only `--gc`
+  key names, and the files kept beside them (DEC-922) (a query's tree over its edits is never counted: only `--gc`
   removes those);
 - `reclaimable_bytes`, the two together: what a compaction would return.
 

@@ -3667,6 +3667,102 @@ fn a_saved_file_is_reindexed_so_other_files_see_its_new_methods() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// The kept holders index (DEC-922) and its inode, beside the store.
+fn kept_includers(db: &Path) -> Vec<(String, u64)> {
+    let trees = db.with_extension("trees");
+    let mut kept: Vec<(String, u64)> = fs::read_dir(&trees)
+        .unwrap()
+        .map(|e| e.unwrap())
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".includers"))
+        .map(|e| {
+            let inode = std::os::unix::fs::MetadataExt::ino(&e.metadata().unwrap());
+            (e.file_name().to_string_lossy().into_owned(), inode)
+        })
+        .collect();
+    kept.sort();
+    kept
+}
+
+/// The server's tree, rebuilt after a save, maps the holders an earlier
+/// tree kept while what they are built from holds, and builds them again
+/// once a class that includes the module appears.
+#[test]
+fn a_rebuilt_tree_maps_the_kept_holders_until_they_move() {
+    let (dir, db) = ruby_scratch("held");
+    git(&dir, &["init", "-q"]);
+    fs::write(
+        dir.join("tracking.rb"),
+        "module Tracking\n  def tracked\n    helper\n  end\nend\n",
+    )
+    .unwrap();
+    let widget = "class Widget\n  include Tracking\n  def helper; end\nend\n";
+    fs::write(dir.join("widget.rb"), widget).unwrap();
+    commit_all(&dir);
+    trekr()
+        .args(["--index"])
+        .current_dir(&dir)
+        .env("TREKR_DB", &db)
+        .checked()
+        .unwrap();
+
+    let mut session = Session::start(&db, &dir);
+    session.initialize(&dir);
+    let tracking = uri_of(&dir, "tracking.rb");
+    let helper = |session: &mut Session| -> Vec<(String, u64)> {
+        let answer = session.request(
+            "textDocument/definition",
+            serde_json::json!({"textDocument": {"uri": tracking}, "position": {"line": 2, "character": 4}}),
+        );
+        let mut found: Vec<(String, u64)> = answer["result"]
+            .as_array()
+            .unwrap_or(&Vec::new())
+            .iter()
+            .map(|l| {
+                let uri = l["uri"].as_str().unwrap();
+                let file = uri.rsplit('/').next().unwrap().to_string();
+                (file, l["range"]["start"]["line"].as_u64().unwrap())
+            })
+            .collect();
+        found.sort();
+        found
+    };
+    assert_eq!(helper(&mut session), [("widget.rb".to_string(), 2)]);
+    let kept = kept_includers(&db);
+    assert_eq!(kept.len(), 1);
+
+    // Methods alone: the tree is rebuilt, the kept index mapped.
+    fs::write(
+        dir.join("widget.rb"),
+        widget.replace("def helper; end\n", "def helper; end\n  def polish; end\n"),
+    )
+    .unwrap();
+    session.notify(
+        "textDocument/didSave",
+        serde_json::json!({"textDocument": {"uri": uri_of(&dir, "widget.rb")}}),
+    );
+    assert_eq!(helper(&mut session), [("widget.rb".to_string(), 2)]);
+    assert_eq!(kept_includers(&db), kept, "the same file, not rewritten");
+
+    // Another includer: built again, and answering from it — the first in
+    // name order, the other offered as a candidate.
+    fs::write(
+        dir.join("gadget.rb"),
+        "class Gadget\n  include Tracking\n  def helper; end\nend\n",
+    )
+    .unwrap();
+    session.notify(
+        "textDocument/didSave",
+        serde_json::json!({"textDocument": {"uri": uri_of(&dir, "gadget.rb")}}),
+    );
+    assert_eq!(helper(&mut session), [("gadget.rb".to_string(), 2)]);
+    let moved = kept_includers(&db);
+    assert_eq!(moved.len(), 1);
+    assert_ne!(moved, kept);
+
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// A save that meets another process writing the index is not lost: the
 /// server answers meanwhile from what is committed, and the refresh lands once
 /// the lock is free (DEC-065). A background index scanned before the save, so

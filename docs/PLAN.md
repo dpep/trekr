@@ -362,11 +362,10 @@ From the 0.12.0 freeze hunts (2026-12-18), deferred with their repro:
   a constant committed since the last index reads "no indexed constant".
 - **Editor**: when an unsaved edit deletes the definition's line, Go to
   Definition falls back to the old line number.
-- **Performance: store `holders_of` in the tree snapshot** (DEC-903 addendum,
-  DEC-060). Every process still walks every class side once to answer a
-  module's class-side holders: at 32k classes a concern self-call `--def`
-  costs 2.0 G instructions / 40 MB against 0.11.1's 1.2 G / 31 MB. Persisting
-  both halves would also drop the includers build 0.11.1 already paid.
+- **Performance: keep macro-mixin and dynamic-marker placement beside the
+  snapshot** (DEC-922 left them out): 25 % of a rails `--def`, 17 % of a rails
+  module-self miss. `surface` covers body calls since DEC-920; first a test
+  that a placement mapped under the stamp equals a fresh one across edits.
 
 After 0.12.0 ships, rerun the comparison (COMPARISON.md) on discourse and
 mastodon, and add two corpora:

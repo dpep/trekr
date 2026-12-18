@@ -19687,6 +19687,8 @@ points at the name's listing.
 
 ## DEC-903 — What `self` is has one owner
 
+*The index is kept beside the snapshot by DEC-922.*
+
 **Decided.** Which classes a call on `self` reaches was decided in a dozen
 places that disagreed: `--def` asked a module's includers, `--refs` mapped a
 module named `ClassMethods` to its concern's class side by the name, and
@@ -19965,3 +19967,100 @@ same line moved neither key, and the language server, which rebuilds only
 when the stamp moves, kept the old mixin. Store version 90. Pinned by
 `a_macro_swapped_in_place_rebuilds_the_tree` in `tests/lsp_e2e.rs`; testbed
 1139 is the input whose stored surface moved.
+
+## DEC-922 — Who holds a module is kept beside the snapshot, keyed by what it is built from
+
+**Decided.** Both halves of DEC-903's holders index — which classes hold
+each module on their instance side (`includers_of`) and on their class side
+(`extenders_of`) — are laid out flat and kept as files beside the checkout's
+tree snapshot, `trekr.trees/<checkout>-<tree key>.<key>.includers` and
+`….extenders` (`+` for an overlay's, as its snapshot). A process maps the one
+an earlier process built rather than linearizing every class, and builds and
+writes it only when none answers to its key. Each half is still built on first
+need, apart, so a caller asking only for includers builds no class side. A
+tree with nowhere to keep one (an in-memory store) lays it out the same way on
+the heap: one form answers, mapped or not.
+
+**The key is everything the index is built from, computed from those very
+inputs in the process that asks**: the snapshot's key (namespace, schema,
+core's signatures and the tree's own code, DEC-065), this file's source text
+and format number, the side, and the macro mixins this tree placed (DEC-313),
+owner by owner in name order, each edge in placed order. The last is the
+load-bearing part. Placing a macro mixin reads method lookups and `body_call`
+rows, which the namespace key leaves out: swapping `acts_as_tracked` for
+`acts_as_audited` in place does not move the snapshot's key, yet moves
+`Widget`'s ancestors. A file keyed by the snapshot key would serve the old
+includers. The stamp moves with that swap since DEC-920, but a file under it
+is only as fresh as `surface` is complete. One keyed by the placed edges is
+fresh by construction, since placement already runs in every `Tree::build`:
+nothing here depends on a store digest being complete.
+
+**Layout**, in the snapshot's frame (magic, format, key, length, checksum —
+now `tree/frame.rs`, shared): the modules some class holds, sorted by name,
+binary-searched; each one's holders as a range of snapshot name ids, ascending
+(the key includes the snapshot's, so the ids are that snapshot's); the
+modules every class holds (Class's ancestry, on the class side), listed with
+none; and every class. Modules are named, not numbered: an id would hold only
+if every module a chain names were a snapshot name.
+
+**Lifecycle, the snapshot's.** Written temp → fsync → rename, so racing
+builders leave one file; checked whole on open, and any mismatch — truncated,
+another format, another key — is rebuilt and rewritten, never read. Writing
+one retires the checkout's older one of that side; writing a snapshot retires
+every file named from an older snapshot key. `--gc` keeps a file whose
+snapshot key a checkout's index names, and counts the rest among `snapshots`;
+`--drop` forgets them with the trees.
+
+**Not kept: macro-mixin placement and dynamic-marker placement**, though
+perf review measured them at 25 % of a rails `--def` and 17 % of a rails
+module-self miss. Their inputs are method rows and body calls, read through
+lookups; a key over them computed in process would cost the lookups it
+saves. The only cheap key is the LSP's stamp, and a file under it is as fresh
+as `surface` is complete. DEC-920 closed the body-call gap, but nothing yet
+pins that `surface` covers every input a lookup reads, and a persisted
+placement would turn any gap left from a stale resident tree into a stale
+answer from every CLI query, which rebuilds correctly today. Revisit with a
+test that a placement mapped under the stamp equals a fresh one across
+edits.
+
+**Rejected.**
+- **Inside the `.tree` file**: the snapshot is keyed and built before macro
+  mixins are placed, and the index depends on them.
+- **Keyed by the snapshot key**: stale after the in-place macro swap above
+  (the e2e test fails). **By the stamp**: right for that swap since
+  DEC-920, but only as fresh as `surface` is complete.
+- **Both halves in one file**: either side's first need would build both,
+  and the class side is three-quarters of the cost.
+- **Built in `--index`** (DEC-192's choice for the snapshot): it needs a
+  whole tree with macro mixins placed, which loads methods; the first query
+  that needs it pays once per key instead. Revisit with evidence that
+  queries often pay it.
+- **The closure build** (algo review's B): a second statement of the class
+  side's rule that still costs a per-process pass; superseded.
+- **Bitsets per module**: about five times the CSR at discourse.
+
+**Measured.** Instructions retired (M) and peak footprint (MB) from
+`/usr/bin/time -l`, medians of 5, interleaved, load 28–35, each binary on a
+store it indexed itself; head is 1e19d593. "Kept" maps both files; "first"
+deletes them before every run, so each pays the build, the encoding and the
+write. Every answer is byte-identical to head's, run by run:
+
+| query | 0.11.1 | head | kept | first |
+|---|---|---|---|---|
+| 32k classes, `--def` on a concern's self call | 1,171 / 31.7 | 2,034 / 40.0 | **403 / 13.5** | 2,088 / 39.1 |
+| discourse `--def` `update_columns` in trashable.rb | 1,175 / 35.2 | 1,928 / 41.2 | **400 / 20.1** | 1,942 / 43.0 |
+| rails `--def` `_run_save_callbacks` (module self) | — | 2,276 / 45.9 | **1,034 / 27.7** | 2,293 / 42.8 |
+| graphql `--refs Query#context` | 2,016 / 23.7 | 2,566 / 29.6 | **2,209 / 25.4** | — |
+| graphql `--refs HasFields#field` | 2,125 / 24.1 | 2,354 / 26.5 | **1,970 / 21.0** | 2,367 / 25.7 |
+| rails `--def` implicit (no holders) | — | 525 / 13.8 | 530 / 14.0 | — |
+
+The first query costs 0–3 % more than head's, once per key. Also identical
+to head: `--dead . --json` on graphql (22.2 → 21.6 G) and on the 32k app,
+`--dead` on discourse's concerns and rails' associations, `--refs
+Topic#title` on discourse and `Persistence#save` on rails.
+
+Files, includers + extenders (snapshot): graphql 0.27 + 0.11 MB (2.2), rails
+1.6 + 0.49 (5.3), discourse 1.7 + 0.37 (7.8), 32k classes 1.9 + 0.13 (3.4).
+The 32k app's includers are mostly Object, Kernel and BasicObject listed for
+every class; listing those as `every` on the instance side too would halve
+it, and is not done.

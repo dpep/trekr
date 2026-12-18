@@ -126,6 +126,11 @@ impl Snapshot {
         (0..self.len() as u32).map(|id| NameRef { snap: self, id })
     }
 
+    /// The name a `NameRef::id` of this snapshot gave.
+    pub(super) fn fqn_of(&self, id: u32) -> &str {
+        NameRef { snap: self, id }.fqn()
+    }
+
     fn target(&self, id: u32) -> Written<'_> {
         let base = id as usize * TARGET_WORDS;
         let nesting = self.word(TARGETS, base + 1) as usize;
@@ -162,6 +167,11 @@ impl<'a> NameRef<'a> {
     fn optional(self, f: usize) -> Option<Written<'a>> {
         let id = self.field(f);
         (id != NONE).then(|| self.snap.target(id))
+    }
+
+    /// Its position in name order, which only this snapshot's bytes fix.
+    pub(super) fn id(self) -> u32 {
+        self.id
     }
 
     pub(super) fn fqn(self) -> &'a str {

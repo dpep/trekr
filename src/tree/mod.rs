@@ -487,6 +487,9 @@ pub(crate) struct Tree {
     /// module needs it.
     includers: OnceLock<holders::Held>,
     extenders: OnceLock<holders::Held>,
+    /// Where files derived from this tree's snapshot are kept, when it has
+    /// one on disk (DEC-922).
+    beside: Option<files::Beside>,
     /// Module → the names that `include` or `prepend` it by name. Resolving
     /// every mixin edge once is far cheaper than linearizing every class,
     /// which is what `includers` pays.
@@ -1115,9 +1118,11 @@ impl Tree {
             true => files::Slot::Overlay,
             false => files::Slot::Indexed,
         };
+        let mut beside = None;
         let snapshot = match files::dir(store) {
             Some(dir) => {
                 let key = files::key(store, &roots)?;
+                beside = Some(files::Beside::new(dir.clone(), root, slot, key));
                 let path = dir.join(files::name(root, &key, slot));
                 match phases.time("snapshot-load", || files::open(&path, &key)) {
                     Ok(snapshot) => snapshot,
@@ -1147,6 +1152,7 @@ impl Tree {
             )?)?,
         };
         let mut tree = Tree::over(snapshot, root.to_string());
+        tree.beside = beside;
         tree.stdlib = roots.stdlib.clone();
         tree.nested = roots
             .list
@@ -1421,6 +1427,7 @@ impl Tree {
             abstract_models: OnceLock::new(),
             includers: OnceLock::new(),
             extenders: OnceLock::new(),
+            beside: None,
             mixers: OnceLock::new(),
             ancestors: Memo::new(),
             agreed_returns: Memo::new(),

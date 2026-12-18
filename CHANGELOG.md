@@ -20,6 +20,16 @@
 - **`--dead` spends less CPU on a scope that defines an `initialize`**:
   about a fifth fewer instructions on rails' associations and discourse's
   models, with the same answer.
+- **A question about a call on `self` inside a module is several times
+  cheaper after the first.** Which classes hold each module, on their
+  instances and on their class side, is kept beside the tree snapshot
+  (`trekr.trees/*.includers`, `*.extenders`): the first `--def`, `--refs` or
+  `--dead` that needs it builds it, and later queries and the language
+  server's rebuilt trees map it. A concern's self call with `--def`:
+  discourse 1.9 → 0.40 G instructions, a 32k-class app 2.0 → 0.40 G, rails
+  `_run_save_callbacks` 2.3 → 1.0 G. An edit to methods alone keeps it; an
+  edit that moves a class, a mixin or a macro's mixin builds it again.
+  `--gc` and `--drop` collect it with its snapshot (DEC-922).
 
 ## 0.12.0 — 2026-12-18
 

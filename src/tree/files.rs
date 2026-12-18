@@ -7,6 +7,9 @@
 //! after it is replaced or unlinked — that is POSIX, not something this code
 //! arranges — and moves to a new one when the checkout's key moves, as the
 //! LSP already did for its trees.
+//!
+//! A file derived from a snapshot — who holds each module (DEC-922) — is
+//! named from the snapshot's key, so it lives and is collected with it.
 
 use super::frame::{Bytes, Invalid, Key};
 use super::snapshot::{self, Snapshot};
@@ -117,7 +120,18 @@ pub(super) enum Slot {
 /// what lets a new snapshot retire the slot's previous one without reading
 /// anything.
 pub(super) fn name(root: &str, key: &Key, slot: Slot) -> String {
-    format!("{}{}{SUFFIX}", prefix(root, slot), hex(key))
+    format!("{}{SUFFIX}", stem(root, key, slot))
+}
+
+/// `<checkout>-<key>`: what a snapshot's name and every file derived from
+/// it start with.
+fn stem(root: &str, key: &Key, slot: Slot) -> String {
+    format!("{}{}", prefix(root, slot), hex(key))
+}
+
+/// The part of a file's name that says which snapshot it belongs to.
+fn stem_of(file: &str) -> &str {
+    file.split_once('.').map_or(file, |(stem, _)| stem)
 }
 
 fn prefix(root: &str, slot: Slot) -> String {
@@ -156,6 +170,10 @@ impl std::fmt::Display for Miss {
 
 /// Map a snapshot and check it answers to `key`.
 pub(super) fn open(path: &Path, key: &Key) -> Result<Snapshot, Miss> {
+    Snapshot::parse(map(path)?, key).map_err(Miss::Invalid)
+}
+
+fn map(path: &Path) -> Result<Bytes, Miss> {
     let file = match std::fs::File::open(path) {
         Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(Miss::Absent),
@@ -168,7 +186,7 @@ pub(super) fn open(path: &Path, key: &Key) -> Result<Snapshot, Miss> {
     // hand, which is outside the contract exactly as it is for the store's
     // own mapping (DEC-051).
     let map = unsafe { memmap2::Mmap::map(&file) }.map_err(Miss::Unreadable)?;
-    Snapshot::parse(Bytes::Mapped(map), key).map_err(Miss::Invalid)
+    Ok(Bytes::Mapped(map))
 }
 
 /// Write a snapshot under its final name, retire the checkout's older ones,
@@ -195,11 +213,74 @@ pub(super) fn publish(
     slot: Slot,
     bytes: &[u8],
 ) -> Option<PathBuf> {
-    let name = name(root, key, slot);
-    let path = dir.join(&name);
+    let stem = stem(root, key, slot);
+    let path = dir.join(format!("{stem}{SUFFIX}"));
     write(dir, &path, bytes).ok()?;
-    retire(dir, &prefix(root, slot), &name);
+    // What was derived from this key stays; it answers for this snapshot.
+    retire(dir, &prefix(root, slot), |file| stem_of(file) == stem);
     Some(path)
+}
+
+/// Where the files derived from one tree's snapshot live: beside it, each
+/// named `<checkout>-<snapshot key>.<its own key>.<what>`.
+pub(super) struct Beside {
+    dir: PathBuf,
+    root: String,
+    slot: Slot,
+    tree: Key,
+}
+
+impl Beside {
+    pub(super) fn new(dir: PathBuf, root: &str, slot: Slot, tree: Key) -> Beside {
+        Beside {
+            dir,
+            root: root.to_string(),
+            slot,
+            tree,
+        }
+    }
+
+    /// The snapshot's key.
+    pub(super) fn tree(&self) -> &Key {
+        &self.tree
+    }
+
+    /// The `what` file under `key`, mapped when one checks out; otherwise
+    /// built, written in place of the checkout's previous one, and mapped.
+    /// Best effort, as a snapshot is: one that cannot be written is held on
+    /// the heap.
+    pub(super) fn derived<T>(
+        &self,
+        what: &str,
+        key: &Key,
+        parse: fn(Bytes, &Key) -> Result<T, Invalid>,
+        build: impl FnOnce() -> Vec<u8>,
+    ) -> T {
+        let name = format!(
+            "{}.{}.{what}",
+            stem(&self.root, &self.tree, self.slot),
+            hex(key)
+        );
+        let path = self.dir.join(&name);
+        if let Ok(bytes) = map(&path)
+            && let Ok(found) = parse(bytes, key)
+        {
+            return found;
+        }
+        let bytes = build();
+        if write(&self.dir, &path, &bytes).is_ok() {
+            let kind = format!(".{what}");
+            retire(&self.dir, &prefix(&self.root, self.slot), |file| {
+                file == name || !file.ends_with(&kind)
+            });
+            if let Ok(mapped) = map(&path)
+                && let Ok(found) = parse(mapped, key)
+            {
+                return found;
+            }
+        }
+        parse(Bytes::Owned(bytes), key).expect("a file just encoded parses")
+    }
 }
 
 /// Temporary name, sync, rename. Two writers racing on one key write the
@@ -221,26 +302,31 @@ fn write(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     renamed
 }
 
-/// Remove the snapshots named from `prefix` other than `keep`, and any
+/// Remove the files named from `prefix` that `keep` refuses, and any
 /// temporary file of theirs that a dead writer left. Only this checkout's:
 /// another checkout's current snapshot is not this one's to judge.
-fn retire(dir: &Path, prefix: &str, keep: &str) {
+fn retire(dir: &Path, prefix: &str, keep: impl Fn(&str) -> bool) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(name) = name.to_str() else { continue };
-        if !name.starts_with(prefix) || name == keep {
+        if !name.starts_with(prefix) {
             continue;
         }
-        if name.ends_with(SUFFIX) || (name.ends_with(TEMP) && abandoned(&entry)) {
+        let gone = match name.ends_with(TEMP) {
+            true => abandoned(&entry),
+            false => !keep(name),
+        };
+        if gone {
             let _ = std::fs::remove_file(entry.path());
         }
     }
 }
 
-/// Remove every snapshot of this checkout, for `--drop`.
+/// Remove every snapshot of this checkout, and what was derived from each,
+/// for `--drop`.
 ///
 /// A snapshot's key is a function of what the store says, so a store that once
 /// said something wrong keeps its wrong tree under a key a correct reindex
@@ -248,7 +334,7 @@ fn retire(dir: &Path, prefix: &str, keep: &str) {
 /// the tree too.
 pub(crate) fn forget(store: &Store, root: &str) {
     if let Some(dir) = dir(store) {
-        retire(&dir, &tag(root), "");
+        retire(&dir, &tag(root), |_| false);
     }
 }
 
@@ -271,8 +357,8 @@ pub(crate) enum Overlays {
     Keep,
 }
 
-/// Remove every snapshot no checkout's current key names, and any temporary
-/// file a dead writer left.
+/// Remove every snapshot no checkout's current key names, with what was
+/// derived from it, and any temporary file a dead writer left.
 ///
 /// Writing a snapshot already retires its checkout's older ones; what that
 /// leaves is a snapshot whose key moved with no query since, and those of a
@@ -309,14 +395,15 @@ pub(crate) fn sweep(
             continue;
         }
         let key = key(store, &super::roots(store, &root)?)?;
-        live.insert(name(&root, &key, Slot::Indexed));
+        live.insert(stem(&root, &key, Slot::Indexed));
     }
     for entry in entries {
         let file = entry.file_name();
         let Some(file) = file.to_str() else { continue };
         let overlay = file.contains('+');
-        let stale = file.ends_with(SUFFIX)
-            && !live.contains(file)
+        let stale = !file.ends_with(TEMP)
+            && file.contains(['-', '+'])
+            && !live.contains(stem_of(file))
             && (overlays == Overlays::Sweep || !overlay);
         if !stale && !(file.ends_with(TEMP) && abandoned(&entry)) {
             continue;
@@ -537,6 +624,38 @@ mod tests {
         assert!(!snapshots(&store).contains(&"dead.1.2.tmp".to_string()));
         assert_eq!(snapshots(&store).len(), 3);
         let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    /// A file derived from a snapshot goes with it: a sweep keeps it while
+    /// its snapshot's key is current and takes one named from another, and
+    /// the next snapshot retires it.
+    #[test]
+    fn a_derived_file_goes_with_its_snapshot() {
+        let (dir, mut store) = store("derived", &[WIDGET]);
+        let tree = Tree::build(&store, ROOT).unwrap();
+        assert_eq!(tree.includers_of("Named"), ["Parts::Widget"]);
+        let derived = |store: &Store| -> Vec<String> {
+            let names = snapshots(store).into_iter();
+            names.filter(|n| n.ends_with(".includers")).collect()
+        };
+        assert_eq!(derived(&store).len(), 1);
+        let trees = super::dir(&store).unwrap();
+        let kept = derived(&store).remove(0);
+        let (tag, _) = kept.split_once('-').unwrap();
+        let zeros = "0".repeat(40);
+        std::fs::write(trees.join(format!("{tag}-{zeros}.{zeros}.includers")), "").unwrap();
+
+        let swept = sweep(&store, &[], Overlays::Sweep, false).unwrap();
+        assert_eq!(swept.files, 1, "only the one no current key names");
+        assert_eq!(derived(&store).len(), 1);
+
+        index(
+            &mut store,
+            &[WIDGET, ("gadget.rb", "class Gadget < Base\nend\n")],
+        );
+        Tree::build(&store, ROOT).unwrap();
+        assert!(derived(&store).is_empty(), "{:?}", snapshots(&store));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Builders racing on one key each get a tree, and leave one file.

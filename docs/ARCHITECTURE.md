@@ -377,6 +377,21 @@ surface key, so a bundle moving to another gem version rebuilds it as a
 checkout edit does, and a method edit rebuilds it against the same snapshot
 (DEC-194).
 
+**Who holds each module is kept beside it** (DEC-922,
+[`tree/holders.rs`](../src/tree/holders.rs)). DEC-903's two indexes — the
+classes whose ancestors hold a module, and those whose class side does — are
+laid out in the snapshot's frame ([`tree/frame.rs`](../src/tree/frame.rs)) and
+written as `<checkout>-<snapshot key>.<key>.includers` and `….extenders`, each
+built by the first query that needs it and mapped by every later one. The key
+is the snapshot's plus this tree's placed macro mixins and the index's code,
+computed in the process that asks: placing a macro mixin reads method lookups
+and body calls, which the snapshot's key leaves out, so a key over the placed
+edges is fresh by construction, whatever a store digest covers. Modules are sorted names, holders snapshot name ids. A
+new snapshot retires the files named from its predecessor, and `--gc` keeps
+only those whose snapshot key is live. Macro-mixin and dynamic-marker
+placement are not kept: their only cheap key is the LSP's stamp, which is as
+fresh as `surface` is complete.
+
 ### `resolve/` — which method does this call site run?
 
 The ladder, tried in order, stopping at the first rung that names a type:
@@ -951,7 +966,7 @@ holding the rest of the `--json` answer and `rows`, the count (DEC-290).
 | `--ancestors NAME` | the linearized ancestor chain |
 | `Constant`, `Owner#method` | a card: the definition, a method's reference counts by tier, a constant's chain — and a model's table from the schema dump, `table` in JSON (DEC-481) |
 | `--drop [PATH]` | forget a checkout's file map, and its overlay copy in `trekr.overlays/` |
-| `--gc [--dry-run] [--older-than AGE]` | remove checkouts nothing can reach again, the blobs only they mapped, the versions no checkout has mapped for the retention (DEC-651), tree snapshots no checkout's index names, and every overlay copy (`overlays` in its `--json`); `reclaimed_bytes` is what left the disk. The background cleanup (DEC-650) does the safe part of this on its own |
+| `--gc [--dry-run] [--older-than AGE]` | remove checkouts nothing can reach again, the blobs only they mapped, the versions no checkout has mapped for the retention (DEC-651), tree snapshots no checkout's index names (and the files kept beside them), and every overlay copy (`overlays` in its `--json`); `reclaimed_bytes` is what left the disk. The background cleanup (DEC-650) does the safe part of this on its own |
 | `--usage [--days N]` | which commands and editor features get used, by whom, how often empty, how slow (see below) |
 | `--dead PATH…` | (or `--dead Gemfile`: the gems it declares) methods, then example groups' members and shared groups, then classes, modules and constants, in scope that nothing appears to use, tiered and graded (see below) |
 
