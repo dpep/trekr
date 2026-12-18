@@ -1,0 +1,7 @@
+# A class macro that mixes a module in: which one is said only by the call
+# in the class body, which moves no definition. The language server's test
+# swaps it in place (`a_macro_swapped_in_place_rebuilds_the_tree`); this is
+# the input whose stored surface holds the call.
+def app.rb:1:12 status=resolved owner=Tracking
+def app.rb:2:12 status=residue
+ancestors Widget Widget,Tracking,Base
