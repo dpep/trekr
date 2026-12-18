@@ -1,0 +1,6 @@
+# A namespace is graded no surer than what it holds, wherever that is
+# declared: asked of its own file alone, `Other` was clear, and lower with
+# the file that holds `Other::Inner::Kind3`.
+dead app/models/other.rb Other=unreferenced~Kind3 Other::Inner::Kind3=none
+dead app/models/other/kind3.rb Other::Inner=unreferenced~Kind3
+dead app Other=unreferenced~Kind3 User=unreferenced~

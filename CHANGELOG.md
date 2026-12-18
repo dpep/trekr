@@ -99,7 +99,8 @@
   the other never named.
 - **`--dead` grades a namespace no surer than what it holds**: a module whose
   controllers a runtime-built `scope module:` may route to was `clear`, though
-  deleting it deletes them. Its caveat names the constant it holds.
+  deleting it deletes them. Its caveat names the constant it holds, which
+  may be in a file `--dead` was not asked about.
 - **`get "signin" => :new` in a `controller :sessions` block reaches
   `SessionsController#new`**: a route's target written as a symbol was read
   as no action, so `--def` stopped at the route and `--dead` called the

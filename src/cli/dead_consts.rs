@@ -389,12 +389,33 @@ pub(super) fn dead_constants(
     // collected from them — children, heirs, controllers — is cited by order.
     let mut all = tree.declared();
     all.sort();
-    let declared = declared_in(tree, &all, &root_str, &files);
+    let mut declared = declared_in(tree, &all, &root_str, &files);
     if declared.is_empty() {
         return Ok(());
     }
     // A namespace is used through what it holds, wherever that is declared.
     let candidates: HashSet<String> = declared.iter().map(|d| d.fqn.clone()).collect();
+    // And graded no surer than it: what it holds outside the files asked is
+    // graded too, then left out, so the grade is the same whichever are.
+    let elsewhere: HashSet<String> = all
+        .iter()
+        .filter(|(fqn, _)| {
+            !candidates.contains(fqn) && namespaces(fqn).any(|ns| candidates.contains(ns))
+        })
+        .flat_map(|(fqn, _)| tree.sites(fqn))
+        .map(|site| site.path)
+        .filter(|path| !files.contains(path))
+        .collect();
+    if !elsewhere.is_empty() {
+        declared.extend(
+            declared_in(tree, &all, &root_str, &elsewhere)
+                .into_iter()
+                .filter(|held| {
+                    !candidates.contains(&held.fqn)
+                        && namespaces(&held.fqn).any(|ns| candidates.contains(ns))
+                }),
+        );
+    }
     let mut wanted = candidates.clone();
     let prefix = format!("{root_str}/");
     let mut classes = HashSet::new();
@@ -660,6 +681,10 @@ pub(super) fn dead_constants(
             row.confidence = Grade::Lower;
         }
     }
+    found.retain(|row| match row.owner.as_str() {
+        "" => candidates.contains(&row.name),
+        owner => candidates.contains(&format!("{owner}::{}", row.name)),
+    });
     // Code a generator wrote is reached by the contract it implements, and
     // comes back when it is generated again (DEC-403).
     let generated = Generated::read(
