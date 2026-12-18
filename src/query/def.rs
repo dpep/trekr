@@ -89,9 +89,11 @@ fn route_answer(
         let said = "no route trekr read makes a helper by this name";
         let unread = sets.iter().find_map(|set| drawn.unread_for(*set, relative));
         let reason = match unread {
-            Some(((path, line), why)) => {
-                format!("{said}, and some were not read ({why}, first at {path}:{line})")
-            }
+            Some(super::routes::Unread {
+                at: (path, line),
+                why,
+                ..
+            }) => format!("{said}, and some were not read ({why}, first at {path}:{line})"),
             None => said.to_string(),
         };
         return unmade.then(|| crate::resolve::MethodAnswer {

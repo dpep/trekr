@@ -574,12 +574,7 @@ impl Ways<'_> {
                     .iter()
                     .any(|site| site.path.contains("/controllers/"));
         if controller {
-            let unread = match self.routes.unread.first() {
-                _ if self.routes.files == 0 => Some("no routes file read".to_string()),
-                Some(((path, line), why, _)) => Some(format!("{why} at {path}:{line}")),
-                None => None,
-            };
-            if let Some(unread) = unread {
+            if let Some(unread) = self.routes.unread_reason() {
                 caveats.push(format!("a controller routes may reach ({unread})"));
             }
             if let Some((call, at)) = self.named.gem_routes.first() {

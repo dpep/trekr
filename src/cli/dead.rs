@@ -1279,18 +1279,15 @@ fn dead_in(
             // Not one read as a call of it after all (DEC-664).
             .find(|(pos, ..)| !sent_here.contains(&(relative(file), *pos)));
         // An action no route read reaches may be reached by one not read.
-        if action && route.is_none() && uncalled_or_override {
-            let unread = match routes.unread.first() {
-                _ if routes.files == 0 => Some("no routes file read".to_string()),
-                Some(((path, line), why, _)) => Some(format!("{why} at {path}:{line}")),
-                None => None,
-            };
-            if let Some(unread) = unread {
-                also(
-                    &mut risky,
-                    &format!("a public action routes may reach ({unread})"),
-                );
-            }
+        if action
+            && route.is_none()
+            && uncalled_or_override
+            && let Some(unread) = routes.unread_reason()
+        {
+            also(
+                &mut risky,
+                &format!("a public action routes may reach ({unread})"),
+            );
         }
         if let Some((pos, written, _)) = unread_symbol {
             also(
