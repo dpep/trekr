@@ -20234,7 +20234,10 @@ count is a use; a measurement is not one.
 Those runs also scored each refusal as `residue-nothing-known`, so the
 gem score measured "not a repo". `gold.py` now refuses to start when a
 sampled site lies in no git checkout and `CONTEXT` is unset, which its own
-header already asks of a measurement.
+header already asks of a measurement. And trekr's own failure (`{"error",
+"kind", "code"}`) is scored `error:<kind>`, not residue — a `TREKR_DB`
+naming a directory had read as 3,151 residues — and a run whose first 20
+sites all fail stops and names the failure.
 
 **And `--usage` shows a rejected call apart.** A call whose outcome is
 `error:usage`, `error:not_found` or `error:not_a_repo` — the command line,
@@ -20248,6 +20251,7 @@ in `error`: they are the feature failing, not the caller.
 
 Tests: `a_script_that_runs_trekr_keeps_out_of_the_usage_counts`,
 `gold_refuses_sites_in_no_checkout_without_a_pinned_context`,
+`gold_stops_when_trekr_fails_on_every_site_rather_than_scoring_residue`,
 `usage_shows_a_rejected_call_apart_from_the_uses`,
 `a_rejected_call_is_counted_apart_from_the_uses`.
 

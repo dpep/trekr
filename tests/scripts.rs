@@ -72,3 +72,45 @@ fn gold_refuses_sites_in_no_checkout_without_a_pinned_context() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// trekr's own failure is no answer: scored as residue, a store the run
+/// could not open read as 3,151 residues. The first sites all failing stops
+/// the run and names the failure.
+#[cfg(unix)]
+#[test]
+fn gold_stops_when_trekr_fails_on_every_site_rather_than_scoring_residue() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("trekr-gold-errors-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let failing = dir.join("trekr");
+    std::fs::write(
+        &failing,
+        "#!/bin/sh\necho '{\"code\": 74, \"error\": \"no store here\", \"kind\": \"database\"}'\nexit 74\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&failing, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let site = dir.join("app.rb");
+    std::fs::write(&site, "x\n").unwrap();
+    let line = serde_json::json!({
+        "file": site, "line": 1, "col": 1, "method": "x", "owner": "X",
+        "def_file": site, "def_line": 1, "scope": "app",
+    });
+    let gold = dir.join("gold.ndjson");
+    std::fs::write(&gold, format!("{line}\n{line}\n")).unwrap();
+    let out = std::process::Command::new("python3")
+        .arg(root.join("script/gold.py"))
+        .arg(&gold)
+        .env("TREKR_BIN", &failing)
+        .env("CONTEXT", &dir)
+        .output()
+        .expect("python3 runs");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{said}");
+    assert!(
+        said.contains("the first 2 sites all failed (error:database): no store here"),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

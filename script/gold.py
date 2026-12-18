@@ -49,6 +49,9 @@ VERDICTS = os.environ.get("VERDICTS")
 # The traced checkout, so a miss prints relative to it. A Rails app's misses
 # are under `app/`, a gem's are not.
 GOLD_ROOT = os.environ.get("GOLD_ROOT")
+# When this many sites in a row from the start all fail, the run is measuring
+# the setup (a store it cannot open, a path it refuses), not the engine.
+FAIL_FAST = 20
 
 try:
     sys.stdout.reconfigure(line_buffering=True)
@@ -159,6 +162,9 @@ def verdict(site, answer):
     """
     if answer in ("crashed", "not-indexed"):
         return answer
+    # trekr's own failure (`{"error", "kind", "code"}`): no answer to score.
+    if isinstance(answer, dict) and "error" in answer and "code" in answer:
+        return f"error:{answer.get('kind') or 'unknown'}"
     # sorbet-runtime replaces every `sig`'d method with a wrapper, and the
     # trace sees the wrapper's line — the same few lines for every method — so
     # the truth is not the method at all. A harness gap, kept out of the table.
@@ -260,6 +266,11 @@ def main(path):
     for i, site in enumerate(app + gems, 1):
         answer = ask(site)
         results.append((site, verdict(site, answer)))
+        if i == min(FAIL_FAST, len(app) + len(gems)) and all(
+            v.startswith("error:") for _, v in results
+        ):
+            first = answer.get("error") if isinstance(answer, dict) else ""
+            sys.exit(f"the first {i} sites all failed ({results[0][1]}): {first}")
         if isinstance(answer, dict):
             site["_answer"] = {k: answer.get(k) for k in ("status", "confidence", "resolved_via")}
         scored = results[-1][1] not in ("column-mismatch", "wrapped")
@@ -299,7 +310,8 @@ def main(path):
         total = len(scored) or 1
         print(f"\n{label} — {total} scored call sites")
         width = max(len(k) for k in order)
-        for key in order:
+        errors = sorted(k for k in tally if k.startswith("error:"))
+        for key in order + errors:
             if key not in ("column-mismatch", "wrapped") and tally[key]:
                 print(f"  {key:<{width}}  {tally[key]:>4}  {100 * tally[key] / total:>5.1f}%")
         found = tally["correct"] + tally["residue-hit"]
