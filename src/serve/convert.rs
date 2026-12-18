@@ -300,9 +300,9 @@ pub(crate) fn buffer_line(disk: &str, buffer: &str, line: u32, names: &[&str]) -
                     rest.is_some_and(|rest| !goes_on(rest))
                 })
         };
-        nearest(&|_, line| Some(&line) == old.get(at))
-            .or_else(|| nearest(&rewritten))
-            .unwrap_or(at)
+        // A line inside the disk's edit can only be inside the buffer's.
+        let same = |i: usize, line: &str| edited.contains(&i) && Some(&line) == old.get(at);
+        nearest(&same).or_else(|| nearest(&rewritten)).unwrap_or(at)
     };
     moved as u32 + 1
 }
@@ -360,6 +360,10 @@ mod tests {
         assert_eq!(at(renamed, &["save"]), 2, "another name is not it");
         let called = "class W\n  # a\n  # b\n  save\n  def save!\n  end\nend\n";
         assert_eq!(at(called, &["save"]), 2, "a call of it is not it");
+        // The same line before the edit is another class's.
+        let disk = "class V\n  def save\n  end\nend\nclass W\n  def save\n  end\nend\n";
+        let twin = disk.replace("class W\n  def save\n", "# a\nclass W\n  def save(force)\n");
+        assert_eq!(buffer_line(disk, &twin, 6, &["save"]), 7);
     }
 
     #[test]

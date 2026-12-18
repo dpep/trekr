@@ -3531,6 +3531,41 @@ fn a_definition_whose_line_the_edit_rewrote_lands_on_the_buffers_line() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// The same line outside the edit is another definition's: `A#save`'s
+/// unchanged `def save` is not where `B#save`'s rewritten one went.
+#[test]
+fn a_rewritten_definition_does_not_land_on_its_twin_outside_the_edit() {
+    let disk = "class A\n  def save\n  end\nend\nclass B\n  def save\n  end\nend\n";
+    let (dir, db) = ruby_scratch("buffer-twin-line");
+    fs::write(dir.join("widget.rb"), disk).unwrap();
+    let app = "class Job\n  def run\n    B.new.save\n  end\nend\n";
+    ruby_repo(&dir, &db, app);
+    let mut session = Session::start(&db, &dir);
+    session.initialize(&dir);
+    let edited = disk.replace(
+        "class B\n  def save\n",
+        "# one\n# two\nclass B\n  def save(force = false)\n",
+    );
+    for (name, text) in [("app.rb", app), ("widget.rb", edited.as_str())] {
+        session.notify(
+            "textDocument/didOpen",
+            serde_json::json!({"textDocument": {
+                "uri": uri_of(&dir, name), "languageId": "ruby", "version": 1, "text": text
+            }}),
+        );
+    }
+    let found = definition_eventually(&mut session, &uri_of(&dir, "app.rb"), 2, 12);
+    let lines: Vec<&serde_json::Value> = found
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| &l["range"]["start"]["line"])
+        .collect();
+    assert_eq!(lines, [7], "{found}");
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// Columns are UTF-16 on the wire and bytes inside. A reference after a
 /// multibyte character has to land on the name, not one short of it.
 #[test]
