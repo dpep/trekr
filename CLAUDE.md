@@ -128,9 +128,11 @@ brew unlink trekr   # …verify…   then:   brew link trekr
   with an isolated DB env var and a temp repo.
 - Bench corpora (large, real): `~/code/lib/ruby/rails`, `~/code/lib/ruby/discourse`,
   `~/code/lib/ruby/mastodon`. Ranking/scale checks belong there, not in unit tests.
-- **After touching mixin order or concerns, run `script/fuzz_mixins.py [SEED]
-  [COUNT]`**: it generates programs and compares ancestors, instance side and
-  class side with what Ruby answers. A fix to one side has missed the other.
+- **After touching mixin order, concerns, or what `self` is in a module, run
+  `script/fuzz_mixins.py [SEED] [COUNT]`**: it generates programs and compares
+  ancestors, instance side, class side, and whose method a call on `self`
+  runs from each body shape, with what Ruby answers. A fix to one side has
+  missed the other.
   `RUBY` must have activesupport; it is not in the gate.
 - **After touching how routes under conditions are settled, run
   `script/fuzz_routes.py [SEED] [COUNT]`**: it draws generated route files
