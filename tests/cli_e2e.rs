@@ -5967,7 +5967,16 @@ fn processes_opening_an_old_store_at_once_rebuild_it_once() {
         for racer in racers {
             let out = racer.wait_with_output().unwrap();
             let stderr = String::from_utf8_lossy(&out.stderr);
-            assert!(stderr.is_empty(), "round {round}: {stderr}");
+            // A query that waits over a second for the index says why, and
+            // load alone can make it wait that long; any other line is a
+            // racer failing.
+            for line in stderr.lines() {
+                assert!(
+                    line.contains("the upgrade dropped the old one")
+                        || line.contains("that another trekr is building"),
+                    "round {round}: {stderr}"
+                );
+            }
         }
         assert_eq!(
             count(&db, objects),
