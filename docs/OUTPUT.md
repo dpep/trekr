@@ -189,8 +189,9 @@ defines by that name, which may be what runs, is the answer instead. Where
 routes under conditions trekr does not evaluate draw the name, it is
 `ambiguous`, the first of them answers, and `candidates` holds each other as
 `definition` holds the first: the line that draws it (`site.kind: route`,
-`kind: declaration`, `owner` empty where no action is defined), then the
-action a request to it runs.
+`kind: declaration`, `owner` the module Rails defines the helper on:
+`Rails.application.routes.url_helpers`, or an engine's
+`Billing::Engine.routes.url_helpers`), then the action a request to it runs.
 
 **`require` strings.** Anywhere in the string of a `require`,
 `require_relative`, `load` or `autoload`, quotes included, `--def` answers

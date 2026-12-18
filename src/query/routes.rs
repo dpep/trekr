@@ -446,6 +446,14 @@ impl Routes {
 }
 
 impl Helper {
+    /// The module Rails defines the helper on: its route set's `url_helpers`.
+    pub(crate) fn defined_on(&self) -> String {
+        match &self.engine {
+            Some(engine) => format!("{engine}::Engine.routes.url_helpers"),
+            None => "Rails.application.routes.url_helpers".to_string(),
+        }
+    }
+
     /// The action a request to it runs, where this checkout defines it.
     pub(crate) fn action(&self, tree: &Tree) -> Option<MethodDef> {
         let engine = self.engine.as_deref();
@@ -2179,6 +2187,24 @@ mod tests {
         let uses = "concerns :a\n".repeat(6);
         let source = format!("concern(:a) do\n{uses}get 'x', to: 'a#x'\nend\nconcerns :a");
         assert_eq!(named(&source), ["x a#x"]);
+    }
+
+    #[test]
+    fn a_helper_is_defined_on_its_route_sets_url_helpers() {
+        let source = |path: &str| {
+            Some(match path {
+                "config/routes.rb" => {
+                    b"Rails.application.routes.draw { resources :posts }".to_vec()
+                }
+                _ => b"Billing::Engine.routes.draw { resources :invoices }".to_vec(),
+            })
+        };
+        let files = ["config/routes.rb", "engines/billing/config/routes.rb"].map(String::from);
+        let routes = Routes::of(&files, &source);
+        let on = |method| routes.drawn_for(method, Set::Here, "app/x.rb")[0].defined_on();
+        assert_eq!(on("posts_path"), "Rails.application.routes.url_helpers");
+        let engine = routes.drawn_for("invoices_path", Set::Engine("Billing"), "app/x.rb");
+        assert_eq!(engine[0].defined_on(), "Billing::Engine.routes.url_helpers");
     }
 
     /// The route a name means, as `path:line`, over several routes files.

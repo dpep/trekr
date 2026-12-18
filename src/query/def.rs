@@ -126,9 +126,8 @@ fn route_answer(
     // Each other route, as `definition` gives this one: its line, then its action.
     let candidates = others.iter().flat_map(|other| {
         let action = other.action(tree);
-        let owner = action.as_ref().map_or(String::new(), |a| a.owner.clone());
         let drawn = crate::resolve::Candidate {
-            owner,
+            owner: other.defined_on(),
             singleton: false,
             why: "another route draws this name, by a condition trekr does not evaluate",
             kind: crate::tree::Kind::Declaration,

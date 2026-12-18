@@ -3,6 +3,8 @@
 # `||` and `or` is drawn only when the left one lets it run.
 # Given under a condition, then made up: either may be drawn first.
 def app/controllers/pages_controller.rb:12:5 status=ambiguous via=route sites=config/routes.rb:2,app/controllers/pages_controller.rb:2 reason=config/routes.rb:3
+# Where no action is defined, the route's candidate is still the helper's.
+def app/controllers/pages_controller.rb:12:5 candidates=1 candidate1=Rails.application.routes.url_helpers
 # Made up under a condition, then given: with the condition set Rails raises.
 def app/controllers/pages_controller.rb:13:5 status=resolved via=route sites=config/routes.rb:6,app/controllers/pages_controller.rb:3
 # The right operand of `&&`, `and`, `||` and `or` may not run.
