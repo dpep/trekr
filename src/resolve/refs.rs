@@ -695,7 +695,9 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
             receiver.singleton == query.singleton && tree.inherits(target, &receiver.fqn)
         })
     {
-        let why = if target.is_some_and(|target| inherited(tree, query, target).is_some()) {
+        let why = if tree.kind_of(&receiver.fqn) == Some("module") {
+            "`self` is what includes this module, and one that does has this"
+        } else if target.is_some_and(|target| inherited(tree, query, target).is_some()) {
             "`self` may be the subclass that inherits this"
         } else {
             "`self` may be a subclass that overrides this"

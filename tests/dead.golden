@@ -10,7 +10,7 @@
 070-a-mixin-sent-to-a-class-is-its-ancestor 719e18e74af50a48
 093-a-self-call-in-a-module-reaches-its-includers-other-modules c6e47c3c1f9ba1f4
 096-an-override-is-reached-through-its-ancestor 458064ac1484eaae
-097-a-module-self-call-skips-a-shadowed-includer-module faca79364ea2ff12
+097-a-module-self-call-skips-a-shadowed-includer-module 537b976723605ac9
 1010-an-untracked-file-is-read-as-a-tracked-one 7010a4251c16cf14
 1011-a-slim-views-ruby-keeps-a-method-as-slim-5-reads-it 5514ce77b7533721
 1012-a-def-on-a-constant-is-the-constants d46c1360876074af
@@ -36,7 +36,7 @@
 1111-const-get-on-a-module-that-is-its-own-self 450cdb94099f9d0c
 1112-const-get-of-a-path-looks-under-where-it-is-sent 12eaa5ceb613323c
 1114-module-function-of-a-name-makes-the-instance-method-private e17a2d54e170d82b
-1116-a-hooks-class-eval-on-its-base-runs-on-the-includer f2fc4727ef8abe3a
+1116-a-hooks-class-eval-on-its-base-runs-on-the-includer 418844e81f0bfc3d
 1120-a-private-method-refuses-an-explicit-receiver 967995757e177644
 1128-a-protected-call-in-a-class-body-block 38d88cfbbe3e4efe
 122-a-class-eval-string-is-read-as-code 3977f0a5676a712e
@@ -73,7 +73,7 @@
 384-a-routes-concern-reaches-a-drawn-file 6406a7a1284beebd
 385-thor-runs-no-helper-as-a-command 17afe683010af1e5
 386-a-lambda-in-a-modules-method-has-no-known-self 9bb126798048fdc7
-390-a-callback-block-in-a-class-methods-method-runs-on-the-includer a1f0879c180ae516
+390-a-callback-block-in-a-class-methods-method-runs-on-the-includer 895f700f7bf07f11
 391-a-block-whose-self-is-not-known-rules-nothing-out 3cfe55f8a5caedda
 400-a-lambda-callback-calls-an-included-method a126d9942fb50a3c
 401-a-method-named-in-config-says-so feaf1625a30a0cb1
