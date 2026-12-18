@@ -738,6 +738,12 @@ fn dead_in(
     for (file, facts) in &scope_facts {
         parsed.hold(relative(file), facts.clone());
     }
+    if defined
+        .iter()
+        .any(|d| !d.def.singleton && d.def.name == "initialize")
+    {
+        parsed.share_constructions(&tree, store, root, &root_str);
+    }
     let parsed = &parsed;
     // Candidates are weighed in parallel, each worker with a connection and
     // memos of its own; rows come back in order.

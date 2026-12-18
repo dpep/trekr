@@ -264,10 +264,34 @@ impl Parsed {
         })
     }
 
+    /// Works out what `initialize` queries share, before workers that would
+    /// each build it at once start asking.
+    pub(super) fn share_constructions(
+        &self,
+        tree: &Tree,
+        store: &Store,
+        root: &Path,
+        root_str: &str,
+    ) {
+        self.callers(tree, store, root, root_str);
+        self.naming_index(store, root, root_str);
+    }
+
     /// The files calling `new` whose text names `word`.
     fn naming(&self, store: &Store, root: &Path, root_str: &str, word: &str) -> Vec<String> {
         let files = self.calling_new(store, root_str);
-        let naming = once(&self.naming, || {
+        let naming = self.naming_index(store, root, root_str);
+        // A hash shared by two words only adds a file to check.
+        naming
+            .get(&word_hash(word.as_bytes()))
+            .map(|at| at.iter().map(|&at| files[at as usize].clone()).collect())
+            .unwrap_or_default()
+    }
+
+    /// Each capitalized word's hash, to the files calling `new` that hold it.
+    fn naming_index(&self, store: &Store, root: &Path, root_str: &str) -> &HashMap<u64, Vec<u32>> {
+        let files = self.calling_new(store, root_str);
+        once(&self.naming, || {
             let words: Vec<HashSet<u64>> = files
                 .par_iter()
                 .map(|path| {
@@ -283,12 +307,7 @@ impl Parsed {
                 }
             }
             naming
-        });
-        // A hash shared by two words only adds a file to check.
-        naming
-            .get(&word_hash(word.as_bytes()))
-            .map(|at| at.iter().map(|&at| files[at as usize].clone()).collect())
-            .unwrap_or_default()
+        })
     }
 }
 

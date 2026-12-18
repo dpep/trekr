@@ -10,6 +10,12 @@
   `Child::Pool.new.ix` already did. A module written as a superclass gives
   the class side nothing, as it gives the instance side nothing.
 
+### Changed
+
+- **`--dead` spends less CPU on a scope that defines an `initialize`**:
+  about a fifth fewer instructions on rails' associations and discourse's
+  models, with the same answer.
+
 ## 0.12.0 — 2026-12-18
 
 ### Added
