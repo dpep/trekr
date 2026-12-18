@@ -1461,6 +1461,19 @@ impl<'pr> Visit<'pr> for Reader<'_, '_> {
         self.branches(&node.as_node(), arms.into_iter());
     }
 
+    // `a && get …`, `a || get …`: the right operand runs or it does not.
+    fn visit_and_node(&mut self, node: &ruby_prism::AndNode<'pr>) {
+        self.visit(&node.left());
+        let arms = [Some(node.right()), None];
+        self.branches(&node.as_node(), arms.into_iter());
+    }
+
+    fn visit_or_node(&mut self, node: &ruby_prism::OrNode<'pr>) {
+        self.visit(&node.left());
+        let arms = [Some(node.right()), None];
+        self.branches(&node.as_node(), arms.into_iter());
+    }
+
     fn visit_case_node(&mut self, node: &ruby_prism::CaseNode<'pr>) {
         if let Some(predicate) = node.predicate() {
             self.visit(&predicate);

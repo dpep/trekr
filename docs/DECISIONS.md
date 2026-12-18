@@ -19611,8 +19611,10 @@ any a booting app may draw first: one that no earlier route is drawn
 alongside every time it is drawn, nor a later route that gives the name by
 `as:`, since Rails raises on a name given that is already taken, whatever took
 it, and skips a name it makes up that is.
-A branch is an arm of an `if`, `unless`, `case` or ternary, followed through
-the `draw`s and `concerns` that lead to the route. Several
+A branch is an arm of an `if`, `unless`, `case` or ternary, or the right
+operand of `&&`, `and`, `||` or `or`, followed through the `draw`s and
+`concerns` that lead to the route; a `while` or `until`, a `case … in`, a
+`rescue` and its modifier are read as drawing what they hold every time. Several
 are a choice made at boot (`Rails.env.production?`): the answer is
 `ambiguous`, the first, at one over their count, and the reason names the
 others' lines. `if V; get …, as: :x; end; get …, as: :x` is the second's: with

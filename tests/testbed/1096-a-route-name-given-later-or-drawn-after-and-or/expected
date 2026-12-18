@@ -5,7 +5,7 @@
 def app/controllers/pages_controller.rb:12:5 status=ambiguous via=route sites=config/routes.rb:2,app/controllers/pages_controller.rb:2 reason=config/routes.rb:3
 # Made up under a condition, then given: with the condition set Rails raises.
 def app/controllers/pages_controller.rb:13:5 status=resolved via=route sites=config/routes.rb:6,app/controllers/pages_controller.rb:3
-# Pinned as answered today; the fix for `&&` and `||` flips each line.
-def app/controllers/pages_controller.rb:14:5 status=resolved via=route sites=config/routes.rb:8,app/controllers/pages_controller.rb:4
-def app/controllers/pages_controller.rb:15:5 status=resolved via=route sites=config/routes.rb:11,app/controllers/pages_controller.rb:6
-def app/controllers/pages_controller.rb:16:5 status=resolved via=route sites=config/routes.rb:14,app/controllers/pages_controller.rb:8
+# The right operand of `&&`, `and`, `||` and `or` may not run.
+def app/controllers/pages_controller.rb:14:5 status=ambiguous via=route sites=config/routes.rb:8,app/controllers/pages_controller.rb:4 reason=config/routes.rb:9
+def app/controllers/pages_controller.rb:15:5 status=resolved via=route sites=config/routes.rb:12,app/controllers/pages_controller.rb:7
+def app/controllers/pages_controller.rb:16:5 status=resolved via=route sites=config/routes.rb:15,app/controllers/pages_controller.rb:9

@@ -100,8 +100,8 @@
   other engine's code has the app's helpers.
 - **A route helper drawn under conditions is `ambiguous` among the routes a
   booting app may draw**: both arms of an `if` (`if Rails.env.production?` …
-  `else` …), a `case`, a ternary, a modifier `if`/`unless` pair, a `draw` in
-  each arm. The first was answered at 1.0 and the others never named. A name
+  `else` …), a `case`, a ternary, a modifier `if`/`unless` pair, the right
+  side of `&&` or `||`, a `draw` in each arm. The first was answered at 1.0 and the others never named. A name
   drawn under a condition and given by `as:` again under none is the
   second's, since with the condition set Rails raises.
 - **`--dead` grades a namespace no surer than what it holds**: a module whose
