@@ -106,8 +106,8 @@
   deleting it deletes them. Its caveat names the constant it holds, which
   may be in a file `--dead` was not asked about.
 - **`get "signin" => :new` in a `controller :sessions` block reaches
-  `SessionsController#new`**: a route's target written as a symbol was read
-  as no action, so `--def` stopped at the route and `--dead` called the
+  `SessionsController#new`**: a route's target written as a symbol, the
+  value of its path key, was read as no action, so `--def` stopped at the route and `--dead` called the
   action unreferenced.
 - **`render :edit` goes to the template**, not to the action of that name.
 - A route helper's plain answer names the action it runs on a second line,

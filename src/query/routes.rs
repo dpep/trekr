@@ -1080,6 +1080,11 @@ impl<'pr> Reader<'_, '_> {
         first: Option<&Node<'pr>>,
         root: bool,
     ) -> Option<(Vec<String>, String)> {
+        // A symbol names the action only as a hash's path key (`get "x" =>
+        // :new`): Rails refuses `to: :new`.
+        if let Some(Value::Symbol(_)) = options.get("to") {
+            return None;
+        }
         // `root 'home#index'` writes its target where a verb writes its path.
         let to = options
             .get("to")
