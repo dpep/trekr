@@ -78,7 +78,18 @@ pub(crate) fn self_is(tree: &Tree, facts: &Facts, call: &Call) -> Option<SelfIs>
     if tree.kind_of(&fqn) != Some("module") {
         return Some(SelfIs::Class { fqn, singleton });
     }
-    if singleton && (in_own_singleton_def(facts, call) || !made && !in_hook_block(facts, call)) {
+    // A `def self.x` in a concern's `included` block is filed as its
+    // `ClassMethods`' method, which runs on whatever holds that.
+    if let Some(module) = routed_def(tree, facts, call) {
+        return Some(SelfIs::Holders {
+            module,
+            held: None,
+            runs: None,
+            itself: false,
+        });
+    }
+    let hook = singleton && !made && in_hook_block(facts, call);
+    if singleton && !hook && (in_own_singleton_def(facts, call) || !made) {
         return Some(SelfIs::Module { fqn });
     }
     // A method of the module runs on whatever holds it, on the side it is
@@ -125,20 +136,57 @@ fn in_hook_block(facts: &Facts, call: &Call) -> bool {
     false
 }
 
-/// Does the module's own singleton hold the instance method the call is
-/// written in — by `extend self`, or `module_function`'s copy?
-fn own_singleton_holds(tree: &Tree, facts: &Facts, call: &Call, module: &str) -> bool {
-    let Some(def) = facts
+/// The innermost method on `side`, in scope `nesting`, the call is written in.
+fn enclosing_def<'f>(
+    facts: &'f Facts,
+    call: &Call,
+    nesting: &[String],
+    singleton: bool,
+) -> Option<&'f crate::core::Def> {
+    facts
+        .defs
+        .iter()
+        .filter(|def| {
+            def.kind == crate::core::Kind::Method
+                && def.singleton == singleton
+                && def.nesting == nesting
+                && (def.pos.line..=def.end_line).contains(&call.pos.line)
+        })
+        .max_by_key(|def| def.pos.line)
+}
+
+/// Is `self` at a call on it the module itself, which no includer
+/// inherits: nothing below it overrides what its singleton runs.
+pub(crate) fn module_itself(tree: &Tree, facts: &Facts, call: &Call) -> bool {
+    matches!(self_is(tree, facts, call), Some(SelfIs::Module { .. }))
+}
+
+/// The module a class-side call's method was filed in, when the method is
+/// written in a concern's `included` block (`def self.x`, or one in
+/// `class << self`): the extractor routes it to a module one scope in,
+/// its `ClassMethods`, which no other call's scope can be.
+fn routed_def(tree: &Tree, facts: &Facts, call: &Call) -> Option<String> {
+    if !call.singleton {
+        return None;
+    }
+    let def = facts
         .defs
         .iter()
         .filter(|def| {
             def.kind == crate::core::Kind::Method
                 && !def.singleton
-                && def.nesting == call.nesting
+                && def.nesting.len() == call.nesting.len() + 1
+                && def.nesting[1..] == call.nesting[..]
                 && (def.pos.line..=def.end_line).contains(&call.pos.line)
         })
-        .max_by_key(|def| def.pos.line)
-    else {
+        .max_by_key(|def| def.pos.line)?;
+    tree.scope_fqn(&def.nesting)
+}
+
+/// Does the module's own singleton hold the instance method the call is
+/// written in — by `extend self`, or `module_function`'s copy?
+fn own_singleton_holds(tree: &Tree, facts: &Facts, call: &Call, module: &str) -> bool {
+    let Some(def) = enclosing_def(facts, call, &call.nesting, false) else {
         return false;
     };
     tree.lookup(module, true, &def.name)

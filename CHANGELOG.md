@@ -162,7 +162,11 @@
 - **A call in a module's body, or in a block there, runs on the module**, as
   Ruby's `self` there is: `--def` answered with an includer's class method,
   where Ruby raises, and `--refs` listed the call as possible. A concern's
-  `included do` block still runs on an includer.
+  `included do` block, and a `def self.x` written in it, still run on an
+  includer.
+- **`--def` on a call in a module's own `def self.x` no longer offers an
+  includer's class method of the name as an override**: it answered
+  `ambiguous` at 0.5, though no includer holds the module's singleton.
 - **`--dead` lowers the constants a `const_get` of a path may reach**:
   `const_get("Inner::Kind#{n}")` looks up `Inner` in the class it is sent
   to and its ancestors, and `x.const_get("Inner::Kind#{n}")` wherever an

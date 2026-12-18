@@ -1,0 +1,5 @@
+# `self` in a module's `def self.sx` is the module: an includer's class
+# method of the same name does not override its singleton's, which no
+# includer holds. --def offered Host's as ambiguous; --refs already agreed.
+def app/models/helpy.rb:5:5 status=resolved owner=Helpy candidates=0
+refs Host.mod_only confirmed=0 possible=0

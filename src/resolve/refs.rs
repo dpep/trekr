@@ -687,7 +687,7 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
     // subclass: Base#run calling `setup` reaches Child#setup. The template
     // method pattern, and a hook the base never defines is the same shape.
     // A module itself is no includer's ancestor: they hold its instance side.
-    let module_itself = receiver.singleton && tree.kind_of(&receiver.fqn) == Some("module");
+    let module_itself = receiver.via == "self" && super::self_is::module_itself(tree, facts, call);
     if receiver.on_self()
         && !matches
         && !module_itself

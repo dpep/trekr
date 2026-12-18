@@ -370,7 +370,9 @@ fn call_on(tree: &Tree, facts: &Facts, call: &Call, path: &str, called: bool) ->
                     {
                         sites.push(MethodSite::bare(at));
                     }
-                    let overrides = match receiver.on_self() {
+                    let overrides = match receiver.on_self()
+                        && !(receiver.via == "self" && self_is::module_itself(tree, facts, call))
+                    {
                         true => self_overrides(tree, &receiver, &found, loaded),
                         false => Vec::new(),
                     };
@@ -430,12 +432,10 @@ fn call_on(tree: &Tree, facts: &Facts, call: &Call, path: &str, called: bool) ->
                 // knows which class that is, the call is determinate after all.
                 // Not where `self` is the module: its body, or its own `def self.x`.
                 None if tree.kind_of(&receiver.fqn) == Some("module")
-                    && !self_is::in_own_singleton_def(facts, call)
-                    && !(receiver.via == "self"
-                        && matches!(
-                            self_is::self_is(tree, facts, call),
-                            Some(self_is::SelfIs::Module { .. })
-                        )) =>
+                    && match receiver.via {
+                        "self" => !self_is::module_itself(tree, facts, call),
+                        _ => !self_is::in_own_singleton_def(facts, call),
+                    } =>
                 {
                     // On `self`, the classes it may be (DEC-903).
                     let includers: Vec<(String, bool)> =

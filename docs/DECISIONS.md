@@ -19753,6 +19753,14 @@ it: `self_is` adds the module itself to the holders, so `--dead` lowers
 
 **Checked** by `fuzz_mixins.py` seeds 1 and 2 × 200 programs: wrong count
 unchanged (41, 37); it does not probe a module's body.
+
+**Addendum.** A `def self.x`, or a method in `class << self`, written in a
+concern's `included` block is filed as its `ClassMethods`' method, and a
+call in it runs on whatever holds that, not on the module. Where `self` is
+the module itself, nothing below it overrides what its singleton runs:
+`--def` offers no includer's class method as an override, as `--refs`
+already did, and both ask `self_is` rather than the receiver's kind.
+
 ## DEC-913 — A call Ruby refuses for its visibility says so
 
 **Decided.** Ruby refuses a private method an explicit receiver calls, and

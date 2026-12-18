@@ -1,0 +1,7 @@
+# A `def self.x` or `class << self` method in a concern's `included do`
+# block is the includer's class method, and runs on it: a call there was
+# read on the module itself, which defines none of them.
+def app/models/order.rb:11:7 status=resolved owner=Record
+def app/models/order.rb:16:9 status=resolved owner=Record
+refs Record.k_c confirmed=0 possible=1
+refs Record.k_a confirmed=0 possible=1
