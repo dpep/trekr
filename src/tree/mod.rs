@@ -308,8 +308,7 @@ impl MethodDef {
     /// `include Singleton` gives a class makes that class, which its body
     /// says through a Mutex (DEC-897).
     pub(crate) fn declares(&self) -> Option<&str> {
-        let singletons =
-            || self.name == "instance" && SINGLETONS.iter().any(|(_, gives)| self.owner == *gives);
+        let singletons = || self.name == "instance" && is_singleton_hook(&self.owner);
         self.sig_returns
             .as_deref()
             .or_else(|| singletons().then_some(crate::core::INSTANCE))
@@ -752,16 +751,30 @@ pub(crate) enum Loaded {
     Tests,
 }
 
-/// The stdlib's Singleton modules, each with the module its `included` hook
-/// extends the class with: named by a method, where no reader of the hook
-/// finds it (DEC-897).
-pub(crate) const SINGLETONS: [(&str, &str); 2] = [
-    ("Singleton", "Singleton::SingletonClassMethods"),
-    (
-        "RactorLocalSingleton",
-        "RactorLocalSingleton::RactorLocalSingletonClassMethods",
-    ),
+/// A stdlib Singleton module and the module its `included` hook extends the
+/// class with: named by a method, where no reader of the hook finds it
+/// (DEC-897).
+struct SingletonModule {
+    module: &'static str,
+    class_methods: &'static str,
+}
+
+const SINGLETONS: [SingletonModule; 2] = [
+    SingletonModule {
+        module: "Singleton",
+        class_methods: "Singleton::SingletonClassMethods",
+    },
+    SingletonModule {
+        module: "RactorLocalSingleton",
+        class_methods: "RactorLocalSingleton::RactorLocalSingletonClassMethods",
+    },
 ];
+
+/// Is `owner` the module a Singleton's `included` hook extends its class
+/// with? Its class's `new` and `allocate` are private.
+pub(crate) fn is_singleton_hook(owner: &str) -> bool {
+    SINGLETONS.iter().any(|s| s.class_methods == owner)
+}
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct LookupKey {
@@ -1496,8 +1509,12 @@ impl Tree {
                 false
             })
             .collect();
-        for (module, gives) in SINGLETONS {
-            if tree.names.building().contains_key(gives) {
+        for SingletonModule {
+            module,
+            class_methods,
+        } in SINGLETONS
+        {
+            if tree.names.building().contains_key(class_methods) {
                 mixed
                     .entry(module.to_string())
                     .or_default()
@@ -1505,7 +1522,7 @@ impl Tree {
                         how: "include".to_string(),
                         relation: "extend".to_string(),
                         target: Target {
-                            name: gives.to_string(),
+                            name: class_methods.to_string(),
                             nesting: Vec::new(),
                         },
                     });

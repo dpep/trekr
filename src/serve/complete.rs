@@ -237,11 +237,7 @@ pub(crate) fn completion(
                             .iter()
                             // A Singleton's `included` hook extends its class
                             // with one of these, and makes `new` private.
-                            .any(|(owner, _)| {
-                                crate::tree::SINGLETONS
-                                    .iter()
-                                    .any(|(_, m)| *m == owner.as_str())
-                            })
+                            .any(|(owner, _)| crate::tree::is_singleton_hook(owner))
                     {
                         // Private on this class whoever defines them: taken as seen.
                         list.seen
