@@ -29,6 +29,11 @@
   checkout's tree carries `files`, a decade of that checkout's file count
   (`<100` … `100k+`), never its path; the summary adds a `checkout files`
   line. An older trekr counting into the same file keeps counting.
+- **Highlight on a method marks its calls in the file that go to it**:
+  with the cursor on a call or a `def`, the language server marks the
+  method's `def` there as a write and each call Find References confirms as
+  a read; a same-named method of another receiver stays dark. Where it has
+  no confirmed answer, the editor's own word highlight shows, as before.
 
 ### Fixed
 

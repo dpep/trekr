@@ -20492,3 +20492,77 @@ whose working set of definition files is larger.
 
 Tests: `past_the_disk_cache_the_read_asked_for_longest_ago_goes`;
 completion's existing tests and e2e for the listing.
+
+## DEC-933 — Highlight on a method is the calls Find References confirms, in one file, or `null`
+
+**Decided.** `documentHighlight` on a method call or a `def`, once no
+variable is there (DEC-064), marks that method's `def`s in this file as
+writes and the calls in this file that `query::refs::tier` confirms go to it
+as reads: the method Find References asks about (`asked_method`), each call
+the query names tiered as `--refs` tiers it. `serve/highlight.rs`; only the
+open file is read, through the document's cached facts and the session's
+tree.
+
+Usage showed 107 highlight requests, 94 % empty: VS Code asks on every
+cursor move, and most moves land on a call or a constant, where the answer
+was `null`.
+
+**`null`, never `[]`, when there is no better answer.** VS Code's word
+highlighter (`wordHighlighter.ts`, `getOccurrencesAtPosition`) asks the
+document highlight providers in score order and takes the first answer that
+is neither `null` nor `undefined`; an empty array counts as an answer. VS Code
+registers its own textual provider for every language (`'*'`,
+`textualHighlightProvider.ts`), which scores below a language's own, so a
+server's `null` leaves the editor's word match in place and `[]` blanks it.
+(With `editor.occurrencesHighlightFromAllProviders` on, the textual provider
+is dropped whenever another exists and the others' answers are merged.)
+vscode-languageclient hands `null` on as `undefined`. So trekr answers
+`null` wherever it has nothing better, and an answer that would not mark the
+caret's own name is one of those.
+
+**Confirmed only.** A mark says "this is the same method". A possible call
+shown that way is a guess dressed as a fact, and the word match the editor
+would otherwise show already covers what a guess would add; an excluded call
+is the same-named method of another receiver, which is the reason to answer
+at all. A shared group's ruled-out call that its includers would rescue
+(DEC-499) stays dark: the rescue reads other files.
+
+**`null` instead** when the caret's call is not itself confirmed (tiered
+first, so nothing else is read), the method has no known owner (a bare name,
+`def obj.x`), it is an example group's member (`let`, `subject`: RSpec's
+lookup reads them, DEC-490, and answering needs other files), or the index
+is still filling (DEC-320 unrules on a partial tree). `query::refs::target`
+is given no files to read, so a `def` placed on another object (DEC-562)
+does not widen what confirms; a call it would have confirmed stays dark.
+
+**Budget: 5 ms**, from the start of the answer, consulted after the first 16
+mentions, so a file that names the method a few times is answered even when
+a cold tree makes the first question slow. Past it the answer is `null`.
+Measured, release build, the second of two passes over every identifier
+start (about 3,000 per file), server-logged time per request, on a machine
+at load 21–33 on 8 cores:
+
+| file | lines | p50 | p90 | p99 | max |
+|---|---|---|---|---|---|
+| discourse `app/models/user.rb` | 2,476 | 0.40 | 1.0 | 5.4 | 72 |
+| discourse `spec/requests/users_controller_spec.rb` | 8,705 | 0.82 | 2.9 | 6.1 | 7.3 |
+| rails `action_dispatch/routing/mapper.rb` | 2,561 | 0.25 | 0.59 | 1.4 | 3.2 |
+| rails `active_record/relation/query_methods.rb` | 2,398 | 0.22 | 0.57 | 1.1 | 4.6 |
+
+The spec with variables alone: p50 0.43, p90 0.72, p99 1.1 ms. Before the
+budget, `to` there (1,213 confirmed calls) took 150–300 ms. The `user.rb`
+maxima are a question's first ask of a cold tree (`has_many`, `id`: 80 ms
+once, 1.8 and 3.9 ms median after), which Go to Definition pays at the same
+spot. Of those positions, keywords and strings included, the spec answered
+5 % before and 23 % after; `user.rb` 38 %.
+
+**Rejected.**
+- **Possible calls, marked as text**: `DocumentHighlightKind::Text` still
+  reads as "the same thing" in the editor.
+- **A cap on the number of calls**: the cost per call ranges from microseconds
+  to a quarter of a millisecond (`where` in `user.rb`), so a count tracks
+  nothing a user feels.
+- **Caching the answer per edit and method**: would make a repeated move free
+  and an over-budget verdict stable (at load, the same caret flips between
+  marks and the word match). Not needed at the latencies measured; revisit
+  if that flicker is reported.

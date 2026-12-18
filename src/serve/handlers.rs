@@ -162,7 +162,7 @@ fn file_of(uri: &Url) -> Option<std::path::PathBuf> {
 
 /// The checkout a resolving request is about, and the character its caret
 /// reads (DEC-036 addendum).
-fn target(
+pub(super) fn target(
     session: &mut Session,
     uri: &Url,
     position: lsp_types::Position,
@@ -685,17 +685,19 @@ pub(super) fn note_uncertain(answer: &crate::resolve::MethodAnswer) {
     super::miss::why(why);
 }
 
-/// Every mention of the variable under the cursor in this file, reads and
-/// writes told apart. Anything else is left to the editor's word matching.
+/// Every mention in this file of the variable or method under the cursor,
+/// reads and writes told apart. Anything else is `null`, which leaves it to
+/// the editor's word matching (DEC-933).
 pub(crate) fn document_highlight(
     session: &mut Session,
     params: lsp_types::DocumentHighlightParams,
 ) -> anyhow::Result<Option<Vec<lsp_types::DocumentHighlight>>> {
     let position = params.text_document_position_params;
-    Ok(
-        variables::under(session, &position.text_document.uri, position.position)
-            .map(|under| variables::highlight(&under)),
-    )
+    let uri = &position.text_document.uri;
+    if let Some(under) = variables::under(session, uri, position.position) {
+        return Ok(Some(variables::highlight(&under)));
+    }
+    super::highlight::highlight(session, uri, position.position)
 }
 
 /// Call sites of the method at a position, confirmed before possible, at most
@@ -947,7 +949,7 @@ pub(crate) fn references(
 /// resolves, asked as `resolve::asked_at` says. Without this the answer
 /// merges every same-named method in the repo — which is the grep this
 /// exists to beat. `None` for anything but a method.
-fn asked_method(
+pub(super) fn asked_method(
     tree: &crate::tree::Tree,
     facts: &crate::core::Facts,
     under: &Under,
@@ -987,7 +989,7 @@ fn asked_method(
 /// How much of a call site a reference spans: its name as asked, as written
 /// there (`new` for an `initialize`), or `super`, which is named after its
 /// method.
-fn site_len(reference: &refs::Reference, name: &str) -> usize {
+pub(super) fn site_len(reference: &refs::Reference, name: &str) -> usize {
     match reference.receiver {
         "super" => "super".len(),
         _ => reference.called_as.as_deref().unwrap_or(name).len(),

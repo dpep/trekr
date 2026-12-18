@@ -19,6 +19,7 @@ mod doc;
 pub(crate) mod fresh;
 mod gather;
 mod handlers;
+mod highlight;
 mod inbox;
 mod miss;
 mod reload;

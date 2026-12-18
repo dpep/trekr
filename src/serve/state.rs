@@ -269,6 +269,12 @@ impl Document {
         self.facts.as_ref().expect("just set")
     }
 
+    /// The parse beside the text it places its positions in.
+    pub(crate) fn facts_and_text(&mut self) -> (&Facts, &str) {
+        self.facts();
+        (self.facts.as_ref().expect("just set"), &self.text)
+    }
+
     /// The tables this file declares, when it is a schema dump.
     pub(crate) fn tables(&mut self) -> std::rc::Rc<[crate::schema::Table]> {
         let (path, text) = (&self.path, &self.text);
@@ -763,6 +769,22 @@ impl Session {
         self.tree(root)?;
         let tree = self.checkouts[root].tree.as_ref().expect("just built");
         Ok((tree, &self.store))
+    }
+
+    /// The tree beside one of its checkout's documents, borrowed together so
+    /// a question about one file copies neither. `None` when the file
+    /// cannot be read.
+    pub(crate) fn tree_and_document(
+        &mut self,
+        root: &Path,
+        path: &Path,
+    ) -> anyhow::Result<Option<(&Tree, &mut Document)>> {
+        self.tree(root)?;
+        if self.document(path).is_none() {
+            return Ok(None);
+        }
+        let tree = self.checkouts[root].tree.as_ref().expect("just built");
+        Ok(self.open.get_mut(path).map(|document| (tree, document)))
     }
 
     /// A checkout's load path, as `require` searches it — built once and

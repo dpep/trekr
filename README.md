@@ -265,8 +265,8 @@ mastodon's mailer templates, DEC-523.
 signature), references, hover, document and workspace symbols,
 implementation, call hierarchy, receiver-aware completion, signature help,
 `require` strings as links, and Prism syntax diagnostics. It answers on methods and constants, and on
-locals, parameters and instance variables — whose other mentions it also
-highlights. Hover on a model shows its table's columns and indexes, and on a
+locals, parameters and instance variables. Highlight marks a variable's
+other mentions in the file, and a method's calls there that go to it. Hover on a model shows its table's columns and indexes, and on a
 column's attribute (`post.title`) the column's type, null and default — read
 from `db/schema.rb`, or `db/structure.sql` for an app that dumps SQL, without
 booting the app. It keeps the index current as files are saved, and indexes an

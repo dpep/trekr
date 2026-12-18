@@ -47,7 +47,7 @@ fn tail(name: &str) -> usize {
 
 /// Where a definition's own name is written. A compact `class A::B` is
 /// recorded at the start of its path, but the name it opens is `B`, at the end.
-fn name_pos(def: &Def) -> Pos {
+pub(crate) fn name_pos(def: &Def) -> Pos {
     let shift = match def.kind {
         Kind::Class | Kind::Module => def.name.len() - tail(&def.name),
         _ => 0,
@@ -60,7 +60,7 @@ fn name_pos(def: &Def) -> Pos {
 
 /// How many columns from `name_pos` the definition's name spans. A macro's
 /// def is recorded at its symbol, so the `:` comes first.
-fn name_len(def: &Def) -> usize {
+pub(crate) fn name_len(def: &Def) -> usize {
     match def.written {
         Some(written) => written as usize,
         None => tail(&def.name) + usize::from(def.via.is_some()),

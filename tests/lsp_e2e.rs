@@ -6247,6 +6247,90 @@ fn a_caret_just_past_a_variable_reads_the_variable() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// Each highlight an answer holds as `line:kind` (1-based line; 2 a read,
+/// 3 a write); `None` for `null`, which leaves the editor its word match.
+fn marks_in(answer: &serde_json::Value) -> Option<Vec<String>> {
+    let marks = answer["result"].as_array()?;
+    Some(
+        marks
+            .iter()
+            .map(|h| {
+                let line = h["range"]["start"]["line"].as_u64().unwrap() + 1;
+                format!("{line}:{}", h["kind"])
+            })
+            .collect(),
+    )
+}
+
+/// Highlight on a method marks its `def` and the calls `--refs` confirms go
+/// to it, in this file; a same-named method of another class stays dark. A
+/// call nothing resolves, or an example group's `let`, which RSpec's lookup
+/// reads rather than a receiver's (DEC-490), answers `null`: the editor's
+/// word match (DEC-933).
+#[test]
+fn highlight_on_a_method_marks_its_def_and_confirmed_calls() {
+    let source = concat!(
+        "class Widget\n",       // 1
+        "  def save\n",         // 2
+        "  end\n",              // 3
+        "  def touch\n",        // 4
+        "    save\n",           // 5
+        "  end\n",              // 6
+        "end\n",                // 7
+        "class Gadget\n",       // 8
+        "  def save\n",         // 9
+        "  end\n",              // 10
+        "end\n",                // 11
+        "class Job\n",          // 12
+        "  def run(thing)\n",   // 13
+        "    w = Widget.new\n", // 14
+        "    w.save\n",         // 15
+        "    g = Gadget.new\n", // 16
+        "    g.save\n",         // 17
+        "    thing.save\n",     // 18
+        "  end\n",              // 19
+        "end\n",                // 20
+    );
+    let spec = concat!(
+        "RSpec.describe 'x' do\n", // 1
+        "  let(:user) { 1 }\n",    // 2
+        "  it 'a' do\n",           // 3
+        "    user\n",              // 4
+        "  end\n",                 // 5
+        "end\n",                   // 6
+    );
+    let files = [("app.rb", source), ("spec/x_spec.rb", spec)];
+    let (dir, mut session) = files_session("highlight-method", &files, "app.rb");
+    let mut asked = |file: &str, line: u32, character: u32| {
+        let answer = ask(
+            &mut session,
+            &dir,
+            "textDocument/documentHighlight",
+            file,
+            line - 1,
+            character,
+        );
+        marks_in(&answer)
+    };
+    let mut at = |line: u32, character: u32| asked("app.rb", line, character);
+    let widget = Some(vec!["2:3".to_string(), "5:2".into(), "15:2".into()]);
+    assert_eq!(at(15, 7), widget, "on a call: Widget#save's def and calls");
+    assert_eq!(at(2, 7), widget, "on the def: the same");
+    assert_eq!(
+        at(9, 7),
+        Some(vec!["9:3".to_string(), "17:2".into()]),
+        "Gadget#save: Widget's calls and the untyped one stay dark"
+    );
+    assert_eq!(
+        at(18, 11),
+        None,
+        "an unresolved call is the editor's to match"
+    );
+    assert_eq!(asked("spec/x_spec.rb", 4, 5), None, "a `let`'s read");
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// A `render` argument reads as the variable lookup reads it: on the name or
 /// with the caret just past it, the partial it reaches, else the variable
 /// (DEC-036 addendum, DEC-524).
