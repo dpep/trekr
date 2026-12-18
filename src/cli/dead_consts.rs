@@ -107,18 +107,6 @@ fn within(scope: &str, fqn: &str) -> bool {
             .is_some_and(|rest| rest.starts_with("::"))
 }
 
-/// A concern's `ClassMethods`, which ActiveSupport::Concern extends each
-/// includer with by its name: reached as surely as the concern is, so no
-/// candidate apart from it (DEC-720). Not a plain module's `ClassMethods`.
-fn concern_class_methods(tree: &Tree, fqn: &str) -> bool {
-    fqn.strip_suffix("::ClassMethods").is_some_and(|concern| {
-        tree.is_concern(concern)
-            || tree
-                .lookup(concern, true, "append_features")
-                .is_some_and(|m| m.owner == "ActiveSupport::Concern")
-    })
-}
-
 /// The classes a `const_get` sent to `self` may look in: each `self` may be
 /// when the call runs, and a class's subclasses, which its class methods
 /// run on too. `None` where the scope is not one the index knows.
@@ -173,7 +161,8 @@ fn declared_in(
         };
         if crate::tree::public_name(fqn) != fqn
             || crate::core::synthetic(fqn)
-            || concern_class_methods(tree, fqn)
+            // Reached as surely as its concern is (DEC-720).
+            || tree.is_concern_class_methods(fqn)
         {
             continue;
         }

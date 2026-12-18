@@ -4056,6 +4056,13 @@ impl Tree {
         self.class_methods.publish(module_name.to_string(), found)
     }
 
+    /// Is this module a concern's own `ClassMethods`, which Concern extends
+    /// each of the concern's includers with?
+    pub(crate) fn is_concern_class_methods(&self, fqn: &str) -> bool {
+        fqn.rsplit_once("::")
+            .is_some_and(|(concern, _)| self.concern_class_methods(concern).as_deref() == Some(fqn))
+    }
+
     /// Only the superclass links — no mixins. Class methods are inherited down
     /// this chain and nowhere else.
     pub(crate) fn superclass_chain(&self, fqn: &str) -> Vec<String> {
