@@ -86,6 +86,32 @@ pub(crate) fn self_is(tree: &Tree, facts: &Facts, call: &Call) -> Option<SelfIs>
     })
 }
 
+/// Is `owner` in a method of a module the module around it brings to each
+/// class whose class side holds it — a concern's `ClassMethods`, held yet or
+/// not, or one a hook's `base.extend` brings? A block that method makes a
+/// method of then runs on an instance of the outer module's includers.
+pub(super) fn brought_in(tree: &Tree, owner: &Call) -> bool {
+    if owner.singleton || owner.nesting.len() < 2 {
+        return false;
+    }
+    let (Some(module), Some(outer)) = (
+        tree.scope_fqn(&owner.nesting),
+        tree.scope_fqn(&owner.nesting[1..]),
+    ) else {
+        return false;
+    };
+    if tree.is_concern_class_methods(&module) {
+        return true;
+    }
+    let extenders: Vec<String> = tree
+        .holders_of(&module)
+        .into_iter()
+        .filter_map(|(class, singleton)| singleton.then_some(class))
+        .collect();
+    let includers = tree.includers_of(&outer);
+    !extenders.is_empty() && extenders.iter().all(|class| includers.contains(class))
+}
+
 /// Is the call in a `def self.x` (or `class << self`) of its own scope,
 /// where `self` is the scope? A concern's `included do` block is recorded on
 /// the class side too, and runs on each includer (DEC-127).

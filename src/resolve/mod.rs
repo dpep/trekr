@@ -2101,8 +2101,8 @@ pub(crate) fn on_load_receiver(tree: &Tree, facts: &Facts, call: &Call) -> Optio
 enum Made {
     /// The written scope's class side (`true`) or its instances.
     Side(bool),
-    /// An instance of whatever includes the concern whose `ClassMethods`
-    /// the block is written in (DEC-390).
+    /// An instance of whatever includes the module the block's method is
+    /// written in, which extends that method's module into it (DEC-390).
     IncludersInstance,
 }
 
@@ -2132,7 +2132,8 @@ fn made_side(tree: &Tree, facts: &Facts, call: &Call) -> Option<Made> {
             // A concern's class method runs on its includers' class, so a
             // callback it declares runs on their instances.
             RecvShape::Implicit | RecvShape::SelfRecv
-                if in_class_methods(owner) && block_self(owner) == ruby::BlockSelf::Instance =>
+                if block_self(owner) == ruby::BlockSelf::Instance
+                    && self_is::brought_in(tree, owner) =>
             {
                 return Some(Made::IncludersInstance);
             }
@@ -2201,12 +2202,6 @@ fn keeps_self(tree: &Tree, facts: &Facts, owner: &Call, path: &str) -> bool {
             .iter()
             .any(|found| rubys(&found.site)),
     }
-}
-
-/// A call in a method of a concern's `ClassMethods` (or `class_methods do`),
-/// the extractor's `instance_side` rule: in its body `self` is the module.
-fn in_class_methods(call: &Call) -> bool {
-    !call.singleton && call.nesting.len() > 1 && call.nesting[0] == "ClassMethods"
 }
 
 /// The side a block handed to this call on the class runs on, when the
