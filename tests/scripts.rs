@@ -19,7 +19,12 @@ fn a_script_that_runs_trekr_keeps_out_of_the_usage_counts() {
         }
         let source = std::fs::read_to_string(&path).unwrap();
         let runs_trekr = source.contains("TREKR_BIN") || source.contains("target/release/trekr");
-        if runs_trekr && !source.contains(r#""TREKR_USAGE""#) {
+        // Set in code, not named in a comment.
+        let turned_off = source.lines().any(|line| {
+            let code = line.split('#').next().unwrap_or_default();
+            code.contains("TREKR_USAGE") && code.contains(r#""off""#)
+        });
+        if runs_trekr && !turned_off {
             counting.push(path.file_name().unwrap().to_string_lossy().into_owned());
         }
     }
@@ -30,11 +35,11 @@ fn a_script_that_runs_trekr_keeps_out_of_the_usage_counts() {
     );
 }
 
-/// Gold sites in no checkout are refused as `not_a_repo` unless `CONTEXT`
-/// pins one, and the score would count every refusal as residue: the
-/// scorer refuses to start instead.
+/// Gold sites in no checkout answer only through a store that indexed their
+/// app, or a pinned `CONTEXT`: the scorer warns when neither is said, and
+/// goes on, since the store may well have.
 #[test]
-fn gold_refuses_sites_in_no_checkout_without_a_pinned_context() {
+fn gold_warns_of_sites_in_no_checkout_without_a_pinned_context() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let dir = std::env::temp_dir().join(format!("trekr-gold-guard-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -63,13 +68,17 @@ fn gold_refuses_sites_in_no_checkout_without_a_pinned_context() {
             String::from_utf8_lossy(&out.stderr).into_owned(),
         )
     };
-    let (ok, said) = run(None);
-    assert!(!ok && said.contains("set CONTEXT"), "{said}");
-    let (ok, said) = run(Some("/anywhere"));
+    let (_, said) = run(None);
     assert!(
-        !ok && said.contains("build first"),
-        "past the guard: {said}"
+        said.contains("1 of 1 gold sites are in no git checkout"),
+        "{said}"
     );
+    assert!(
+        said.contains("build first"),
+        "a warning, not a stop: {said}"
+    );
+    let (_, said) = run(Some("/anywhere"));
+    assert!(!said.contains("no git checkout"), "{said}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

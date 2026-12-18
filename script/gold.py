@@ -222,7 +222,7 @@ def verdict(site, answer):
 
 def in_checkout(path, known={}):
     """Is this file inside a git checkout? Cached per directory walked."""
-    walked, at = [], os.path.dirname(os.path.abspath(path))
+    walked, at = [], os.path.dirname(os.path.realpath(path))
     while at not in known:
         walked.append(at)
         if os.path.exists(os.path.join(at, ".git")):
@@ -252,12 +252,13 @@ def main(path):
     if SAMPLE and len(gems) > SAMPLE:
         random.Random(SEED).shuffle(gems)
         gems = gems[:SAMPLE]
-    # A site in no checkout — an installed gem's file — is refused as
-    # `not_a_repo` unless a checkout is pinned, and would score as residue.
+    # A site in no checkout — an installed gem's file — is answered only when
+    # the store has indexed an app that uses its gem, or CONTEXT pins one;
+    # otherwise trekr refuses it, scored `error:not_a_repo`.
     outside = sum(not in_checkout(site["file"]) for site in app + gems)
     if outside and not CONTEXT:
-        sys.exit(f"{outside} of {len(app) + len(gems)} gold sites are in no git checkout, "
-                 "which trekr refuses; set CONTEXT to the checkout that indexed their gems")
+        print(f"warning: {outside} of {len(app) + len(gems)} gold sites are in no git checkout; "
+              "unless the store indexed their app, set CONTEXT to it", file=sys.stderr)
     if not os.path.exists(BIN):
         sys.exit("build first: make release")
 
