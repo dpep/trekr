@@ -19722,6 +19722,38 @@ than Ruby ran in 246, now 41. **Left:** those 41 are `--def` looking in the
 module's own chain before its holders', which a holder's prepend or an
 extend of a module that defines nothing ahead of it gets wrong.
 
+**Addendum: the class side's cost.** Built from `chain_for`, the extenders
+index memoized a class-side chain for every class in the tree, core and
+gems included: a per-process cost linear in class count, paid by any
+`--def` or `--refs` that reaches a module's `self`. It now walks each
+class's side with `class_side_in` and drops it. The walks share each
+class's superclass link and what its own level brings (`SideWalks`), since
+every subclass passes them, and build the chain back to front rather than
+copying it per level. Class's ancestry, the tail of every class side, is
+answered as all classes rather than listed; should a class lack it, the
+index is built again listing all. The index is unchanged: a test compares
+it, and every class side alone and in a shared walk, with the old
+`class_side` on the whole testbed. Sorted `--dead . --json` and three
+`--refs` on graphql-ruby are byte-identical.
+
+Instructions retired (M) and peak footprint (MB), medians of 5,
+interleaved, load 31–34:
+
+| query | 0.11.1 | before | after |
+|---|---|---|---|
+| graphql `--refs HasFields#field` | 2,130 / 25.1 | 2,752 / 30.2 | 2,367 / 27.4 |
+| graphql `--refs Query#context` | 2,019 / 24.9 | 2,803 / 34.4 | 2,587 / 31.3 |
+| 8k classes, `--def` on a concern's self call | 389 / 14.4 | 1,094 / 22.2 | 618 / 17.0 |
+| 32k classes, the same | 1,170 / 31.4 | 3,894 / 57.8 | 2,037 / 40.0 |
+
+**Left:** the class side still costs about 27k instructions and 0.27 KB
+of peak per class (32k classes), against 85k and 0.83 KB before. Every
+class's side is still walked once per process; going below that needs the
+index in the tree snapshot (DEC-060), not a cheaper walk. On graphql-ruby
+the index is now about 360 M of `Query#context`; the rest of its rise over
+0.11.1 is other work this cycle. Rails was not
+measured: under 1.5 GB of swap free.
+
 ## DEC-904 — `const_get` on `self` looks wherever `self` runs
 
 **Decided.** `--dead` lowers a constant a `const_get("Kind#{n}")` may reach,

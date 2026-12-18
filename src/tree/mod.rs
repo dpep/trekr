@@ -74,6 +74,34 @@ impl Site {
     }
 }
 
+/// What walks of class sides have learned of each class they passed, so a
+/// walk of every class's side resolves each class once (`class_side_in`).
+pub(super) struct SideWalks {
+    as_self: bool,
+    superclasses: HashMap<Fqn, Option<Fqn>>,
+    /// `None` for a level that brings nothing, which most do.
+    levels: HashMap<Fqn, Option<Box<SideLevel>>>,
+}
+
+impl SideWalks {
+    /// Room for walks through about `classes` classes.
+    pub(super) fn new(as_self: bool, classes: usize) -> SideWalks {
+        SideWalks {
+            as_self,
+            superclasses: HashMap::with_capacity(classes),
+            levels: HashMap::with_capacity(classes),
+        }
+    }
+}
+
+/// What a class's own level of a class side brings, before it meets what
+/// its superclasses' levels have: each singleton prepend's ancestry, and
+/// each extend or `ClassMethods` with its chain.
+struct SideLevel {
+    prepends: Vec<Vec<(Fqn, bool)>>,
+    mixins: Vec<(MixinKind, Vec<(Fqn, bool)>)>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MixinKind {
     Prepend,
@@ -178,6 +206,13 @@ impl Names {
 
     fn contains(&self, fqn: &str) -> bool {
         self.get(fqn).is_some()
+    }
+
+    fn len(&self) -> usize {
+        match self {
+            Names::Building(map) => map.len(),
+            Names::Frozen(snap) => snap.len(),
+        }
     }
 
     fn for_each<'a>(&'a self, mut visit: impl FnMut(&'a str, EntryRef<'a>)) {
@@ -3885,11 +3920,18 @@ impl Tree {
     }
 
     fn class_side(&self, fqn: &str, as_self: bool) -> Vec<(Fqn, bool)> {
+        self.class_side_in(fqn, &mut SideWalks::new(as_self, 0))
+    }
+
+    /// `class_side`, keeping in `walks` what each class it passes brings, for
+    /// the next walk through it.
+    fn class_side_in(&self, fqn: &str, walks: &mut SideWalks) -> Vec<(Fqn, bool)> {
+        let as_self = walks.as_self;
         let instances = |module: &str| -> Vec<(Fqn, bool)> {
             let ancestry = self.ancestors(module);
             ancestry.chain.iter().map(|a| (a.clone(), false)).collect()
         };
-        let mut classes = self.superclass_chain(fqn);
+        let mut classes = self.superclass_chain_in(fqn, &mut walks.superclasses);
         // `Foo.singleton_class.ancestors` does not stop at the superclass
         // walk: it continues into Class, Module, Object, Kernel, BasicObject as
         // ordinary instance methods. That tail is how `Foo.new` finds
@@ -3898,7 +3940,7 @@ impl Tree {
             Some("class") => {
                 let root = classes.last().expect("a class is in its own chain");
                 if self.inherits_object(root, self.names.get(root)) {
-                    classes.push(OBJECT.to_string());
+                    classes.push(Fqn::from(OBJECT));
                 }
                 instances("Class")
             }
@@ -3908,35 +3950,58 @@ impl Tree {
         };
         // A class's side goes ahead of its superclass's, and an `extend` of
         // what that has already is a no-op, as an `include` is (`linearize`).
+        // Built back to front, so a level adds to the chain rather than copy it.
+        chain.reverse();
         for class in classes.iter().rev() {
-            let parent = chain;
+            let parent = &chain;
+            let level = walks
+                .levels
+                .entry(class.clone())
+                .or_insert_with(|| self.side_level(class, as_self));
             let mut prepends = Vec::new();
-            let prepended = self.names.get(class).map(EntryRef::singleton_prepends);
-            for target in prepended.unwrap_or_default() {
-                if let Some(module) = self.resolve_lexical(target.name, &target.nesting) {
-                    mix_in(
-                        &mut prepends,
-                        instances(&self.namespace_of(&module)),
-                        &[],
-                        &[],
-                    );
-                }
-            }
             let mut extends = Vec::new();
-            for (kind, module) in self.class_mixins(class, as_self) {
-                let ids = self.own_chain(&module);
-                let ids = ids.into_iter().map(|id| (id, false)).collect();
-                match kind {
-                    MixinKind::Prepend => mix_in(&mut prepends, ids, &[], &[]),
-                    MixinKind::Include => mix_in(&mut extends, ids, &prepends, &parent),
+            if let Some(level) = level {
+                for ids in &level.prepends {
+                    mix_in(&mut prepends, ids.clone(), &[], &[]);
+                }
+                for (kind, ids) in &level.mixins {
+                    match kind {
+                        MixinKind::Prepend => mix_in(&mut prepends, ids.clone(), &[], &[]),
+                        MixinKind::Include => mix_in(&mut extends, ids.clone(), &prepends, parent),
+                    }
                 }
             }
-            chain = prepends;
-            chain.push((Fqn::from(class.as_str()), true));
-            chain.extend(extends);
-            chain.extend(parent);
+            chain.extend(extends.into_iter().rev());
+            chain.push((class.clone(), true));
+            chain.extend(prepends.into_iter().rev());
         }
+        chain.reverse();
         chain
+    }
+
+    /// What `class`'s own level of a class side brings, or `None` for nothing.
+    fn side_level(&self, class: &str, as_self: bool) -> Option<Box<SideLevel>> {
+        let instances = |module: &str| -> Vec<(Fqn, bool)> {
+            let ancestry = self.ancestors(module);
+            ancestry.chain.iter().map(|a| (a.clone(), false)).collect()
+        };
+        let prepended = self.names.get(class).map(EntryRef::singleton_prepends);
+        let prepends: Vec<_> = prepended
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|target| self.resolve_lexical(target.name, &target.nesting))
+            .map(|module| instances(&self.namespace_of(&module)))
+            .collect();
+        let mixins: Vec<_> = self
+            .class_mixins(class, as_self)
+            .into_iter()
+            .map(|(kind, module)| {
+                let ids = self.own_chain(&module);
+                (kind, ids.into_iter().map(|id| (id, false)).collect())
+            })
+            .collect();
+        let brings = !(prepends.is_empty() && mixins.is_empty());
+        brings.then(|| Box::new(SideLevel { prepends, mixins }))
     }
 
     /// What goes into the class side of `class`, oldest first: what it is
@@ -4094,18 +4159,29 @@ impl Tree {
     /// Only the superclass links — no mixins. Class methods are inherited down
     /// this chain and nowhere else.
     pub(crate) fn superclass_chain(&self, fqn: &str) -> Vec<String> {
-        let mut chain = Vec::new();
-        let mut seen = HashSet::new();
-        let mut current = fqn.to_string();
-        while seen.insert(current.clone()) {
+        let chain = self.superclass_chain_in(fqn, &mut HashMap::new());
+        chain.iter().map(String::from).collect()
+    }
+
+    /// `superclass_chain`, keeping each class's superclass in `links`.
+    fn superclass_chain_in(&self, fqn: &str, links: &mut HashMap<Fqn, Option<Fqn>>) -> Vec<Fqn> {
+        let link = |class: &str| -> Option<Fqn> {
+            let superclass = self.names.get(class).and_then(EntryRef::superclass)?;
+            let next = self.resolve_lexical(superclass.name, &superclass.nesting)?;
+            Some(Fqn::from(self.namespace_of(&next).as_str()))
+        };
+        let mut chain: Vec<Fqn> = Vec::new();
+        let mut current = Fqn::from(fqn);
+        // A chain is short: a scan of it is cheaper than a set.
+        while !chain.contains(&current) {
             chain.push(current.clone());
-            let Some(superclass) = self.names.get(&current).and_then(EntryRef::superclass) else {
+            let next = links
+                .entry(current.clone())
+                .or_insert_with(|| link(&current));
+            let Some(next) = next.clone() else {
                 break;
             };
-            let Some(next) = self.resolve_lexical(superclass.name, &superclass.nesting) else {
-                break;
-            };
-            current = self.namespace_of(&next);
+            current = next;
         }
         chain
     }
