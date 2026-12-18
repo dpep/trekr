@@ -20034,7 +20034,11 @@ edits.
 - **Built in `--index`** (DEC-192's choice for the snapshot): it needs a
   whole tree with macro mixins placed, which loads methods; the first query
   that needs it pays once per key instead. Revisit with evidence that
-  queries often pay it.
+  queries often pay it: `--usage` counts them as `holders-built`, and
+  `--profile` prints `includers: built` or `extenders: built`. A build often
+  runs on a worker thread, whose usage note the dispatcher never reads, so
+  that flag is handed back through a process-wide set `usage::take` folds
+  in.
 - **The closure build** (algo review's B): a second statement of the class
   side's rule that still costs a per-process pass; superseded.
 - **Bitsets per module**: about five times the CSR at discourse.

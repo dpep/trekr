@@ -267,7 +267,15 @@ impl Beside {
         {
             return found;
         }
+        let started = std::time::Instant::now();
         let bytes = build();
+        // How often a query pays for it: the evidence for building it in
+        // `--index` instead (DEC-922). Often a worker thread's build.
+        crate::usage::flag_from_any_thread("holders-built");
+        if super::profiling() {
+            let ms = started.elapsed().as_secs_f64() * 1000.0;
+            eprintln!("{what}: built {ms:.0}ms");
+        }
         if write(&self.dir, &path, &bytes).is_ok() {
             let kind = format!(".{what}");
             retire(&self.dir, &prefix(&self.root, self.slot), |file| {

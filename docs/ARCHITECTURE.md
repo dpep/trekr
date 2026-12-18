@@ -1128,8 +1128,9 @@ usage_daily(day, surface, feature, flags, origin, outcome, latency, cold, versio
 - `flags` names the knobs and variants reached for (`json`, `explain`, `bare`,
   `by-name`, `snapped`, `stale`, `require`, `cut`, `gems` for `--dead` on a
   bundle file, `all` for `--status --all`, `older-than`, `jobs`,
-  and `tree-built` when the operation had to assemble the tree rather than
-  map its snapshot), never their values.
+  `tree-built` when the operation had to assemble the tree rather than
+  map its snapshot, and `holders-built` when it built a kept holders index
+  rather than map it, wherever its workers did), never their values.
 - `origin` is rq's caller taxonomy (`claude-code`, `cursor`, `ci`, `human`,
   `piped`); an LSP session with no agent in its environment is labelled by the
   client's `clientInfo.name`.

@@ -164,6 +164,21 @@ pub(crate) fn flag(name: &'static str) {
     NOTE.with(|n| n.borrow_mut().flags.insert(name));
 }
 
+/// Flags noticed on a thread the operation handed work to — a worker that
+/// builds a shared index — which `take` folds into the dispatcher's note.
+/// Process-wide, so it holds while each front runs one operation at a time.
+static HANDED_BACK: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
+
+/// `flag`, from whichever thread notices it.
+pub(crate) fn flag_from_any_thread(name: &'static str) {
+    // A unit-test process runs many operations at once.
+    if cfg!(test) {
+        return flag(name);
+    }
+    let mut flags = HANDED_BACK.lock().unwrap_or_else(|e| e.into_inner());
+    flags.insert(name);
+}
+
 /// The outcome, when the exit code alone would say less.
 pub(crate) fn outcome(outcome: Outcome) {
     NOTE.with(|n| n.borrow_mut().outcome = Some(outcome));
@@ -176,7 +191,10 @@ pub(crate) fn feature(name: &'static str) {
 
 /// Take and clear the note, so the next operation starts from nothing.
 pub(crate) fn take() -> Note {
-    NOTE.with(|n| std::mem::take(&mut *n.borrow_mut()))
+    let mut note = NOTE.with(|n| std::mem::take(&mut *n.borrow_mut()));
+    let mut handed = HANDED_BACK.lock().unwrap_or_else(|e| e.into_inner());
+    note.flags.append(&mut handed);
+    note
 }
 
 /// Flags as a canonical string: sorted, comma-joined, so one call shape is one

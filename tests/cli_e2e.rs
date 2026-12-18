@@ -2737,7 +2737,8 @@ fn usage_tells_modes_and_knobs_apart_and_records_the_version() {
         flags.sort();
         flags
     };
-    assert_eq!(flags("dead"), ["", "gems"], "{rows:?}");
+    // The first `--dead` builds the kept holders (DEC-922).
+    assert_eq!(flags("dead"), ["gems", "holders-built"], "{rows:?}");
     assert_eq!(flags("status"), ["", "all"], "{rows:?}");
     assert_eq!(flags("gc"), ["dry-run", "dry-run,older-than"], "{rows:?}");
     assert!(flags("index").contains(&"jobs"), "{rows:?}");
@@ -6295,6 +6296,51 @@ fn a_method_edit_keeps_the_kept_holders() {
     );
     assert_eq!(landed(&db, &dir, LOOKUP).0, "residue");
     assert_eq!(inodes(), before, "the same files, not rewritten");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// A query that pays to build the kept holders says so — under `--profile`,
+/// and in its usage row as `holders-built`, even when a worker thread built
+/// them — and one that maps them does not.
+#[test]
+fn a_query_that_builds_the_kept_holders_counts_it() {
+    let (dir, db) = ruby_scratch("held-usage");
+    held_repo(&dir, WIDGET);
+    trekr(&db, &dir, &["--index"]);
+    let profiled = |args: &[&str]| -> String {
+        let out = trekr_env(&db, &dir, args, &[("TREKR_PROFILE", "1")]);
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    assert!(profiled(&["--def", HELPER]).contains("includers: built"));
+    assert!(!profiled(&["--def", HELPER]).contains("includers: built"));
+    for name in kept(&db, ".includers") {
+        fs::remove_file(db.with_extension("trees").join(name)).unwrap();
+    }
+    assert!(profiled(&["--refs", "Widget#helper"]).contains("includers: built"));
+
+    let rows = json(&trekr(&db, &dir, &["--usage", "--json"]));
+    let flags = |feature: &str| -> Vec<(String, i64)> {
+        let mut flags: Vec<(String, i64)> = rows
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["feature"] == feature)
+            .map(|r| {
+                (
+                    r["flags"].as_str().unwrap().to_string(),
+                    r["count"].as_i64().unwrap(),
+                )
+            })
+            .collect();
+        flags.sort();
+        flags
+    };
+    assert_eq!(
+        flags("def"),
+        [("".to_string(), 1), ("holders-built".to_string(), 1)],
+        "{rows}"
+    );
+    assert_eq!(flags("refs"), [("holders-built".to_string(), 1)], "{rows}");
     let _ = fs::remove_dir_all(&dir);
 }
 

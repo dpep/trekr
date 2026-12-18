@@ -29,7 +29,8 @@
   discourse 1.9 → 0.40 G instructions, a 32k-class app 2.0 → 0.40 G, rails
   `_run_save_callbacks` 2.3 → 1.0 G. An edit to methods alone keeps it; an
   edit that moves a class, a mixin or a macro's mixin builds it again.
-  `--gc` and `--drop` collect it with its snapshot (DEC-922).
+  `--gc` and `--drop` collect it with its snapshot. `--usage` counts a
+  query that built it as `holders-built`, and `--profile` says so (DEC-922).
 
 ## 0.12.0 — 2026-12-18
 
