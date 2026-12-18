@@ -106,8 +106,9 @@
   `const_get("Kind#{n}")` may be sent to, or of its ancestors. Sent to
   `self`, that is any class `self` may be: the class a class method is
   written in and its subclasses, a concern's includers in its
-  `class_methods`, a class that `extend`s the module. Both were
-  `unreferenced`, clear.
+  `class_methods`, a class that `extend`s the module, and a module that is
+  its own `self`: in its body, or a method `extend self` or
+  `module_function` gives its singleton. Both were `unreferenced`, clear.
 - **A route helper in the code of an engine that calls `isolate_namespace` is
   the engine's own**: a name only the app draws was answered there at 1.0,
   where Rails raises `NoMethodError`; `main_app.` still reaches the app's. Any
@@ -130,6 +131,10 @@
   value of its path key, was read as no action, so `--def` stopped at the route and `--dead` called the
   action unreferenced.
 - **`render :edit` goes to the template**, not to the action of that name.
+- **A call in a module's body, or in a block there, runs on the module**, as
+  Ruby's `self` there is: `--def` answered with an includer's class method,
+  where Ruby raises, and `--refs` listed the call as possible. A concern's
+  `included do` block still runs on an includer.
 - `--dead`'s closing line puts how many are clear and how many lower beside
   the candidates they count (`7 candidates in 1 file(s), 6 clear and 1 lower:
   4 unreferenced, …`), not after the last tier, where they read as its own.

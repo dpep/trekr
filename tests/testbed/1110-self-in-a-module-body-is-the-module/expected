@@ -1,0 +1,12 @@
+# `self` in a module's body, and in a block there, is the module: a call
+# there was read on its includers' class side, so `macro_x` landed on
+# Holder, where Ruby raises. A method a module's own singleton holds
+# (`extend self`, `module_function`) runs on the module too.
+def app/models/body.rb:7:18 status=residue
+def app/models/body.rb:8:3 status=residue
+def app/models/body.rb:9:3 status=resolved owner=Helpers
+def app/models/body.rb:10:14 status=resolved owner=Holder
+def app/models/body.rb:18:17 status=resolved owner=Holder
+def app/models/body.rb:32:13 status=resolved owner=Reg
+def app/models/body.rb:38:13 status=resolved owner=Fn
+refs Holder.macro_x confirmed=0 possible=1

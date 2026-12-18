@@ -1,0 +1,5 @@
+# `const_get` on `self` in a module that is its own `self` — its body, a
+# method `extend self` or `module_function` gives its singleton — looks in
+# the module. Each constant was clear: only a class was taken to hold it.
+dead app Reg::KindA=unreferenced~Reg::Kind Fn::TypeA=unreferenced~Fn::Type Palette::ShadeRed=unreferenced~Palette::Shade
+dead app Unheld::ToneA=unreferenced~

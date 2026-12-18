@@ -19729,3 +19729,24 @@ what `self_is` says `self` may be, and a class's subclasses, which its class
 methods run on too, each with its ancestors. The shape's call is the one the
 file's parse holds, not a nesting copied from it, so the same rule answers
 both.
+
+## DEC-911 — `self` in a module's body is the module
+
+**Decided.** Code written directly in a module's body, and in a block
+there, runs with `self` the module, as Ruby does: `[1].each { macro_x }`
+in `module Body` sends `macro_x` to `Body`, and raises where only an
+includer defines it. `self_is` read every class-side call in a module as
+its includers' class side, which is right only in a concern's `included`
+or `prepended` block, so `--def` answered with an includer's class method
+and `--refs` listed the call. Those blocks, and a block a macro there makes
+a method of, still run on an includer. A module's singleton is no
+includer's ancestor, so `--refs` no longer offers a call there as one that
+`self` may send to an including class.
+
+A method the module's own singleton holds — `extend self`, or
+`module_function`'s copy — runs on the module too, besides whatever holds
+it: `self_is` adds the module itself to the holders, so `--dead` lowers
+`Reg::KindA` for `const_get("Kind#{n}")` there.
+
+**Checked** by `fuzz_mixins.py` seeds 1 and 2 × 200 programs: wrong count
+unchanged (41, 37); it does not probe a module's body.

@@ -647,8 +647,11 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
     // `self` is typed as the class the call is written in, but runs as any
     // subclass: Base#run calling `setup` reaches Child#setup. The template
     // method pattern, and a hook the base never defines is the same shape.
+    // A module itself is no includer's ancestor: they hold its instance side.
+    let module_itself = receiver.singleton && tree.kind_of(&receiver.fqn) == Some("module");
     if receiver.on_self()
         && !matches
+        && !module_itself
         && target.is_some_and(|target| {
             receiver.singleton == query.singleton && tree.inherits(target, &receiver.fqn)
         })
@@ -749,6 +752,7 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
     // that is what runs. `X.new` is exactly an `X`, so it never is (DEC-140).
     if receiver.bound
         && !matches
+        && !module_itself
         && target.is_some_and(|target| {
             receiver.singleton == query.singleton
                 && below_reaches(tree, &receiver.fqn, target, query)

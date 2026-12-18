@@ -3,7 +3,7 @@
 //! and `--dead`'s `const_get` all ask it.
 
 use super::{Made, made_side};
-use crate::core::{Call, Facts};
+use crate::core::{Call, Facts, RecvShape};
 use crate::tree::Tree;
 
 /// What `self` is where a call on it is written.
@@ -11,15 +11,19 @@ use crate::tree::Tree;
 pub(crate) enum SelfIs {
     /// A class, as itself (`singleton`) or an instance of it.
     Class { fqn: String, singleton: bool },
-    /// A module as itself: in its own `def self.x` or `class << self`.
+    /// A module as itself: its body, a block there, and its own
+    /// `def self.x` or `class << self`.
     Module { fqn: String },
     /// Whatever holds `module`: only the classes holding it on side `held`,
     /// when given, and as side `runs`, when given — else each on the side
-    /// it holds it. An `included` block runs on an includer's class.
+    /// it holds it. An `included` block runs on an includer's class. And
+    /// the module `itself`, when its own singleton holds the method the
+    /// call is in (`extend self`, `module_function`).
     Holders {
         module: String,
         held: Option<bool>,
         runs: Option<bool>,
+        itself: bool,
     },
     /// The top of a file: `main`, an Object.
     Main,
@@ -32,11 +36,17 @@ impl SelfIs {
         match self {
             SelfIs::Class { fqn, singleton } => vec![(fqn.clone(), *singleton)],
             SelfIs::Module { fqn } => vec![(fqn.clone(), true)],
-            SelfIs::Holders { module, held, runs } => tree
+            SelfIs::Holders {
+                module,
+                held,
+                runs,
+                itself,
+            } => tree
                 .holders_of(module)
                 .into_iter()
                 .filter(|(_, side)| held.is_none_or(|held| held == *side))
                 .map(|(class, side)| (class, runs.unwrap_or(side)))
+                .chain(itself.then(|| (module.clone(), true)))
                 .collect(),
             SelfIs::Main => vec![("Object".to_string(), false)],
         }
@@ -68,7 +78,7 @@ pub(crate) fn self_is(tree: &Tree, facts: &Facts, call: &Call) -> Option<SelfIs>
     if tree.kind_of(&fqn) != Some("module") {
         return Some(SelfIs::Class { fqn, singleton });
     }
-    if singleton && in_own_singleton_def(facts, call) {
+    if singleton && (in_own_singleton_def(facts, call) || !made && !in_hook_block(facts, call)) {
         return Some(SelfIs::Module { fqn });
     }
     // A method of the module runs on whatever holds it, on the side it is
@@ -79,11 +89,60 @@ pub(crate) fn self_is(tree: &Tree, facts: &Facts, call: &Call) -> Option<SelfIs>
         true => (Some(false), Some(singleton)),
         false => (None, None),
     };
+    let itself = !singleton && !made && own_singleton_holds(tree, facts, call, &fqn);
     Some(SelfIs::Holders {
         module: fqn,
         held,
         runs,
+        itself,
     })
+}
+
+/// Is the call in a block a concern's `included` or `prepended` hands to
+/// the module, which runs it on an includer's class (DEC-127)?
+fn in_hook_block(facts: &Facts, call: &Call) -> bool {
+    let mut current = call;
+    // Each step goes to an enclosing block, which is earlier in the file.
+    for _ in 0..facts.calls.len() {
+        let Some(at) = current.block_owner else {
+            return false;
+        };
+        let Some(owner) = facts
+            .calls
+            .iter()
+            .find(|c| c.pos == at && c.recv != RecvShape::Symbol)
+        else {
+            return false;
+        };
+        if matches!(owner.recv, RecvShape::Implicit | RecvShape::SelfRecv)
+            && owner.singleton
+            && matches!(owner.name.as_str(), "included" | "prepended")
+        {
+            return true;
+        }
+        current = owner;
+    }
+    false
+}
+
+/// Does the module's own singleton hold the instance method the call is
+/// written in — by `extend self`, or `module_function`'s copy?
+fn own_singleton_holds(tree: &Tree, facts: &Facts, call: &Call, module: &str) -> bool {
+    let Some(def) = facts
+        .defs
+        .iter()
+        .filter(|def| {
+            def.kind == crate::core::Kind::Method
+                && !def.singleton
+                && def.nesting == call.nesting
+                && (def.pos.line..=def.end_line).contains(&call.pos.line)
+        })
+        .max_by_key(|def| def.pos.line)
+    else {
+        return false;
+    };
+    tree.lookup(module, true, &def.name)
+        .is_some_and(|found| found.owner == module && found.site.line == def.pos.line)
 }
 
 /// Is `owner` in a method of a module the module around it brings to each

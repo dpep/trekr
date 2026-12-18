@@ -401,9 +401,14 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
                 // A call written inside a module has no receiver of its own:
                 // whatever includes the module is the receiver. When the index
                 // knows which class that is, the call is determinate after all.
-                // Not in the module's own `def self.x`, which runs on the module.
+                // Not where `self` is the module: its body, or its own `def self.x`.
                 None if tree.kind_of(&receiver.fqn) == Some("module")
-                    && !self_is::in_own_singleton_def(facts, call) =>
+                    && !self_is::in_own_singleton_def(facts, call)
+                    && !(receiver.via == "self"
+                        && matches!(
+                            self_is::self_is(tree, facts, call),
+                            Some(self_is::SelfIs::Module { .. })
+                        )) =>
                 {
                     // On `self`, the classes it may be (DEC-903).
                     let includers: Vec<(String, bool)> =
