@@ -64,7 +64,7 @@ const CONST_PLACEHOLDER: &str = "TrekrCompletionPlaceholder";
 /// A checkout's tree listed for completion: namespaces by scope, methods by
 /// owner. Built once per tree.
 pub(crate) struct Members {
-    methods: HashMap<(String, bool), Vec<Member>>,
+    methods: HashMap<(String, bool), Box<[Member]>>,
     /// The names an owner asserts a visibility of (`private :x`, DEC-004),
     /// and whether it lets an explicit receiver call them: rows, not
     /// methods, which a lookup meets first (DEC-913).
@@ -72,17 +72,18 @@ pub(crate) struct Members {
     /// Scope FQN (empty for top level) → its direct constants and their kinds.
     children: HashMap<String, Vec<(String, String)>>,
     /// Every method name and how many definitions carry it, sorted by name —
-    /// the pool for an untyped receiver.
+    /// the pool for an untyped receiver, and what a member's `name` indexes.
     names: Vec<(String, usize)>,
+    /// The macros that make methods, which a member's `via` indexes.
+    vias: Vec<String>,
 }
 
-/// What a completion item needs of a method, and no more. The whole
-/// `MethodDef` — site path, owner, signature — held for every method in a
-/// checkout was most of an LSP session's memory.
+/// What a completion item needs of a method, and no more: a checkout holds
+/// hundreds of thousands, so its strings are indices into `Members`' pools.
 struct Member {
-    name: String,
+    name: u32,
+    via: Option<u32>,
     private: bool,
-    via: Option<String>,
     rbi: bool,
 }
 
@@ -94,13 +95,34 @@ impl Members {
             asserted: HashMap::new(),
             children: HashMap::new(),
             names: Vec::new(),
+            vias: Vec::new(),
         }
+    }
+
+    fn name(&self, member: &Member) -> &str {
+        &self.names[member.name as usize].0
+    }
+
+    fn via(&self, member: &Member) -> Option<&str> {
+        member.via.map(|via| self.vias[via as usize].as_str())
     }
 
     pub(crate) fn of(tree: &Tree) -> Members {
         let mut methods: HashMap<(String, bool), Vec<Member>> = HashMap::new();
         let mut asserted: HashMap<(String, bool), Vec<(String, bool)>> = HashMap::new();
-        let mut counts: HashMap<String, usize> = HashMap::new();
+        // Names and vias numbered as first met; names renumbered by name below.
+        let mut name_pool: Vec<String> = Vec::new();
+        let mut name_ids: HashMap<String, u32> = HashMap::new();
+        let mut vias: Vec<String> = Vec::new();
+        let mut via_ids: HashMap<String, u32> = HashMap::new();
+        let intern = |pool: &mut Vec<String>, ids: &mut HashMap<String, u32>, s: &str| -> u32 {
+            if let Some(&id) = ids.get(s) {
+                return id;
+            }
+            pool.push(s.to_string());
+            ids.insert(s.to_string(), (pool.len() - 1) as u32);
+            (pool.len() - 1) as u32
+        };
         tree.each_method(|owner, singleton, method| {
             // `private :puts` is a row of its own (DEC-004), not a method.
             if crate::core::asserts_visibility(method.via.as_deref()) {
@@ -113,19 +135,23 @@ impl Members {
                     ));
                 return;
             }
-            *counts.entry(method.name.clone()).or_default() += 1;
+            let name = intern(&mut name_pool, &mut name_ids, &method.name);
             let member = Member {
                 private: method.met_visibility() == Visibility::Private
                     || crate::core::ruby::always_private(&method.name, singleton),
                 rbi: method.site.is_rbi(),
-                via: method.via.clone(),
-                name: method.name.clone(),
+                via: method
+                    .via
+                    .as_deref()
+                    .map(|via| intern(&mut vias, &mut via_ids, via)),
+                name,
             };
             methods
                 .entry((owner.to_string(), singleton))
                 .or_default()
                 .push(member);
         });
+        drop(name_ids);
         let mut children: HashMap<String, Vec<(String, String)>> = HashMap::new();
         for (fqn, kind) in tree.declared() {
             let (scope, name) = match fqn.rsplit_once("::") {
@@ -134,23 +160,45 @@ impl Members {
             };
             children.entry(scope).or_default().push((name, kind));
         }
+        // Number the names in name order, so a member's id sorts as its name.
+        let mut counts = vec![0usize; name_pool.len()];
+        for member in methods.values().flatten() {
+            counts[member.name as usize] += 1;
+        }
+        let mut sorted: Vec<(String, usize, u32)> = (name_pool.into_iter().zip(counts).zip(0..))
+            .map(|((name, count), first_met)| (name, count, first_met))
+            .collect();
+        sorted.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        let mut renumber = vec![0u32; sorted.len()];
+        for ((_, _, first_met), id) in sorted.iter().zip(0..) {
+            renumber[*first_met as usize] = id;
+        }
         // By name, so the list cut at `MAX_ITEMS` is the same list every time
         // and the one the client's own sort puts first. The table is a hash
         // map, and its order changed from one process to the next. Stable,
         // so a name's definitions keep the order a lookup would see them in.
-        for members in methods.values_mut() {
-            members.sort_by(|a, b| a.name.cmp(&b.name));
-        }
+        let methods = methods
+            .into_iter()
+            .map(|(owner, mut members)| {
+                for member in &mut members {
+                    member.name = renumber[member.name as usize];
+                }
+                members.sort_by_key(|member| member.name);
+                (owner, members.into_boxed_slice())
+            })
+            .collect();
         for constants in children.values_mut() {
             constants.sort();
         }
-        let mut names: Vec<(String, usize)> = counts.into_iter().collect();
-        names.sort();
         Members {
             methods,
             asserted,
             children,
-            names,
+            names: sorted
+                .into_iter()
+                .map(|(name, count, _)| (name, count))
+                .collect(),
+            vias,
         }
     }
 }
@@ -717,10 +765,10 @@ fn add_methods(
             }
         }
         let key = (owner.clone(), *owner_singleton);
-        let methods = members.methods.get(&key).map_or(&[][..], Vec::as_slice);
+        let methods = members.methods.get(&key).map_or(&[][..], |m| &m[..]);
         let asserted = members.asserted.get(&key).map_or(&[][..], Vec::as_slice);
         let mut here: HashMap<&str, bool> = HashMap::new();
-        let rows = methods.iter().map(|m| (m.name.as_str(), !m.private));
+        let rows = methods.iter().map(|m| (members.name(m), !m.private));
         for (name, open) in rows.chain(asserted.iter().map(|(n, open)| (n.as_str(), *open))) {
             *here.entry(name).or_default() |= open;
         }
@@ -732,20 +780,21 @@ fn add_methods(
         let mut methods: Vec<&Member> = methods.iter().collect();
         methods.sort_by_key(|m| m.rbi);
         for method in methods {
-            let open = callable.get(&method.name).copied().unwrap_or(true);
-            if !typeable(&method.name) || (!private && !open) {
+            let name = members.name(method);
+            let open = callable.get(name).copied().unwrap_or(true);
+            if !typeable(name) || (!private && !open) {
                 continue;
             }
             let marker = if *owner_singleton { "." } else { "#" };
             let owner = crate::tree::public_name(owner);
-            let detail = match &method.via {
-                Some(via) => format!("{owner}{marker}{} ({via})", method.name),
-                None => format!("{owner}{marker}{}", method.name),
+            let detail = match members.via(method) {
+                Some(via) => format!("{owner}{marker}{name} ({via})"),
+                None => format!("{owner}{marker}{name}"),
             };
             list.add(
                 tier,
                 depth as u32,
-                &method.name,
+                name,
                 CompletionItemKind::METHOD,
                 detail,
                 Some(owner.to_string()),
