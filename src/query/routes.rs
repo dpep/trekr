@@ -85,25 +85,106 @@ pub(crate) struct Helper {
 }
 
 /// A branch a route is drawn in: the file and offset of the `if`, `case` or
-/// the like, and which of its arms.
-type Arm = (String, usize, usize);
+/// the like, which of its arms, and how many it has.
+#[derive(Clone, PartialEq)]
+struct Arm {
+    path: String,
+    at: usize,
+    arm: usize,
+    of: usize,
+}
+
+/// How many ways the branches one name's routes are drawn in may go that
+/// [`replay`] tries, each one Rails' draw over again.
+const MAX_CHOICES: usize = 4_096;
 
 /// Of the routes drawn with one name in one route set, in the order drawn,
-/// those a run that boots may make the helper: one no earlier route is drawn
-/// whenever it is, nor a later one that gives the name, since Rails raises on
-/// a name given that is taken (and skips a name it makes up). A route drawn
-/// in no branch is drawn whenever any is.
+/// those a run that boots may make the helper: replayed for each way the
+/// branches they are drawn in may go, or past [`MAX_CHOICES`] of those, one
+/// no earlier route is drawn whenever it is, nor a later one that gives the
+/// name.
 fn may_name(drawn: &[&Helper]) -> Vec<usize> {
+    let may = replay(drawn).unwrap_or_else(|| pairwise(drawn));
+    // None, where Rails refuses whatever runs: the first, as written.
+    if may.is_empty() { vec![0] } else { may }
+}
+
+/// The routes that make the helper in some way the branches may go that
+/// boots: in each, the first route drawn takes the name, and a later one
+/// drawn that gives it makes Rails raise (one that makes it up is skipped).
+/// `None` past [`MAX_CHOICES`] ways.
+fn replay(drawn: &[&Helper]) -> Option<Vec<usize>> {
+    let mut points: Vec<(&str, usize, usize)> = Vec::new();
+    for arm in drawn.iter().flat_map(|h| &h.arms) {
+        if !points
+            .iter()
+            .any(|&(path, at, _)| path == arm.path && at == arm.at)
+        {
+            points.push((&arm.path, arm.at, arm.of));
+        }
+    }
+    let ways = points.iter().try_fold(1usize, |ways, &(_, _, of)| {
+        ways.checked_mul(of).filter(|&ways| ways <= MAX_CHOICES)
+    })?;
+    // Each route's arms as (branch, arm): drawn where every branch goes so.
+    let needs: Vec<Vec<(usize, usize)>> = drawn
+        .iter()
+        .map(|h| {
+            h.arms
+                .iter()
+                .filter_map(|arm| {
+                    let point = points
+                        .iter()
+                        .position(|&(path, at, _)| path == arm.path && at == arm.at)?;
+                    Some((point, arm.arm))
+                })
+                .collect()
+        })
+        .collect();
+    let mut may = vec![false; drawn.len()];
+    let mut going = vec![0usize; points.len()];
+    for _ in 0..ways {
+        let mut taken = None;
+        let mut boots = true;
+        for (i, h) in drawn.iter().enumerate() {
+            if !needs[i].iter().all(|&(point, arm)| going[point] == arm) {
+                continue;
+            }
+            match taken {
+                None => taken = Some(i),
+                Some(_) if h.given => {
+                    boots = false;
+                    break;
+                }
+                Some(_) => {}
+            }
+        }
+        if let (true, Some(i)) = (boots, taken) {
+            may[i] = true;
+        }
+        for (point, &(_, _, of)) in points.iter().enumerate() {
+            going[point] += 1;
+            if going[point] < of {
+                break;
+            }
+            going[point] = 0;
+        }
+    }
+    Some((0..drawn.len()).filter(|&i| may[i]).collect())
+}
+
+/// [`may_name`] in closed form, short of a name two branches take between
+/// them: one no earlier route is drawn whenever it is, nor a later one that
+/// gives the name. A route drawn in no branch is drawn whenever any is.
+fn pairwise(drawn: &[&Helper]) -> Vec<usize> {
     let whenever = |of: &Helper, by: &Helper| of.arms.iter().all(|arm| by.arms.contains(arm));
-    let may: Vec<usize> = (0..drawn.len())
+    (0..drawn.len())
         .filter(|&i| {
             let (before, after) = (&drawn[..i], &drawn[i + 1..]);
             !before.iter().any(|b| whenever(b, drawn[i]))
                 && !after.iter().any(|a| a.given && whenever(a, drawn[i]))
         })
-        .collect();
-    // None, where Rails refuses whatever runs: the first, as written.
-    if may.is_empty() { vec![0] } else { may }
+        .collect()
 }
 
 /// How near a route set is to the code that asks it: the longer the home its
@@ -1410,14 +1491,19 @@ impl<'pr> Reader<'_, '_> {
     }
 
     /// Visit each arm of a branch at `node`, the routes in it drawn in that arm.
-    fn branches(&mut self, node: &Node<'pr>, arms: impl Iterator<Item = Option<Node<'pr>>>) {
+    fn branches(&mut self, node: &Node<'pr>, arms: &[Option<Node<'pr>>]) {
         let at = node.location().start_offset();
-        for (arm, body) in arms.enumerate() {
+        for (arm, body) in arms.iter().enumerate() {
             let Some(body) = body else { continue };
             let mut scope = self.scope().clone();
-            scope.arms.push((self.path.to_string(), at, arm));
+            scope.arms.push(Arm {
+                path: self.path.to_string(),
+                at,
+                arm,
+                of: arms.len(),
+            });
             self.scopes.push(scope);
-            self.visit(&body);
+            self.visit(body);
             self.scopes.pop();
         }
     }
@@ -1451,27 +1537,27 @@ impl<'pr> Visit<'pr> for Reader<'_, '_> {
     fn visit_if_node(&mut self, node: &ruby_prism::IfNode<'pr>) {
         self.visit(&node.predicate());
         let arms = [node.statements().map(|s| s.as_node()), node.subsequent()];
-        self.branches(&node.as_node(), arms.into_iter());
+        self.branches(&node.as_node(), &arms);
     }
 
     fn visit_unless_node(&mut self, node: &ruby_prism::UnlessNode<'pr>) {
         self.visit(&node.predicate());
         let otherwise = node.else_clause().map(|e| e.as_node());
         let arms = [node.statements().map(|s| s.as_node()), otherwise];
-        self.branches(&node.as_node(), arms.into_iter());
+        self.branches(&node.as_node(), &arms);
     }
 
     // `a && get …`, `a || get …`: the right operand runs or it does not.
     fn visit_and_node(&mut self, node: &ruby_prism::AndNode<'pr>) {
         self.visit(&node.left());
         let arms = [Some(node.right()), None];
-        self.branches(&node.as_node(), arms.into_iter());
+        self.branches(&node.as_node(), &arms);
     }
 
     fn visit_or_node(&mut self, node: &ruby_prism::OrNode<'pr>) {
         self.visit(&node.left());
         let arms = [Some(node.right()), None];
-        self.branches(&node.as_node(), arms.into_iter());
+        self.branches(&node.as_node(), &arms);
     }
 
     fn visit_case_node(&mut self, node: &ruby_prism::CaseNode<'pr>) {
@@ -1484,7 +1570,7 @@ impl<'pr> Visit<'pr> for Reader<'_, '_> {
         });
         let otherwise = node.else_clause().map(|e| e.as_node());
         let arms: Vec<_> = whens.chain(std::iter::once(otherwise)).collect();
-        self.branches(&node.as_node(), arms.into_iter());
+        self.branches(&node.as_node(), &arms);
     }
 
     fn visit_module_node(&mut self, module: &ruby_prism::ModuleNode<'pr>) {
@@ -1836,6 +1922,57 @@ mod tests {
             .iter()
             .map(|h| format!("{} {}#{}", h.name, h.controllers.join("|"), h.action))
             .collect()
+    }
+
+    /// The actions of the routes that may make `x_path`, drawn as written:
+    /// `g` routes give the name, `m` ones make it up.
+    fn may_make_x(source: &str) -> Vec<String> {
+        let source = source
+            .replace("g(", "get \"g\", as: :x, to: \"p#")
+            .replace("m(", "get \"x\", to: \"p#")
+            .replace(')', "\"");
+        named(&source)
+            .into_iter()
+            .filter_map(|n| Some(n.strip_prefix("x p#")?.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn a_name_is_made_by_the_routes_a_booting_draw_may_reach_first() {
+        // Each row as Rails draws it: the first route drawn takes the name; a
+        // later one that gives it raises, so that way does not boot; a later
+        // one that makes it up is skipped. None boots: the first, as written.
+        let cases: [(&str, &[&str]); 16] = [
+            ("m(a)", &["a"]),
+            ("m(a)\nm(b)", &["a"]),
+            ("g(a)\ng(b)", &["a"]),
+            ("m(a)\ng(b)", &["a"]),
+            ("g(a)\nm(b)", &["a"]),
+            ("g(a) if A\nm(b)", &["a", "b"]),
+            ("m(a) if A\ng(b)", &["b"]),
+            ("g(a) if A\ng(b)", &["b"]),
+            ("g(a)\ng(b) if A", &["a"]),
+            ("if A\n m(a)\n m(b)\nend\nm(c)", &["a", "c"]),
+            ("if A\n m(a)\nelse\n m(b)\nend", &["a", "b"]),
+            // Neither arm alone is drawn whenever the third is; both are.
+            ("if A\n m(a)\nelse\n m(b)\nend\nm(c)", &["a", "b"]),
+            ("if A\n m(a)\nelse\n g(b)\nend\nm(c)", &["a", "b"]),
+            ("if A\n m(a)\nelse\n m(b)\nend\ng(c)", &["a"]),
+            ("g(a) if A\ng(b) if B", &["a", "b"]),
+            ("m(a) if A\nm(b) if B\ng(c) unless A", &["a", "b", "c"]),
+        ];
+        for (source, want) in cases {
+            assert_eq!(may_make_x(source), want, "{source}");
+        }
+    }
+
+    #[test]
+    fn past_so_many_ways_a_name_is_settled_in_closed_form() {
+        // 2^13 ways: the joint cover goes unseen, and the third is kept.
+        let mut source: String = (0..12).map(|n| format!("m(z{n}) if V{n}\n")).collect();
+        source.push_str("if A\n m(a)\nelse\n m(b)\nend\nm(c)");
+        let kept = may_make_x(&source);
+        assert_eq!(kept[12..], ["a", "b", "c"]);
     }
 
     #[test]

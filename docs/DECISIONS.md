@@ -19607,10 +19607,13 @@ answered by the line that draws the route, then the action a request to it
 runs. Of several verbs on one name it is the one a GET reaches, where there is
 one. Rails raises on a name `as:` gives twice and keeps the first of a name it
 makes up, so of the routes drawn with one name in one route set, the route is
-any a booting app may draw first: one that no earlier route is drawn
-alongside every time it is drawn, nor a later route that gives the name by
-`as:`, since Rails raises on a name given that is already taken, whatever took
-it, and skips a name it makes up that is.
+any a booting app may draw first. Rails raises on a name given by `as:` that
+is already taken, whatever took it, and skips a name it makes up that is; so
+each way the branches the routes are drawn in may go is replayed in order, a
+way that raises does not boot, and the route is any that takes the name in a
+way that does. Past 4,096 ways it is one that no earlier route is drawn
+alongside every time it is drawn, nor a later route that gives the name, which
+misses a name two arms take between them.
 A branch is an arm of an `if`, `unless`, `case` or ternary, or the right
 operand of `&&`, `and`, `||` or `or`, followed through the `draw`s and
 `concerns` that lead to the route; a `while` or `until`, a `case … in`, a
