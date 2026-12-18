@@ -133,6 +133,11 @@ brew unlink trekr   # …verify…   then:   brew link trekr
   ancestors, instance side, class side, and whose method a call on `self`
   runs from each body shape, with what Ruby answers. A fix to one side has
   missed the other.
+- **Past the blob layer, a module's `ClassMethods`-ness and the classes `self`
+  can be are asked of the tree** (`holders_of`, `is_concern_class_methods`,
+  `resolve::self_is`), never decided from a name or a nesting (DEC-903).
+  `tests/layers.rs` refuses a `"ClassMethods"` literal outside `src/extract/`
+  and `src/tree/`; the extractor's is a hint, made before any tree exists.
   `RUBY` must have activesupport; it is not in the gate.
 - **After touching how routes under conditions are settled, run
   `script/fuzz_routes.py [SEED] [COUNT]`**: it draws generated route files

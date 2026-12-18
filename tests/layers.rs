@@ -85,3 +85,33 @@ fn a_front_is_found_however_it_is_imported() {
     assert!(!names("use crate::client::x;", "cli"));
     assert!(!names("use crate::{core, server};", "serve"));
 }
+
+/// Past the blob layer, whether a module is a concern's `ClassMethods`, and
+/// what `self` can be, are asked of the tree (`holders_of`, `self_is`): a
+/// name test there disagreed with the tree's and bred two hunts' regressions
+/// (DEC-903). The extractor's is a hint, made before any tree exists.
+#[test]
+fn only_the_extractor_and_the_tree_name_class_methods() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    rust_files(&src, &mut files);
+    let mut tests = Vec::new();
+    for file in &files {
+        let relative = file.strip_prefix(&src).unwrap();
+        let top = relative.components().next().unwrap().as_os_str();
+        if top == "extract" || top == "tree" {
+            continue;
+        }
+        let text = std::fs::read_to_string(file).unwrap();
+        for (n, line) in text.lines().enumerate() {
+            if line.contains("\"ClassMethods\"") || line.contains("\"::ClassMethods\"") {
+                tests.push(format!("{}:{}", relative.display(), n + 1));
+            }
+        }
+    }
+    assert!(
+        tests.is_empty(),
+        "a ClassMethods name test: {}",
+        tests.join(", ")
+    );
+}
