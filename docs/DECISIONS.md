@@ -20473,8 +20473,15 @@ transient and bounded by the files one name is called from.
   `override_allocator_on_supported_platforms` registers jemalloc as the
   default zone on macOS and unprefixes it on Linux, where the options
   symbol becomes `malloc_conf` instead of `_rjem_malloc_conf` (so
-  `src/main.rs` would export it per platform). It would put the 30 MB above
-  under decay 0. Not built: the disk this lane had was under its floor.
+  `src/main.rs` would export it per platform). Measured on macOS, three
+  interleaved discourse sessions each (three rounds, then 10 s idle): the
+  footprint settles at 62–64 MB where the prefixed build reads 59–87 MB
+  depending on when the kernel reclaims; the peak is 132–137 MB against
+  133–149; and the session takes 4.5 % more instructions (20.8 against
+  19.9 G), Prism's and SQLite's allocations now paying jemalloc's
+  immediate purge. A steadier, not a smaller, footprint, for instructions
+  on every parse, CLI included: left to the allocator's own decision
+  (DEC-924), with Linux unmeasured.
 - **The tree's memos** (29 MB): DEC-045's interning estimate stands.
 - **The listing's constants** keep their kind as a `String` and its
   name pool a 40-byte stride from the sort: 1–3 MB.
