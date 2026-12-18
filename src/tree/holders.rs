@@ -119,13 +119,27 @@ impl Held {
             .collect()
     }
 
+    /// Does the class with this snapshot id hold `module`?
+    fn holds(&self, module: &str, class: u32) -> bool {
+        let Some(at) = self.position(module) else {
+            return false;
+        };
+        let f = &self.frame;
+        let listed = f.word(HOLDER_OFFS, at) as usize..f.word(HOLDER_OFFS, at + 1) as usize;
+        self.lists(HOLDERS, listed, class) != self.complemented(at)
+    }
+
     /// Does the module at `at` list the classes that do not hold it?
     fn complemented(&self, at: usize) -> bool {
-        let f = &self.frame;
-        let (mut low, mut high) = (0, f.count(COMPLEMENT, 1));
+        self.lists(COMPLEMENT, 0..self.frame.count(COMPLEMENT, 1), offset(at))
+    }
+
+    /// Is `value` in this ascending run of a section's words?
+    fn lists(&self, section: usize, run: std::ops::Range<usize>, value: u32) -> bool {
+        let (mut low, mut high) = (run.start, run.end);
         while low < high {
             let mid = low + (high - low) / 2;
-            match (f.word(COMPLEMENT, mid) as usize).cmp(&at) {
+            match self.frame.word(section, mid).cmp(&value) {
                 std::cmp::Ordering::Less => low = mid + 1,
                 std::cmp::Ordering::Greater => high = mid,
                 std::cmp::Ordering::Equal => return true,
@@ -178,17 +192,19 @@ impl Tree {
     /// brings, since every subclass passes it.
     fn extenders_of(&self, module: &str) -> Vec<String> {
         self.extenders
-            .get_or_init(|| {
-                let walks = RefCell::new(SideWalks::new(false, self.names.len()));
-                self.held(Side::Class, &|class| {
-                    self.class_side_in(class, &mut walks.borrow_mut())
-                        .into_iter()
-                        .filter(|(_, singleton)| !singleton)
-                        .map(|(module, _)| module)
-                        .collect()
-                })
-            })
+            .get_or_init(|| self.extenders_index())
             .of(module, self.snapshot())
+    }
+
+    fn extenders_index(&self) -> Held {
+        let walks = RefCell::new(SideWalks::new(false, self.names.len()));
+        self.held(Side::Class, &|class| {
+            self.class_side_in(class, &mut walks.borrow_mut())
+                .into_iter()
+                .filter(|(_, singleton)| !singleton)
+                .map(|(module, _)| module)
+                .collect()
+        })
     }
 
     /// Does one of these classes, on its side, have `other` — an owner and
@@ -203,6 +219,9 @@ impl Tree {
         landing: Option<(&str, bool)>,
     ) -> bool {
         holders.iter().any(|(class, singleton)| {
+            if !self.may_hold(class, *singleton, other) {
+                return false;
+            }
             let chain = self.chain_for(class, *singleton, false);
             let at = |(name, side): (&str, bool)| {
                 chain
@@ -215,6 +234,28 @@ impl Tree {
                 (None, _) => false,
             }
         })
+    }
+
+    /// Can `class`'s chain on its side have `other`, as `reaches_ahead`
+    /// matches it? Asked of the index, so a class side that cannot is never
+    /// walked: its modules are those the extenders index lists it under.
+    fn may_hold(&self, class: &str, singleton: bool, other: (&str, bool)) -> bool {
+        let (name, side) = other;
+        match (singleton, side) {
+            // An instance chain has no singletons.
+            (false, true) => false,
+            (true, false) => {
+                let Some(id) = self.snapshot().find(class).filter(|c| c.kind() == "class") else {
+                    return true;
+                };
+                let name = public_name(name);
+                let extenders = self.extenders.get_or_init(|| self.extenders_index());
+                std::iter::once(name.to_string())
+                    .chain(self.variants_of(name))
+                    .any(|module| extenders.holds(&module, id.id()))
+            }
+            _ => true,
+        }
     }
 
     /// One side's index: mapped from beside the snapshot when a file there
@@ -477,6 +518,15 @@ mod tests {
             let want = naive.get(module).cloned().unwrap_or_default();
             assert_eq!(asked(module), want, "{} {module}", case.display());
             assert_eq!(held.of(module, tree.snapshot()), want);
+            for class in tree.snapshot().names().filter(|n| n.kind() == "class") {
+                let holds = want.iter().any(|c| c == class.fqn());
+                assert_eq!(
+                    held.holds(module, class.id()),
+                    holds,
+                    "{module} {}",
+                    class.fqn()
+                );
+            }
         }
         modules.len()
     }
