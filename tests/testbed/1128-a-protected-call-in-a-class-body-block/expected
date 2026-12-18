@@ -1,0 +1,3 @@
+# A block in a class body runs with whatever `self` its caller picks, here
+# the record, so a protected call in it is not refused.
+dead app.rb Record#save=single-caller

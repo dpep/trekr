@@ -1,0 +1,5 @@
+# A bare `private` in a block Ruby runs later — `included`, `on_load`,
+# `class_eval`, a lambda — reaches that block's own defs, not the body after
+# it. One in a block run where it is written (`each`) does reach the body.
+def app.rb:36:10 status=refused owner=Leaky
+def app.rb:40:10 status=refused owner=Host
