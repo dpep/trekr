@@ -6,12 +6,13 @@
 //! `None` wherever the answer would be weaker than the editor's own word
 //! match, which VS Code shows only when the server answers `null`: a call
 //! that is not confirmed, a method with no known owner, an example group's
-//! member, an index still filling.
+//! member, `new`, a constant that does not resolve, an index still filling,
+//! a tree that cannot be built.
 
 use super::convert::LineIndex;
 use super::handlers::{asked_method, target};
 use super::state::Session;
-use crate::core::{Facts, Kind};
+use crate::core::{Call, Facts, Kind, RecvShape};
 use crate::query::position::{self, Under};
 use crate::query::refs as query_refs;
 use crate::resolve::refs::{self, Query, Tier};
@@ -32,7 +33,7 @@ pub(super) fn highlight(
     if session.warming(&located.root).is_some() {
         return Ok(None);
     }
-    let Some((tree, document)) = session.tree_and_document(&located.root, &located.absolute)?
+    let Ok(Some((tree, document))) = session.tree_and_document(&located.root, &located.absolute)
     else {
         return Ok(None);
     };
@@ -155,10 +156,23 @@ fn method(file: &File, under: &Under, deadline: Instant) -> Option<Vec<Mark>> {
     }
     let (query, defined_at) = asked_method(tree, facts, under, path)?;
     query.owner.as_ref()?;
+    // A `new` that runs no `initialize` of the file's asks `Class#new`, which
+    // groups every construction; from an `initialize`, or a `new` that runs
+    // one, the same call groups with that class's. One call, one group.
+    if query.name == "new" {
+        return None;
+    }
     let asked = query_refs::target(tree, &query, query.owner.as_deref(), |_| None);
-    let confirmed = |call| {
+    let confirmed = |call: &Call| {
         let reference = query_refs::tier(tree, facts, call, path, &asked, false);
         if reference.tier != Tier::Confirmed {
+            return None;
+        }
+        // A block handed to a method not Ruby's own may run on another
+        // object (DEC-391): `--refs` confirms what `self` is where the block
+        // is written, which a mark cannot hedge.
+        let on_self = matches!(call.recv, RecvShape::Implicit | RecvShape::SelfRecv);
+        if on_self && crate::resolve::self_unsettled(tree, facts, call, path) {
             return None;
         }
         let written = match reference.receiver {
@@ -213,8 +227,10 @@ fn constant(file: &File, under: &Under, deadline: Instant) -> Option<Vec<Mark>> 
         tree, facts, path, ..
     } = *file;
     let fqn = match under {
+        // Unresolved, two `Foo`s in different scopes would be placed alike.
         Under::Constant(reference) => {
-            query_refs::placed_name(tree, &reference.name, &reference.nesting, path)
+            tree.resolve_at(&reference.name, &reference.nesting, path)
+                .fqn?
         }
         Under::Definition(def) => tree.resolve(&def.name, &def.nesting).fqn?,
         Under::Call(_) => return None,
@@ -260,4 +276,43 @@ fn last_segment(name: &str) -> &str {
 
 fn same(a: &Query, b: &Query) -> bool {
     a.owner == b.owner && a.singleton == b.singleton && a.name == b.name
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::Store;
+
+    /// A tree that cannot be built answers `null`, as a highlight did
+    /// before it read the tree, not an error.
+    #[test]
+    fn a_tree_that_cannot_be_built_answers_null() {
+        let dir = std::env::temp_dir().join(format!("trekr-highlight-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("app.rb"),
+            "class A\n  def go\n    go\n  end\nend\n",
+        )
+        .unwrap();
+        let git = std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&dir)
+            .status()
+            .unwrap();
+        assert!(git.success());
+        let dir = std::fs::canonicalize(&dir).unwrap();
+        let store = Store::open_in_memory().unwrap();
+        store.drop_table_for_test("checkout");
+        let mut session = Session::open(dir.clone(), store);
+        let uri: Url = super::super::convert::path_to_uri(&dir.join("app.rb"))
+            .parse()
+            .unwrap();
+        let caret = Position {
+            line: 2,
+            character: 5,
+        };
+        let answer = highlight(&mut session, &uri, caret);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(matches!(answer, Ok(None)), "{answer:?}");
+    }
 }

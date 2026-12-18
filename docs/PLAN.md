@@ -303,6 +303,14 @@ Each ends in something runnable; earlier phases don't assume later ones.
   name, but only a written `def method_missing` makes a missing method
   `residue` (the card and `--refs Owner#m`); the macro needs the extractor to
   emit a `method_missing` fact, which is a store VERSION bump.
+- **Highlight's quiet spots, from its hunt (2026-12-18).** A core class call
+  in a `def self.` body (`Account.new.balance` inside `def self.audit`)
+  answers `null` where the same call in an instance method is marked; Find
+  References there lists no call sites either. The `Shop` of a compact
+  `module Shop::Deep` is never marked, and `--refs Shop` omits it. Under
+  load a common name's first ask can pass the 5 ms budget and the same
+  caret flips between marks and the word match (3 % of carets over three
+  passes of a large spec); caching an answer per edit would settle it.
 - **`--dead` counts a method's call to itself as a caller.** A recursive
   method no one else calls is not listed at all. Calls from inside a
   candidate's own span, on an implicit or `self` receiver, should not count.

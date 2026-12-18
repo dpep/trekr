@@ -6399,6 +6399,57 @@ fn highlight_marks_span_exactly_the_name_written() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// Highlight answers `null` where the same call could be another method's:
+/// a block handed to a method that may run it on another object, a `new`
+/// that runs no `initialize` of the file's, and an unresolved constant,
+/// which Find References places by its name alone (DEC-933, DEC-934).
+#[test]
+fn highlight_answers_null_where_sameness_is_not_settled() {
+    let source = concat!(
+        "class Config\n",                 // 1
+        "  def setting; 1; end\n",        // 2
+        "  def self.build(&blk)\n",       // 3
+        "    new.instance_eval(&blk)\n",  // 4
+        "  end\n",                        // 5
+        "end\n",                          // 6
+        "class Other\n",                  // 7
+        "  def setting; 2; end\n",        // 8
+        "  def run\n",                    // 9
+        "    Config.build { setting }\n", // 10
+        "    [1].each { setting }\n",     // 11
+        "    setting\n",                  // 12
+        "    Gadget.new\n",               // 13
+        "    Gadget.new\n",               // 14
+        "  end\n",                        // 15
+        "end\n",                          // 16
+        "class Gadget; end\n",            // 17
+        "module A; Foo; end\n",           // 18
+        "module B; Foo; end\n",           // 19
+    );
+    let (dir, mut session) = files_session("highlight-unsettled", &[("app.rb", source)], "app.rb");
+    let mut at = |line: u32, character: u32| {
+        let answer = ask(
+            &mut session,
+            &dir,
+            "textDocument/documentHighlight",
+            "app.rb",
+            line - 1,
+            character,
+        );
+        marks_in(&answer)
+    };
+    assert_eq!(
+        at(8, 7),
+        Some(vec!["8:3".to_string(), "11:2".into(), "12:2".into()]),
+        "a block `each` runs keeps `self`; one `build` is handed may not"
+    );
+    assert_eq!(at(10, 20), None, "on the call in `build`'s block");
+    assert_eq!(at(13, 12), None, "a `new` that runs no `initialize` here");
+    assert_eq!(at(18, 11), None, "an unresolved constant");
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// Highlight on a class or constant marks its definitions here and every
 /// mention Ruby's lookup places as the same one; a same-named constant of
 /// another scope stays dark (DEC-934). An answer that would not mark the

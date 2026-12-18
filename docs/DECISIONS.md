@@ -20556,6 +20556,14 @@ once, 1.8 and 3.9 ms median after), which Go to Definition pays at the same
 spot. Of those positions, keywords and strings included, the spec answered
 5 % before and 23 % after; `user.rb` 38 %.
 
+**`null` too** where the same call could be another method's: a call on
+`self` in a block handed to a method not Ruby's own (`resolve::self_unsettled`,
+DEC-391), which `--refs` confirms as written but may run on another object;
+and a `new` that asks `Class#new`, which would group every construction in
+the file where the same call, asked from an `initialize`, groups with that
+class's. A tree that cannot be built answers `null`, as before the highlight
+read one.
+
 **A mark spans exactly the name written, or is not made.** A call's is the
 name as written at its position — a setter's without its `=`, a unary
 operator's without its `@` — and a `def`'s is `position::name_span`'s, the
@@ -20585,7 +20593,9 @@ definition), the file's own `const_refs` instead of the index's. Placement is
 memoized per written name and nesting, as `constant_mentions` does. A
 same-named constant of another scope (`Other::LIMIT` beside `Widget::LIMIT`)
 stays dark; `Widget` inside `Shop` and `Shop::Widget` from the top both mark.
-DEC-933's budget and its `null` rules apply. A shared group's name (`include_examples "x"`, DEC-124)
+DEC-933's budget and its `null` rules apply. A constant that does not resolve answers `null`: Find
+References places it by its name as written, so two `Foo`s in different
+modules would be one. A shared group's name (`include_examples "x"`, DEC-124)
 reads as a module nothing in the file writes: no mark covers the caret, so the
 answer is `null`, where it would have been `[]` and blanked the word match.
 

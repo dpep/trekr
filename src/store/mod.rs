@@ -408,6 +408,14 @@ impl Store {
         assert_eq!(deleted, 1, "unmapped, so collectable");
     }
 
+    /// Drop a table, as a store another process damaged would lack it.
+    #[cfg(test)]
+    pub(crate) fn drop_table_for_test(&self, table: &str) {
+        self.conn
+            .execute_batch(&format!("DROP TABLE {table}"))
+            .unwrap();
+    }
+
     #[cfg(test)]
     pub(crate) fn open_in_memory() -> Result<Store> {
         match Store::init(Connection::open_in_memory()?, &schema::LAYOUT) {

@@ -1453,10 +1453,12 @@ References places it, against the file's own constant mentions, its
 definitions there writes. The answer is `null`, which VS
 Code turns into its own word match where `[]` would blank it, whenever it
 would not mark the caret's own name, the caret's call is not confirmed, the
-method has no known owner, it is an example group's member, the index is
+method has no known owner, it is an example group's member or `new`, the
+call's `self` is unsettled by a block, a constant does not resolve, the index is
 still filling, or the answer runs past 5 ms (consulted after the first 16
 mentions). Warm, on discourse's and rails' largest files: 0.2–0.8 ms median,
-0.6–2.9 ms p90.
+0.6–2.9 ms p90. Each mark spans exactly the name written there; what cannot be
+spanned that way is dropped.
 
 **What reflects unsaved edits:** the open file's own facts (outline, position
 lookup, diagnostics, completion) and every file scan (`references`,
