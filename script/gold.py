@@ -214,9 +214,23 @@ def verdict(site, answer):
     return "residue-truth-absent" if candidates else "residue-nothing-known"
 
 
+def in_checkout(path, known={}):
+    """Is this file inside a git checkout? Cached per directory walked."""
+    walked, at = [], os.path.dirname(os.path.abspath(path))
+    while at not in known:
+        walked.append(at)
+        if os.path.exists(os.path.join(at, ".git")):
+            known[at] = True
+        elif os.path.dirname(at) == at:
+            known[at] = False
+        else:
+            at = os.path.dirname(at)
+    for dir in walked:
+        known[dir] = known[at]
+    return known[at]
+
+
 def main(path):
-    if not os.path.exists(BIN):
-        sys.exit("build first: make release")
     gold = [json.loads(line) for line in open(path)]
     gold = [g for g in gold if g.get("def_file", "").endswith(".rb")]
     # Session 15 needed a checkout root here, to tell an in-app answer from a
@@ -232,6 +246,14 @@ def main(path):
     if SAMPLE and len(gems) > SAMPLE:
         random.Random(SEED).shuffle(gems)
         gems = gems[:SAMPLE]
+    # A site in no checkout — an installed gem's file — is refused as
+    # `not_a_repo` unless a checkout is pinned, and would score as residue.
+    outside = sum(not in_checkout(site["file"]) for site in app + gems)
+    if outside and not CONTEXT:
+        sys.exit(f"{outside} of {len(app) + len(gems)} gold sites are in no git checkout, "
+                 "which trekr refuses; set CONTEXT to the checkout that indexed their gems")
+    if not os.path.exists(BIN):
+        sys.exit("build first: make release")
 
     results = []
     ranks = []

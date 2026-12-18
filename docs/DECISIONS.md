@@ -20231,6 +20231,11 @@ files under `~/.rbenv`, in no git checkout, and the script, run without
 were copies out of `target/`, so the rows even say a release made them. A
 count is a use; a measurement is not one.
 
+Those runs also scored each refusal as `residue-nothing-known`, so the
+gem score measured "not a repo". `gold.py` now refuses to start when a
+sampled site lies in no git checkout and `CONTEXT` is unset, which its own
+header already asks of a measurement.
+
 **And `--usage` shows a rejected call apart.** A call whose outcome is
 `error:usage`, `error:not_found` or `error:not_a_repo` — the command line,
 or a path it named, was wrong; exit 64 or 66 — never reached the feature.
@@ -20242,6 +20247,7 @@ rewritten. trekr's own failures (`git`, `internal`, `database`, `io`) stay
 in `error`: they are the feature failing, not the caller.
 
 Tests: `a_script_that_runs_trekr_keeps_out_of_the_usage_counts`,
+`gold_refuses_sites_in_no_checkout_without_a_pinned_context`,
 `usage_shows_a_rejected_call_apart_from_the_uses`,
 `a_rejected_call_is_counted_apart_from_the_uses`.
 
