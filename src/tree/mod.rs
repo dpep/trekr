@@ -1041,11 +1041,35 @@ pub(crate) struct Resolution {
 /// end` is the `A` that `A`, `::A` and `Object::A` all reach. Object's
 /// singleton class is no constant of it.
 pub(crate) fn qualify(scope: &str, name: &str) -> String {
-    if scope.is_empty() || (scope == OBJECT && name != crate::core::SINGLETON_CLASS) {
-        name.to_string()
-    } else {
-        format!("{scope}::{name}")
+    let mut out = String::new();
+    qualify_into(&mut out, scope, name);
+    out
+}
+
+fn qualify_into(out: &mut String, scope: &str, name: &str) {
+    if !scope.is_empty() && (scope != OBJECT || name == crate::core::SINGLETON_CLASS) {
+        out.push_str(scope);
+        out.push_str("::");
     }
+    out.push_str(name);
+}
+
+/// `name` qualified by the first of `scopes` that `keep` accepts it in.
+/// One buffer serves every candidate.
+fn first_qualified<'s>(
+    scopes: impl IntoIterator<Item = &'s str>,
+    name: &str,
+    mut keep: impl FnMut(&str) -> bool,
+) -> Option<String> {
+    let mut candidate = String::new();
+    for scope in scopes {
+        candidate.clear();
+        qualify_into(&mut candidate, scope, name);
+        if keep(&candidate) {
+            return Some(candidate);
+        }
+    }
+    None
 }
 
 /// A constant's whole name, written from the top level (`::` or not), as the
@@ -1896,11 +1920,9 @@ impl Tree {
         }
         // Only the last segment is created; the prefix goes through ordinary
         // constant lookup.
-        for scope in scopes.iter().map(String::as_str).chain([""]) {
-            let candidate = qualify(scope, prefix);
-            if self.names.contains(&candidate) {
-                return qualify(&self.namespace_of(&candidate), last);
-            }
+        let scopes = scopes.iter().map(String::as_str).chain([""]);
+        if let Some(found) = first_qualified(scopes, prefix, |c| self.names.contains(c)) {
+            return qualify(&self.namespace_of(&found), last);
         }
         // Unknown prefix — Ruby would raise, but a partial index reaches here
         // constantly because the prefix belongs to a gem. Top level is the
@@ -1944,12 +1966,9 @@ impl Tree {
         let (head, rest) = split_path(written);
         let mut current = match head.strip_prefix("::") {
             Some(head) => self.names.contains(head).then(|| head.to_string()),
-            None => scopes
-                .iter()
-                .map(String::as_str)
-                .chain([""])
-                .map(|scope| qualify(scope, head))
-                .find(|candidate| self.names.contains(candidate)),
+            None => first_qualified(scopes.iter().map(String::as_str).chain([""]), head, |c| {
+                self.names.contains(c)
+            }),
         }?;
         for segment in rest {
             let next = qualify(&self.namespace_of(&current), segment);
@@ -2321,24 +2340,18 @@ impl Tree {
                 .map(|found| self.namespace_of(&found));
         }
         let own = public_name(fqn);
-        let lexical = target
-            .nesting
+        let lexical = target.nesting.iter().filter(|scope| !scope.is_empty());
+        let enclosing = own
+            .rsplit_once("::")
+            .map(|(enclosing, _)| self.ancestors(enclosing));
+        let inherited = enclosing
             .iter()
-            .filter(|scope| !scope.is_empty())
-            .map(|scope| qualify(scope, head));
-        let inherited: Vec<String> = match own.rsplit_once("::") {
-            Some((enclosing, _)) => self
-                .ancestors(enclosing)
-                .chain
-                .iter()
-                .map(|ancestor| qualify(public_name(ancestor), head))
-                .collect(),
-            None => Vec::new(),
-        };
-        let mut current = lexical
-            .chain(inherited)
-            .chain([head.to_string()])
-            .find(|candidate| candidate != own && self.names.contains(candidate))?;
+            .flat_map(|ancestry| ancestry.chain.iter())
+            .map(|ancestor| public_name(ancestor));
+        let scopes = lexical.copied().chain(inherited).chain([""]);
+        let mut current = first_qualified(scopes, head, |candidate| {
+            candidate != own && self.names.contains(candidate)
+        })?;
         for segment in rest {
             current = self.descend(&current, segment)?;
         }
@@ -2363,12 +2376,9 @@ impl Tree {
         let mut current = if let Some(head) = head.strip_prefix("::") {
             self.names.contains(head).then(|| head.to_string())
         } else {
-            nesting
-                .iter()
-                .map(AsRef::as_ref)
-                .chain([""])
-                .map(|scope| qualify(scope, head))
-                .find(|candidate| self.names.contains(candidate))
+            first_qualified(nesting.iter().map(AsRef::as_ref).chain([""]), head, |c| {
+                self.names.contains(c)
+            })
         }?;
         for segment in rest {
             current = self.descend(&current, segment)?;
@@ -2389,6 +2399,9 @@ impl Tree {
     /// land on `Bar = Foo` — but anywhere a *namespace* is wanted, the alias is
     /// followed through to it.
     fn namespace_of(&self, fqn: &str) -> String {
+        if self.names.get(fqn).and_then(EntryRef::alias_of).is_none() {
+            return fqn.to_string();
+        }
         let mut current = fqn.to_string();
         let mut seen = HashSet::new();
         while seen.insert(current.clone()) {
@@ -5102,22 +5115,20 @@ impl Tree {
         let name = written.first().map_or("", String::as_str);
         let name = name.trim_start_matches("::");
         let around = &scopes[1..];
-        let ancestors: Vec<String> = match around.first().filter(|_| inherited) {
-            Some(enclosing) => self
-                .ancestors(enclosing)
-                .chain
-                .iter()
-                .map(|ancestor| qualify(public_name(ancestor), name))
-                .collect(),
-            None => Vec::new(),
-        };
-        around
+        let enclosing = around
+            .first()
+            .filter(|_| inherited)
+            .map(|enclosing| self.ancestors(enclosing));
+        let ancestors = enclosing
             .iter()
-            .map(|scope| qualify(scope, name))
+            .flat_map(|ancestry| ancestry.chain.iter())
+            .map(|ancestor| public_name(ancestor));
+        let scopes = around
+            .iter()
+            .map(String::as_str)
             .chain(ancestors)
-            .chain([name.to_string()])
-            .find(|candidate| declared(candidate))
-            .map(|fqn| self.namespace_of(&fqn))
+            .chain([""]);
+        first_qualified(scopes, name, declared).map(|fqn| self.namespace_of(&fqn))
     }
 
     /// The classes that `include` or `prepend` this module themselves, or

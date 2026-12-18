@@ -17,6 +17,10 @@
 
 ### Changed
 
+- **Resolving a constant allocates less**: `--def` on a call on `self` in
+  a module or concern takes 11–13 % fewer instructions on rails,
+  discourse and a 32k-class app, and on an implicit call in rails 11 %
+  fewer; `--refs` and `--dead` 2–6 % fewer. The answers are the same.
 - **`--dead` spends less CPU on a scope that defines an `initialize`**:
   about a fifth fewer instructions on rails' associations and discourse's
   models, with the same answer.
