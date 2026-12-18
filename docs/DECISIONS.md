@@ -19878,3 +19878,13 @@ one. `included do`, `prepended do`, `ActiveSupport.on_load`, `class_eval do`
 all run later or with a scope of their own, and a `private` there was read
 as the whole body's. Testbed 1127.
 
+
+## DEC-918 — In a class-body block, `self` is unknown to protected
+
+**Decided.** A protected method called on an explicit receiver inside a
+block written in a class body (outside a `def self.x`) is not refused:
+the method the block is handed to picks its `self`, as
+`set_callback :save, :before do |r| r.stamp end` runs it with the record.
+Unknown `self` is allowed (DEC-913), so `--refs` counts the call and
+`--dead` no longer grades its target `lower` as refused. A block in an
+instance method keeps the instance as `self`. Testbed 1128.

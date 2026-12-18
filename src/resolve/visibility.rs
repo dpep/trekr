@@ -74,6 +74,11 @@ pub(crate) fn refused(
 /// May `self`, where `call` is written, be a kind of `owner`? Where the
 /// index cannot say what `self` is, it may.
 fn may_be_kind_of(tree: &Tree, facts: &Facts, call: &Call, owner: &str) -> bool {
+    // A block in a class body runs with whatever `self` the method it is
+    // handed to picks: a callback's record, say (DEC-918).
+    if call.block_owner.is_some() && call.singleton && !self_is::in_own_singleton_def(facts, call) {
+        return true;
+    }
     let Some(is) = self_is::self_is(tree, facts, call) else {
         return true;
     };

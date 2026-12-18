@@ -1,3 +1,6 @@
 # A block in a class body runs with whatever `self` its caller picks, here
 # the record, so a protected call in it is not refused.
+def app.rb:8:12 status=resolved owner=Record
+refs Record#stamp confirmed=1 excluded=0
+dead app.rb Record#stamp=single-caller
 dead app.rb Record#save=single-caller
