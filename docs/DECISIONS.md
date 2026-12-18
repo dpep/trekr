@@ -19613,7 +19613,11 @@ each way the branches the routes are drawn in may go is replayed in order, a
 way that raises does not boot, and the route is any that takes the name in a
 way that does. Past 4,096 ways it is one that no earlier route is drawn
 alongside every time it is drawn, nor a later route that gives the name, which
-misses a name two arms take between them.
+misses a name two arms take between them. `script/fuzz_routes.py 2 2000`
+draws one name under generated branches with ActionDispatch 8.1, under every
+value of their conditions: of the 1,653 programs that draw it where they boot,
+the replay answers every one with Rails' routes, and the closed form 205
+wrongly.
 A branch is an arm of an `if`, `unless`, `case` or ternary, or the right
 operand of `&&`, `and`, `||` or `or`, followed through the `draw`s and
 `concerns` that lead to the route; a `while` or `until`, a `case … in`, a

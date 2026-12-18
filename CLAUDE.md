@@ -132,6 +132,10 @@ brew unlink trekr   # …verify…   then:   brew link trekr
   [COUNT]`**: it generates programs and compares ancestors, instance side and
   class side with what Ruby answers. A fix to one side has missed the other.
   `RUBY` must have activesupport; it is not in the gate.
+- **After touching how routes under conditions are settled, run
+  `script/fuzz_routes.py [SEED] [COUNT]`**: it draws generated route files
+  with Rails under every value of their conditions and compares the routes
+  `--def` offers. `RUBY` must have actionpack and railties; not in the gate.
 - Accuracy is `script/gold.py` against the TracePoint gold set
   ([BASELINE.md](docs/BASELINE.md)) — widget_shop's, and a gem's own suite via
   `make gold-gem GEM=…`; the other engines are scored by `script/compare.py`
