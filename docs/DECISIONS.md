@@ -19760,6 +19760,12 @@ call in it runs on whatever holds that, not on the module. Where `self` is
 the module itself, nothing below it overrides what its singleton runs:
 `--def` offers no includer's class method as an override, as `--refs`
 already did, and both ask `self_is` rather than the receiver's kind.
+A block the module's `def self.included(base)` (or `prepended`) hands to
+`base.class_eval`, `class_exec`, `instance_eval` or `instance_exec` runs
+on the includer's class, as an `included` block does. The extractor reads
+a `base.class_eval` body as the mixer's own, not a block, so a call there
+names that `class_eval` as the call it is written in the block of; the
+field is not stored, so no store version moves.
 
 ## DEC-913 — A call Ruby refuses for its visibility says so
 

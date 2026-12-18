@@ -36,7 +36,7 @@
 1111-const-get-on-a-module-that-is-its-own-self 450cdb94099f9d0c
 1112-const-get-of-a-path-looks-under-where-it-is-sent 12eaa5ceb613323c
 1114-module-function-of-a-name-makes-the-instance-method-private e17a2d54e170d82b
-1116-a-hooks-class-eval-on-its-base-runs-on-the-includer 61ec49b96913929c
+1116-a-hooks-class-eval-on-its-base-runs-on-the-includer f2fc4727ef8abe3a
 1120-a-private-method-refuses-an-explicit-receiver 967995757e177644
 1128-a-protected-call-in-a-class-body-block 38d88cfbbe3e4efe
 122-a-class-eval-string-is-read-as-code 3977f0a5676a712e

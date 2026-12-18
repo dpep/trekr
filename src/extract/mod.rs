@@ -101,6 +101,9 @@ struct Frame {
     /// `module_function` seen with no arguments: every later `def` in this body
     /// becomes both a private instance method and a public singleton one.
     module_function: bool,
+    /// The `base.class_eval` whose body this frame is: the call a call
+    /// directly here is written in the block of, though no block is open.
+    evaluated_by: Option<Pos>,
     /// The method this body defines, which is the name a `super` in it looks
     /// up. Blocks push no frame, so a `super` inside one still finds it.
     method: Option<String>,
@@ -174,6 +177,7 @@ impl Frame {
             },
             in_method: matches!(opens, Opens::Method { .. }),
             module_function: false,
+            evaluated_by: None,
             method: None,
             blocks: 0,
             merged: 0,
@@ -642,6 +646,7 @@ pub(crate) fn extract(src: &[u8]) -> Facts {
             self_is_class: false,
             in_method: false,
             module_function: false,
+            evaluated_by: None,
             method: None,
             blocks: 0,
             merged: 0,
@@ -917,6 +922,15 @@ impl<'a> Extractor<'a> {
     }
 
     /// What `self` is for a call written here.
+    /// The call whose block code here is written in: an open block's, or
+    /// the `base.class_eval` a frame is the body of.
+    fn block_owner(&self) -> Option<Pos> {
+        match self.open_blocks.last() {
+            Some(Some(at)) => Some(*at),
+            _ => self.frames.last().and_then(|f| f.evaluated_by),
+        }
+    }
+
     fn self_is_class(&self) -> bool {
         self.frames.last().is_some_and(|f| f.self_is_class)
     }
@@ -2328,6 +2342,7 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                             base: None,
                             conditional,
                         });
+                        self.frame().evaluated_by = owner;
                         // Where a `ClassMethods` it routes to is declared.
                         let outermost = self.included_at.is_none();
                         if outermost {
@@ -5500,7 +5515,7 @@ impl<'pr> Extractor<'_> {
         SelfSite {
             nesting,
             singleton,
-            block_owner: self.open_blocks.last().copied().flatten(),
+            block_owner: self.block_owner(),
             in_example: self.frames.last().is_some_and(|f| f.example),
             group_body: self.writes_group_members(),
             in_scope: self.scope_body > 0 && !self.in_method_body(),
@@ -5797,7 +5812,7 @@ impl<'pr> Extractor<'_> {
             singleton: to.singleton,
             recv_pos: to.recv_pos,
             recv_value: to.recv_value,
-            block_owner: self.open_blocks.last().copied().flatten(),
+            block_owner: self.block_owner(),
             in_example: self.frames.last().is_some_and(|f| f.example),
             group_body: false,
             in_scope: self.scope_body > 0 && !self.in_method_body(),
