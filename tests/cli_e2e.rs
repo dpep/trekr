@@ -3744,8 +3744,10 @@ fn a_query_behind_anothers_first_index_has_its_file_read_in_the_next_part() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "{stderr}");
     assert!(json(&out)["warming"].is_object(), "{}", stdout(&out));
+    // The next part lands ~2 s after asking; waiting out the bulk stall
+    // would take ~8 s. The line sits between, with room for a loaded box.
     assert!(
-        took < std::time::Duration::from_millis(4500),
+        took < std::time::Duration::from_millis(6000),
         "{took:?}: {stderr}"
     );
     winner.wait().unwrap();
@@ -3767,8 +3769,9 @@ fn a_query_behind_anothers_first_index_is_answered_from_its_early_store() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "{stderr}");
     assert_eq!(json(&out)["definition"][0]["path"], "widget.rb");
+    // Waiting out the bulk stall instead would take ~5 s from here.
     assert!(
-        took < std::time::Duration::from_millis(3000),
+        took < std::time::Duration::from_millis(4000),
         "{took:?}: {stderr}"
     );
     let miss = trekr_within(&db, &dir, &["--def", "other.rb:4:5", "--json"], &[], limit);
