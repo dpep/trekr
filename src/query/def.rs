@@ -94,12 +94,13 @@ fn route_answer(
             ..answer.clone()
         });
     };
-    let drawn_at = crate::resolve::MethodSite::bare(crate::tree::Site {
+    let site_of = |route: &routes::Helper| crate::tree::Site {
         path: tree.site_path(&route.path),
         line: route.pos.line,
         col: route.pos.col,
         kind: "route".to_string(),
-    });
+    };
+    let drawn_at = crate::resolve::MethodSite::bare(site_of(route));
     let action = route.action(tree);
     let runs = action
         .as_ref()
@@ -117,6 +118,27 @@ fn route_answer(
         )
     });
     let sure = sure && branches.is_none();
+    // Each other route, as `definition` gives this one: its line, then its action.
+    let candidates = others.iter().flat_map(|other| {
+        let action = other.action(tree);
+        let owner = action.as_ref().map_or(String::new(), |a| a.owner.clone());
+        let drawn = crate::resolve::Candidate {
+            owner,
+            singleton: false,
+            why: "another route draws this name, by a condition trekr does not evaluate",
+            kind: crate::tree::Kind::Declaration,
+            site: site_of(other),
+        };
+        let runs = action.map(|action| crate::resolve::Candidate {
+            owner: action.owner.clone(),
+            singleton: action.singleton,
+            why: "a request to that route runs it",
+            kind: action.kind(),
+            site: action.site,
+        });
+        std::iter::once(drawn).chain(runs)
+    });
+    let candidates = candidates.collect();
     let reasons: Vec<String> = runs.into_iter().chain(guess).chain(branches).collect();
     let action = action.as_ref().map(crate::resolve::MethodSite::of);
     Some(crate::resolve::MethodAnswer {
@@ -135,7 +157,7 @@ fn route_answer(
         defined_via: Some(route.via.clone()),
         sites: std::iter::once(drawn_at).chain(action).collect(),
         agreement: None,
-        candidates: Vec::new(),
+        candidates,
         unresolved_ancestors: Vec::new(),
         reason: (!reasons.is_empty()).then(|| reasons.join(". ")),
         ..answer.clone()

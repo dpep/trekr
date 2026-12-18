@@ -17,3 +17,8 @@ def app/controllers/pages_controller.rb:16:5 status=resolved via=route sites=con
 def app/controllers/pages_controller.rb:17:5 status=ambiguous via=route confidence=0.33
 hover app/controllers/pages_controller.rb:17:5 config/routes.rb:32, config/routes.rb:34 also draw this name
 hover app/controllers/pages_controller.rb:10:5 config/routes.rb:3 also draws this name
+# The other routes are its candidates, each as its own answer is: the line
+# that draws it, then the action a request to it runs, where one is defined.
+def app/controllers/pages_controller.rb:10:5 candidates=2 candidate1=PagesController
+def app/controllers/pages_controller.rb:15:5 candidates=1
+def app/controllers/pages_controller.rb:17:5 candidates=2

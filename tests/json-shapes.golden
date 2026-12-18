@@ -150,7 +150,7 @@
 --def $.candidates[].singleton: bool
 --def $.candidates[].site: object
 --def $.candidates[].site.col: int
---def $.candidates[].site.kind: string {method}
+--def $.candidates[].site.kind: string {method,route}
 --def $.candidates[].site.line: int
 --def $.candidates[].site.path: string
 --def $.candidates[].site.root: string

@@ -185,7 +185,12 @@ verbs share the name it is the first of `index`, `show`, `update`, `destroy`
 and `create` the route has. It is `resolved` where `self` is something Rails
 gives the helpers to (a controller, a view, a mailer, a request test, a file
 that includes `url_helpers`), and `ambiguous` elsewhere. A method the source
-defines by that name, which may be what runs, is the answer instead.
+defines by that name, which may be what runs, is the answer instead. Where
+routes under conditions trekr does not evaluate draw the name, it is
+`ambiguous`, the first of them answers, and `candidates` holds each other as
+`definition` holds the first: the line that draws it (`site.kind: route`,
+`kind: declaration`, `owner` empty where no action is defined), then the
+action a request to it runs.
 
 **`require` strings.** Anywhere in the string of a `require`,
 `require_relative`, `load` or `autoload`, quotes included, `--def` answers
