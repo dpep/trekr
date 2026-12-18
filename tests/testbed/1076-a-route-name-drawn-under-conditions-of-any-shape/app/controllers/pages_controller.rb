@@ -14,5 +14,6 @@ class PagesController < ActionController::Base
     fromfile_path
     posts_path
     twice_path
+    elsy_path
   end
 end

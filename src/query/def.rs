@@ -110,8 +110,9 @@ fn route_answer(
             .iter()
             .map(|o| format!("{}:{}", o.path, o.pos.line))
             .collect();
+        let draw = if lines.len() == 1 { "draws" } else { "draw" };
         format!(
-            "{} also draws this name: Rails keeps one, by a condition trekr does not evaluate",
+            "{} also {draw} this name: Rails keeps one, by a condition trekr does not evaluate",
             lines.join(", ")
         )
     });

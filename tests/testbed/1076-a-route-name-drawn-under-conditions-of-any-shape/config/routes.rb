@@ -25,4 +25,12 @@ Rails.application.routes.draw do
 
   get "n", to: "pages#n", as: :twice
   get "o", to: "pages#o", as: :twice if ENV["Q"]
+
+  if ENV["Z"]
+    get "e", to: "pages#e", as: :elsy
+  elsif ENV["W"]
+    get "f", to: "pages#f", as: :elsy
+  else
+    get "g", to: "pages#g", as: :elsy
+  end
 end
