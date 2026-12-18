@@ -554,10 +554,12 @@ fn resolve_at(
             }
         }
         Under::Constant(reference) => {
-            let sites = session
-                .tree(&located.root)?
-                .resolve_at(&reference.name, &reference.nesting, &path)
-                .sites;
+            let resolution =
+                session
+                    .tree(&located.root)?
+                    .resolve_at(&reference.name, &reference.nesting, &path);
+            note_constant(&resolution);
+            let sites = resolution.sites;
             if sites.is_empty() {
                 super::miss::why(format!("constant `{}` not found", reference.name));
             }
@@ -633,6 +635,13 @@ const NO_NAME: &str = "no name at this position";
 /// An empty answer no index would change: one not to wait on (DEC-811).
 pub(super) fn index_free(why: &str) -> bool {
     [NO_CHECKOUT, UNREADABLE, NO_NAME].contains(&why)
+}
+
+/// What answered a constant, as `--def` counts it.
+fn note_constant(resolution: &crate::tree::Resolution) {
+    if let Some(via) = resolution.resolved_via {
+        crate::usage::kind(via.label());
+    }
 }
 
 /// A call answer short of certain is counted `uncertain`, with its reason
@@ -1832,6 +1841,7 @@ fn hover_constant(
 ) -> anyhow::Result<Card> {
     let tree = session.tree(root)?;
     let resolution = tree.resolve_at(&reference.name, &reference.nesting, path);
+    note_constant(&resolution);
     let (Some(fqn), crate::tree::Status::Resolved) = (resolution.fqn.clone(), resolution.status)
     else {
         return Ok(Card {

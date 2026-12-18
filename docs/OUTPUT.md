@@ -995,8 +995,8 @@ away before any work, and the summary counts it apart from the uses),
 `latency` (a decade bucket, `<1ms` … `10s+`), `cold` (an LSP session's
 first request), `version` (the counting trekr's, `+dev` for a cargo build,
 `""` for older rows), `kind` (the resolver that answered: the answer's
-`resolved_via`, `""` for none or a count from a trekr that did not
-say), `files` (the size of the
+`resolved_via`, `other` for one it does not know, `""` for none or a
+count from a trekr that did not say), `files` (the size of the
 checkout whose tree answered, a decade of its file count, `<100` …
 `100k+`; `""` when no tree was used) and `count`. A stored row is split
 into one per `kind` and `files`; none, exit 1. [ARCHITECTURE](ARCHITECTURE.md#usage-counts) says what each

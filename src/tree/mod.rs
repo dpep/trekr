@@ -894,6 +894,18 @@ pub(crate) enum Via {
     Path,
 }
 
+impl Via {
+    /// As the wire spells it.
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Via::Lexical => "lexical",
+            Via::Ancestor => "ancestor",
+            Via::Root => "root",
+            Via::Path => "path",
+        }
+    }
+}
+
 /// Report where the *lookup* landed, which is Ruby's own `defined_class`. For
 /// an ordinary inherited method that is already the stored owner; it differs
 /// only for a method re-keyed onto a model by a `self.table_name` override,

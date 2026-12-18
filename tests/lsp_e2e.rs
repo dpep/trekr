@@ -1249,6 +1249,80 @@ fn a_core_method_lands_on_a_readable_stub_rather_than_nothing() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A constant's and a variable's definition count what answered as `--def`
+/// does, so the two fronts' `kind`s add up.
+#[test]
+fn the_editor_counts_a_constant_and_a_variable_as_def_does() {
+    let (dir, db) = ruby_scratch("kinds");
+    git(&dir, &["init", "-q"]);
+    let source = "class W
+end
+class V
+  def go
+    x = W
+    x
+  end
+end
+";
+    fs::write(dir.join("app.rb"), source).unwrap();
+    commit_all(&dir);
+    trekr()
+        .args(["--index"])
+        .current_dir(&dir)
+        .env("TREKR_DB", &db)
+        .checked()
+        .unwrap();
+    // (line, character), 0-based: `W` and `x` on its read.
+    let positions = [(4, 8), (5, 4)];
+    let via: Vec<String> = positions
+        .iter()
+        .map(|(line, col)| {
+            let out = trekr()
+                .args([
+                    "--def",
+                    &format!("app.rb:{}:{}", line + 1, col + 1),
+                    "--json",
+                ])
+                .current_dir(&dir)
+                .env("TREKR_DB", &db)
+                .env("TREKR_USAGE", "off")
+                .checked()
+                .unwrap();
+            let answer: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+            answer["resolved_via"].as_str().unwrap().to_string()
+        })
+        .collect();
+    assert_eq!(via, ["root", "flow"]);
+
+    let mut session = Session::start(&db, &dir);
+    session.initialize(&dir);
+    session.notify(
+        "textDocument/didOpen",
+        serde_json::json!({"textDocument": {
+            "uri": uri_of(&dir, "app.rb"), "languageId": "ruby", "version": 1, "text": source
+        }}),
+    );
+    for (line, character) in positions {
+        let answer = session.request(
+            "textDocument/definition",
+            serde_json::json!({
+                "textDocument": {"uri": uri_of(&dir, "app.rb")},
+                "position": {"line": line, "character": character},
+            }),
+        );
+        assert!(answer["result"].is_array(), "{answer}");
+    }
+    session.stop();
+    let mut kinds: Vec<String> = usage_rows(&db)
+        .iter()
+        .filter(|r| r["surface"] == "lsp" && r["feature"] == "definition")
+        .map(|r| r["kind"].as_str().unwrap().to_string())
+        .collect();
+    kinds.sort();
+    assert_eq!(kinds, ["flow", "root"]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// The editor's peek list shows a file name and the target's first line, so a
 /// core candidate has to say whose it is and read as a signature. And a chain
 /// the core stub types resolves instead of offering every owner of the name.

@@ -3573,7 +3573,8 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
             let key = format!("{} {flag}", row.feature);
             *flags.entry(key).or_default() += row.count;
         }
-        if !row.kind.is_empty() {
+        // What answered: an empty answer had nothing to.
+        if !row.kind.is_empty() && matches!(row.outcome.as_str(), "hit" | "uncertain") {
             let key = format!("{} {}", row.feature, row.kind);
             *kinds.entry(key).or_default() += row.count;
         }
@@ -3922,13 +3923,13 @@ mod tests {
 
     #[test]
     fn the_summary_says_which_resolver_answered() {
-        let row = |kind: &str, count| crate::usage::Row {
+        let row = |kind: &str, outcome: &str, count| crate::usage::Row {
             day: "2026-01-01".into(),
             surface: "cli".into(),
             feature: "def".into(),
             flags: String::new(),
             origin: "claude-code".into(),
-            outcome: "hit".into(),
+            outcome: outcome.into(),
             rejected: false,
             latency: "<10ms".into(),
             cold: false,
@@ -3937,7 +3938,15 @@ mod tests {
             files: String::new(),
             count,
         };
-        let text = usage_text(&[row("route", 2), row("chain", 3), row("", 4)], None);
+        let rows = [
+            row("route", "hit", 2),
+            row("chain", "hit", 1),
+            row("chain", "uncertain", 2),
+            row("", "hit", 4),
+            // An empty answer had nothing to answer it.
+            row("route", "empty", 9),
+        ];
+        let text = usage_text(&rows, None);
         assert!(
             text.contains("answered via: def chain 3 · def route 2\n"),
             "{text}"

@@ -226,10 +226,57 @@ pub(crate) fn outcome(outcome: Outcome) {
     NOTE.with(|n| n.borrow_mut().outcome = Some(outcome));
 }
 
-/// The resolver that answered: `resolved_via`, a closed vocabulary that
-/// names a path through the engine, never code.
+/// Every `resolved_via` trekr answers with: paths through the engine.
+const KINDS: &[&str] = &[
+    "ancestor",
+    "chain",
+    "chain:name",
+    "const",
+    "controller",
+    "definition",
+    "delegate",
+    "delegate_missing_to",
+    "described_class",
+    "example_group",
+    "finder",
+    "flow",
+    "implicit_subject",
+    "includer",
+    "let",
+    "lexical",
+    "literal",
+    "local:new",
+    "local:rescue",
+    "main",
+    "object",
+    "on_load",
+    "path",
+    "predicate_matcher",
+    "rabl",
+    "rabl:object",
+    "rbi_dsl",
+    "receiver_name",
+    "relation",
+    "render",
+    "require",
+    "root",
+    "route",
+    "scope",
+    "self",
+    "sidecar",
+    "sig",
+    "sig:param",
+    "sig:step",
+    "super",
+    "symbol",
+    "view",
+];
+
+/// The resolver that answered. Stored only as a known `resolved_via`, and
+/// anything else as `other`, so the column can never hold code (DEC-063).
 pub(crate) fn kind(resolved_via: &str) {
-    NOTE.with(|n| n.borrow_mut().answered.kind = resolved_via.to_string());
+    let known = KINDS.iter().find(|k| **k == resolved_via).copied();
+    NOTE.with(|n| n.borrow_mut().answered.kind = known.unwrap_or("other").to_string());
 }
 
 /// The size of a checkout whose tree the operation used.
@@ -730,6 +777,25 @@ mod tests {
             "both old counts, nothing answered: {rows:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The kinds are a closed vocabulary: every `resolved_via` the testbed
+    /// sees is one, and anything else is stored as `other`, never as itself.
+    #[test]
+    fn only_a_known_resolver_is_stored_as_a_kind() {
+        let golden = include_str!("../../tests/json-shapes.golden");
+        let line = golden
+            .lines()
+            .find(|l| l.starts_with("--def $.resolved_via:"))
+            .expect("the golden pins --def's resolved_via");
+        let vocabulary = line.split('{').nth(1).unwrap().trim_end_matches('}');
+        for via in vocabulary.split(',') {
+            assert!(KINDS.contains(&via), "`{via}` is missing from KINDS");
+        }
+        kind("route");
+        assert_eq!(take().answered.kind, "route");
+        kind("Widget#save");
+        assert_eq!(take().answered.kind, "other");
     }
 
     #[test]

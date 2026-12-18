@@ -1152,11 +1152,11 @@ either (DEC-932).
 - `version` is the counting trekr's, with `+dev` when it ran from a cargo
   `target/` directory; `''` on a row from before it was kept (DEC-860).
 - `kind` is the resolver that answered — the answer's `resolved_via`, for
-  `--def`, the bare grammar, and the editor's definition, hover and signature
-  help on a call — `''` for none (DEC-932). A table missing a later column is
-  rebuilt with it, its rows keeping `''`.
+  `--def`, the bare grammar, and the editor's definition and hover, a
+  constant's and a variable's included — kept only when it is a known
+  `resolved_via` (`other` otherwise), `''` for none (DEC-932).
 - `files` is the size of the checkout whose tree answered, a decade of the
-  files the store maps in it (`<100` … `100k+`), counted once per tree build;
+  files the store maps in it (`<100` … `100k+`), counted at each tree build;
   `''` for an operation that built none (DEC-932).
 
 No query text, path, or repository name is stored. The CLI counts in `run()`

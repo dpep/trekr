@@ -80,6 +80,8 @@ impl Found {
 /// Where the value comes from: a local's reaching writes, or every place an
 /// instance variable is set — `initialize` first. Empty when none is found.
 pub(super) fn definition(session: &mut Session, under: &Under) -> Vec<Location> {
+    // What answered, as `--def` counts a variable.
+    crate::usage::kind("flow");
     if under.occurrence.sigil == Sigil::Local {
         super::wait::from_the_file();
         let Some(uri) = under.uri() else {
@@ -132,6 +134,7 @@ pub(super) fn highlight(under: &Under) -> Vec<DocumentHighlight> {
 
 /// One line: what it is and where it was set.
 pub(super) fn hover(session: &mut Session, under: &Under) -> (String, lsp_types::Range) {
+    crate::usage::kind("flow");
     let occurrence = &under.occurrence;
     let what = match occurrence.sigil {
         Sigil::Local => "local",
