@@ -1,0 +1,6 @@
+# In a module, `self` is each class that holds it, and a holder with its own
+# method of the name runs that one. `Greets`' only holder overrides `name`,
+# so `greet`'s call never runs `Greets#name`; one of `Waves`' two holders
+# does, so `wave`'s may. Both were confirmed as the module's own.
+refs Greets#name confirmed=0 possible=0 excluded=2
+refs Waves#name confirmed=0 possible=2 excluded=0

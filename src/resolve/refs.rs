@@ -866,6 +866,46 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
             );
         }
     }
+    // In a module, `self` is each class that holds it: one whose own lookup
+    // lands ahead of the module's method runs that instead. When every
+    // holder does, the module's method never runs here.
+    if matches
+        && receiver.via == "self"
+        && !module_itself
+        && tree.kind_of(&receiver.fqn) == Some("module")
+        && let Some(found) = &found
+        && let Some(holders) = includer_side(tree, facts, call)
+    {
+        let overriding = holders
+            .iter()
+            .filter(|(class, singleton)| {
+                tree.lookup(class, *singleton, &call.name)
+                    .is_some_and(|landed| {
+                        (landed.owner.as_str(), landed.singleton)
+                            != (found.owner.as_str(), found.singleton)
+                    })
+            })
+            .count();
+        if overriding > 0 {
+            let every = overriding == holders.len();
+            return here(
+                if every {
+                    Tier::Excluded
+                } else {
+                    Tier::Possible
+                },
+                Some(receiver.fqn.clone()),
+                Some(found.owner.clone()),
+                if every {
+                    "every class that holds this module has its own, ahead of it"
+                } else {
+                    "a class that holds this module has its own, ahead of it"
+                },
+                u8::from(!every),
+                every.then_some(Ruling::DifferentOwner),
+            );
+        }
+    }
     // Ruby refuses the call for the method's visibility, on a type the
     // evidence gives, not a guess; one a bound types may be a subclass that
     // makes it public (DEC-914).

@@ -49,6 +49,11 @@
   which was read as a Concern dependency, so `scope_attributes?` answered
   `Scoping::ClassMethods`, confidently, where Ruby runs
   `Scoping::Default::ClassMethods`. The index is rebuilt on the first run.
+- **A module's call on `self` that its includers override is not the
+  module's method**: `--refs Greets#name` confirmed `greet`'s bare `name`
+  though the one class including `Greets` defines its own, which is what
+  runs. Every holder overriding it now excludes the call, and some doing so
+  makes it possible.
 - **A method a macro makes is under the caret only where its name is
   written**: on `has_many :items, dependent: :destroy`, Go to Definition and
   hover at `dependent` answered `item_ids=`, and at an enum's second member

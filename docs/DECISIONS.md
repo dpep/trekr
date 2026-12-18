@@ -20588,3 +20588,19 @@ stays dark; `Widget` inside `Shop` and `Shop::Widget` from the top both mark.
 DEC-933's budget and its `null` rules apply. A shared group's name (`include_examples "x"`, DEC-124)
 reads as a module nothing in the file writes: no mark covers the caret, so the
 answer is `null`, where it would have been `[]` and blanked the word match.
+
+## DEC-935 — A module's self call is the module's method only for holders that do not override it
+
+**Decided.** In `resolve::refs::tier`, a call on `self` written in a module
+(not the module itself, DEC-903) whose lookup on the module lands on the
+asked method is checked against the classes that hold the module
+(`includer_side`): each holder whose own lookup of the name lands elsewhere
+runs that instead. Every holder doing so excludes the call
+(`DifferentOwner`); some doing so makes it possible. No holder, or none
+overriding, leaves it confirmed.
+
+Found by the highlight hunt: highlight shows a confirmed call as "the same
+method", so `--refs`' confirmation of a concern's self call its only
+includer overrides painted a call Ruby never sends there. `--dead` reads the
+same tiers. Testbed 1201.
+
