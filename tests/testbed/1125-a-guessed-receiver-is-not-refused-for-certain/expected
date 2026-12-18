@@ -1,0 +1,9 @@
+# A receiver typed by a guess from its name is no evidence that Ruby
+# refuses the call: a guess has to answer the call, and a private method
+# does not answer an explicit receiver. `method_missing` takes a private
+# method's call that Ruby refuses.
+def app.rb:3:12 status=ambiguous owner=Gadget via=receiver_name
+def app.rb:17:12 status=ambiguous owner=Widget via=receiver_name
+def app.rb:35:11 status=resolved owner=Ghost
+refs Widget#tally confirmed=1 excluded=1
+refs Gadget#tally confirmed=1 excluded=1

@@ -1,0 +1,10 @@
+# Visibility is the method entry's Ruby finds first: a subclass's
+# `public :guarded` makes the private method it inherits public there, and
+# `private :shown` makes a public one private. trekr read only the
+# definition's own.
+def app.rb:17:12 status=resolved owner=Base
+def app.rb:20:10 status=resolved owner=Base
+def app.rb:18:10 status=resolved owner=Base
+def app.rb:19:12 status=resolved owner=Base
+refs Base#guarded confirmed=2 possible=1 excluded=0
+refs Base#shown confirmed=2 possible=1 excluded=0

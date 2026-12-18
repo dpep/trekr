@@ -36,6 +36,7 @@
 1111-const-get-on-a-module-that-is-its-own-self 450cdb94099f9d0c
 1112-const-get-of-a-path-looks-under-where-it-is-sent 12eaa5ceb613323c
 1114-module-function-of-a-name-makes-the-instance-method-private e17a2d54e170d82b
+1120-a-private-method-refuses-an-explicit-receiver e1ed506887d2b94e
 122-a-class-eval-string-is-read-as-code 3977f0a5676a712e
 126-a-call-typed-as-an-ancestor-reaches-an-override d7bfdab23ce13b00
 130-a-string-of-code-is-read-with-the-names-it-is-handed 1fba2bb7631967d1

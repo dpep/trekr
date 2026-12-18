@@ -435,6 +435,14 @@ ruby tests/testbed/1113-a-mailer-has-only-url-route-helpers/app/mailers/app_mail
 ruby tests/testbed/1113-a-mailer-has-only-url-route-helpers/app/mailers/link_mailer.rb c2ec8b8aa55accc8
 ruby tests/testbed/1113-a-mailer-has-only-url-route-helpers/config/routes.rb 0d401872f247e3d6
 ruby tests/testbed/1114-module-function-of-a-name-makes-the-instance-method-private/app/models/fx.rb 40c5d4024753885e
+ruby tests/testbed/1120-a-private-method-refuses-an-explicit-receiver/app.rb 068b9f84419a5144
+ruby tests/testbed/1121-a-protected-method-answers-its-kind/app.rb 17c1d60c4e8525ea
+ruby tests/testbed/1122-a-class-side-private-new/app.rb cac6486a730a0c2a
+ruby tests/testbed/1122-a-class-side-private-new/ruby/arm64-darwin/rbconfig.rb cc463c8566791699
+ruby tests/testbed/1122-a-class-side-private-new/ruby/singleton.rb 1a06a5ea2d858475
+ruby tests/testbed/1123-a-module-functions-instance-copy-is-private/app.rb f35f456d0367a5bb
+ruby tests/testbed/1124-a-subclass-redeclares-what-it-inherits/app.rb 4cb018f388ff9c67
+ruby tests/testbed/1125-a-guessed-receiver-is-not-refused-for-certain/app.rb bf085105d0691519
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b

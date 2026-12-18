@@ -1,0 +1,12 @@
+# A protected method answers an explicit receiver only where `self` is a
+# kind of its owner: in an Account's or a Savings' method, not a Teller's,
+# not on the class side, not at the top level. trekr answered every one
+# resolved. `Judge#score` may run as a Referee, which is a Ranked.
+def app.rb:3:17 status=resolved owner=Account
+def app.rb:17:17 status=resolved owner=Account
+def app.rb:37:16 status=resolved owner=Ranked
+def app.rb:7:17 status=resolved owner=Account
+def app.rb:23:17 status=resolved owner=Account
+def app.rb:45:13 status=resolved owner=Account
+refs Account#balance confirmed=5 excluded=0
+refs Ranked#rank confirmed=1 excluded=0
