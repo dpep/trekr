@@ -20058,6 +20058,16 @@ write. Every answer is byte-identical to head's, run by run:
 | graphql `--refs HasFields#field` | 2,125 / 24.1 | 2,354 / 26.5 | **1,970 / 21.0** | 2,367 / 25.7 |
 | rails `--def` implicit (no holders) | — | 525 / 13.8 | 530 / 14.0 | — |
 
+Re-measured after rebasing onto f8bfe0f3 (the superclass link and
+`body_calls` in the surface), main against this branch, fresh stores, load
+35–46; answers byte-identical:
+
+| query | main | kept | first |
+|---|---|---|---|
+| 32k classes, `--def` on a concern's self call | 1,817 / 40.7 | **415 / 14.1** | 1,859 / 40.8 |
+| discourse `--def` `update_columns` in trashable.rb | 1,826 / 40.7 | **384 / 19.1** | 1,830 / 41.1 |
+| discourse `--def` `_custom_fields` (module-self miss) | 389 / 19.3 | 392 / 19.4 | — |
+
 The first query costs 0–3 % more than head's, once per key. Also identical
 to head: `--dead . --json` on graphql (22.2 → 21.6 G) and on the 32k app,
 `--dead` on discourse's concerns and rails' associations, `--refs
