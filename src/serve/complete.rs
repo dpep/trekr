@@ -25,7 +25,7 @@
 use super::handlers;
 use super::state::Session;
 use crate::core::text::trailing_run;
-use crate::core::{Facts, RecvShape};
+use crate::core::{Facts, RecvShape, Visibility};
 use crate::query::position::{self, Under};
 use crate::tree::Tree;
 use lsp_types::{
@@ -109,7 +109,7 @@ impl Members {
             }
             *counts.entry(method.name.clone()).or_default() += 1;
             let member = Member {
-                private: method.visibility == "private"
+                private: method.visibility == Visibility::Private
                     || crate::core::ruby::always_private(&method.name, singleton),
                 rbi: method.site.is_rbi(),
                 via: method.via.clone(),

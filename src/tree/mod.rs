@@ -40,7 +40,7 @@ use variants::{PlacedEdge, joinable, nearest};
 pub(crate) use files::forget as forget_snapshots;
 pub(crate) use files::{Overlays, Swept, sweep as sweep_snapshots};
 
-use crate::core::{Param, runtime};
+use crate::core::{Param, Visibility, runtime};
 use crate::store::{DeclRow, EdgeRow, MethodRow, Roots, Store};
 use memo::{Memo, Once};
 use serde::Serialize;
@@ -265,7 +265,7 @@ pub(crate) struct MethodDef {
     pub(crate) name: String,
     pub(crate) owner: String,
     pub(crate) singleton: bool,
-    pub(crate) visibility: String,
+    pub(crate) visibility: Visibility,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) via: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -3782,7 +3782,7 @@ impl Tree {
             name: name.to_string(),
             owner: owner.clone(),
             singleton,
-            visibility: "public".to_string(),
+            visibility: Visibility::Public,
             via: Some(how.maker.by.clone()),
             sig_returns: None,
             sig_overloads: Vec::new(),
@@ -5596,7 +5596,7 @@ fn rows_from(path: &str, source: &str) -> (Vec<DeclRow>, Vec<EdgeRow>, Vec<Metho
                 name: d.name,
                 nesting: d.nesting,
                 singleton: d.singleton,
-                visibility: d.visibility.as_str().to_string(),
+                visibility: d.visibility,
                 params: d.params,
                 via: d.via,
                 target: d.target,
@@ -5644,7 +5644,7 @@ mod stdlib_stub_tests {
             owner.join("::"),
             row.singleton,
             row.name,
-            row.visibility,
+            row.visibility.as_str(),
             row.params,
             row.sig_returns,
             row.sig_overloads,
@@ -5721,7 +5721,7 @@ mod rbi_preference_tests {
             name: name.into(),
             nesting: vec![owner.into()],
             singleton: false,
-            visibility: "public".into(),
+            visibility: Visibility::Public,
             params: Vec::new(),
             via: None,
             target: None,

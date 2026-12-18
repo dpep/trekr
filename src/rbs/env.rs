@@ -1,7 +1,7 @@
 //! RBS files merged into one set of classes, each name resolved the way RBS
 //! resolves it: through the lexical scopes around where it is written.
 
-use super::parse::{self, Decl, Kind, Member, Mixin, Side, Ty, Vis};
+use super::parse::{self, Decl, Kind, Member, Mixin, Side, Ty, Visibility};
 use std::collections::{BTreeMap, HashSet};
 
 /// Where a method or class came from: core, or a stdlib library by its
@@ -29,7 +29,7 @@ pub(crate) struct Overload {
 pub(crate) struct Method {
     pub(crate) name: String,
     pub(crate) singleton: bool,
-    pub(crate) visibility: Vis,
+    pub(crate) visibility: Visibility,
     pub(crate) overloads: Vec<Overload>,
     /// Every comment written over it, the call-seq's source.
     pub(crate) comments: Vec<String>,
@@ -60,7 +60,7 @@ struct PendingAlias {
     singleton: bool,
     comment: String,
     library: Library,
-    visibility: Vis,
+    visibility: Visibility,
 }
 
 #[derive(Default)]
@@ -160,8 +160,8 @@ impl Env {
                         for &singleton in sides {
                             let visibility = match (m.side, singleton) {
                                 // A module function's instance half is private.
-                                (Side::Both, false) => Vis::Private,
-                                (Side::Both, true) => Vis::Public,
+                                (Side::Both, false) => Visibility::Private,
+                                (Side::Both, true) => Visibility::Public,
                                 _ => m.visibility,
                             };
                             let class_params = &s.decl.type_params;
@@ -204,7 +204,7 @@ impl Env {
                         singleton: *singleton,
                         comment: comment.clone(),
                         library: s.library.clone(),
-                        visibility: Vis::Public,
+                        visibility: Visibility::Public,
                     }),
                     Member::Decl(_) => {}
                 }
@@ -294,8 +294,8 @@ impl Env {
                 .or_insert(Method {
                     name: alias.new,
                     singleton: alias.singleton,
-                    visibility: if found.visibility == Vis::Private {
-                        Vis::Private
+                    visibility: if found.visibility == Visibility::Private {
+                        Visibility::Private
                     } else {
                         alias.visibility
                     },
@@ -321,7 +321,7 @@ impl Env {
             let new = Method {
                 name: "new".to_string(),
                 singleton: true,
-                visibility: Vis::Public,
+                visibility: Visibility::Public,
                 overloads: initialize
                     .overloads
                     .iter()
@@ -414,7 +414,7 @@ fn add_method(
     class: &mut Class,
     name: &str,
     singleton: bool,
-    visibility: Vis,
+    visibility: Visibility,
     overloads: Vec<Overload>,
     overloading: bool,
     comment: &str,
@@ -423,7 +423,7 @@ fn add_method(
     let key = (singleton, name.to_string());
     // Implicitly private in Ruby whatever the section says.
     let visibility = if crate::core::ruby::always_private(name, singleton) {
-        Vis::Private
+        Visibility::Private
     } else {
         visibility
     };
@@ -560,11 +560,11 @@ mod tests {
         let kernel = &env.classes["Kernel"];
         assert_eq!(
             kernel.methods[&(false, "puts".into())].visibility,
-            Vis::Private
+            Visibility::Private
         );
         assert_eq!(
             kernel.methods[&(true, "puts".into())].visibility,
-            Vis::Public
+            Visibility::Public
         );
     }
 

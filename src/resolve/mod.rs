@@ -22,7 +22,9 @@ pub(crate) mod views;
 /// The class a RABL template's `self` is (DEC-526).
 pub(crate) const RABL_ENGINE: &str = rabl::ENGINE;
 
-use crate::core::{Assign, Call, Def, Facts, Pos, RecvShape, RecvValue, ValueShape, rspec, ruby};
+use crate::core::{
+    Assign, Call, Def, Facts, Pos, RecvShape, RecvValue, ValueShape, Visibility, rspec, ruby,
+};
 use crate::tree::{Kind, Loaded, Site, Status, Tree};
 use serde::Serialize;
 
@@ -2576,7 +2578,7 @@ fn from_receiver_name(tree: &Tree, call: &Call, path: &str) -> Option<Receiver> 
         && scope != fqn
         && tree
             .lookup(&scope, false, &call.name)
-            .is_some_and(|method| method.visibility != "private")
+            .is_some_and(|method| method.visibility != Visibility::Private)
     {
         return None;
     }

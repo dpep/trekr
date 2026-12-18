@@ -3,6 +3,7 @@
 //! classes, modules and constants in `dead_consts`.
 
 use super::*;
+use crate::core::Visibility;
 use crate::core::paths::in_tests;
 use crate::core::ruby::{BY_NAME, SENDS};
 use crate::query::routes;
@@ -18,7 +19,7 @@ pub(super) struct DeadRow {
     pub(super) name: String,
     pub(super) owner: String,
     /// Whether deleting it could break a caller outside the checkout.
-    pub(super) visibility: &'static str,
+    pub(super) visibility: Visibility,
     pub(super) path: String,
     pub(super) line: u32,
     pub(super) col: u32,
@@ -353,8 +354,8 @@ pub(super) fn cmd_dead(out: Output, paths: &[PathBuf]) -> anyhow::Result<ExitCod
             println!();
         }
         let visibility = match row.visibility {
-            "public" => String::new(),
-            other => format!(" ({other})"),
+            Visibility::Public => String::new(),
+            other => format!(" ({})", other.as_str()),
         };
         println!(
             "{:<16} {}  {}{visibility}  — {}{}",
@@ -828,7 +829,7 @@ fn dead_in(
         // `method_missing` the index finds nothing behind (DEC-369).
         let constructor = refs::constructor_of(&query).is_some();
         // Ruby makes `initialize` private wherever it is written.
-        let public = def.visibility.as_str() == "public" && !constructor;
+        let public = def.visibility == Visibility::Public && !constructor;
         if !def.singleton && public && tree.inherits(&owner, MAILER) {
             let query = refs::Query {
                 owner: query.owner.clone(),
@@ -1217,7 +1218,7 @@ fn dead_in(
             && aliases
                 .iter()
                 .any(|(name, singleton)| *singleton && *name == def.name);
-        let protected = def.visibility.as_str() == "protected" && !constructor;
+        let protected = def.visibility == Visibility::Protected && !constructor;
         let documented = !constructor && gems.doc_directive(file, def.pos.line);
         // A top-level `def` is private to Object, and so callable anywhere.
         let top_level = owner.is_empty() && !def.singleton && defined_on.is_none();
@@ -1388,7 +1389,7 @@ fn dead_in(
             kind: DeadKind::Method,
             name: def.name.clone(),
             owner,
-            visibility: def.visibility.as_str(),
+            visibility: def.visibility,
             path: file.clone(),
             line: def.pos.line,
             col: def.pos.col,
@@ -1806,7 +1807,7 @@ fn sent_symbol(
     // method; a send of a send runs it by the inner one.
     let by = send.relayed.unwrap_or(send.by);
     let runs_here = |runs: &crate::tree::MethodDef| {
-        (runs.visibility == "public" || by == "send" || by == "__send__")
+        (runs.visibility == Visibility::Public || by == "send" || by == "__send__")
             && runs.owner == owner
             && runs_as.contains(&(name, runs.singleton))
     };
@@ -1839,7 +1840,7 @@ fn sent_symbol(
         return Some(Ran::Untyped);
     };
     let runs = tree.lookup_self(&class.fqn, class.singleton, name)?;
-    if runs.visibility != "public" && by != "send" && by != "__send__" {
+    if runs.visibility != Visibility::Public && by != "send" && by != "__send__" {
         return None;
     }
     match (

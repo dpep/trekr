@@ -670,7 +670,7 @@ pub(super) fn dead_constants(
             kind: *kind,
             name: name.to_string(),
             owner: owner.to_string(),
-            visibility: "public",
+            visibility: crate::core::Visibility::Public,
             path: path.clone(),
             line: *line,
             col: *col,

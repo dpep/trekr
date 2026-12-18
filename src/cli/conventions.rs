@@ -287,7 +287,7 @@ pub(super) fn pundit_predicate(
         let in_controller = tree.in_checkout(&method.site.path)
             && method.site.path.contains("/controllers/")
             && !method.singleton
-            && method.visibility == "public";
+            && method.visibility == crate::core::Visibility::Public;
         (in_controller && records_authorized(tree, method, action).iter().any(answers))
             .then(|| method.site.clone())
     })?;

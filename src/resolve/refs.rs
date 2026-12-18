@@ -18,7 +18,7 @@
 
 use super::DefinedOn;
 use super::self_is::SelfIs;
-use crate::core::{Call, Facts};
+use crate::core::{Call, Facts, Visibility};
 use crate::tree::{Loaded, MethodDef, Site, Tree};
 use serde::Serialize;
 
@@ -515,7 +515,7 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
         // `class Object` body's def, which is the same method (DEC-869).
         let private = super::object_defs(tree, &call.name)
             .iter()
-            .all(|d| d.visibility == "private");
+            .all(|d| d.visibility == Visibility::Private);
         return match found {
             _ if explicit && private => here(
                 Tier::Excluded,

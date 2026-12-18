@@ -2691,7 +2691,7 @@ pub(crate) struct MethodRow {
     pub(crate) name: String,
     pub(crate) nesting: Vec<String>,
     pub(crate) singleton: bool,
-    pub(crate) visibility: String,
+    pub(crate) visibility: Visibility,
     pub(crate) params: Vec<Param>,
     pub(crate) via: Option<String>,
     pub(crate) target: Option<String>,
@@ -2804,7 +2804,7 @@ impl From<&Def> for Symbol {
             kind: def.kind.as_str().to_string(),
             nesting: def.nesting.clone(),
             singleton: def.singleton,
-            visibility: def.visibility.as_str().to_string(),
+            visibility: def.visibility,
             params: def
                 .params
                 .iter()
@@ -2835,7 +2835,7 @@ pub(crate) struct Symbol {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) nesting: Vec<String>,
     pub(crate) singleton: bool,
-    pub(crate) visibility: String,
+    pub(crate) visibility: Visibility,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) params: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -4194,5 +4194,14 @@ mod lock_tests {
         let error = terse(error).to_string();
         assert!(error.contains("already exists"), "{error}");
         assert!(!error.contains("CREATE"), "{error}");
+    }
+}
+
+impl rusqlite::types::FromSql for Visibility {
+    fn column_result(value: rusqlite::types::ValueRef) -> rusqlite::types::FromSqlResult<Self> {
+        let text = value.as_str()?;
+        Visibility::parse(text).ok_or_else(|| {
+            rusqlite::types::FromSqlError::Other(format!("no visibility {text:?}").into())
+        })
     }
 }

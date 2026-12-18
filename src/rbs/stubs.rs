@@ -17,7 +17,7 @@
 
 use super::env::{Class, Env, Library, Method, Source, is_unnamed};
 use super::params::{self, Param, ParamKind};
-use super::parse::{Kind, Mixin, Vis};
+use super::parse::{Kind, Mixin, Visibility};
 use super::sigs;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 pub(crate) struct Ruby {
     /// Every method its indexed Ruby defines, `(owner, singleton, name)`,
     /// with its parameters and visibility.
-    pub(crate) methods: HashMap<(String, bool, String), (Vec<Param>, String)>,
+    pub(crate) methods: HashMap<(String, bool, String), (Vec<Param>, Visibility)>,
     /// Every method a file the index leaves out writes with `def`
     /// (`json/add/`'s `Time#to_json`): Ruby, so not compiled, and opt-in, so
     /// not lent. Not an alias: `alias start sg unless method_defined?(:start)`
@@ -82,7 +82,7 @@ struct Entry {
     name: String,
     params: Vec<Param>,
     sigs: Vec<String>,
-    visibility: String,
+    visibility: Visibility,
 }
 
 /// A class or module as a stub writes it.
@@ -138,14 +138,6 @@ fn shown(name: &str) -> bool {
     name != "RBS" && !name.starts_with("RBS::")
 }
 
-fn visibility(vis: Vis) -> String {
-    match vis {
-        Vis::Public => "public",
-        Vis::Private => "private",
-    }
-    .to_string()
-}
-
 fn entry(method: &Method, known: &HashSet<String>) -> Entry {
     let params = params::for_method(method);
     let sigs = sigs::sigs(method, known, &params);
@@ -154,7 +146,7 @@ fn entry(method: &Method, known: &HashSet<String>) -> Entry {
         name: method.name.clone(),
         params,
         sigs,
-        visibility: visibility(method.visibility),
+        visibility: method.visibility,
     }
 }
 
@@ -291,7 +283,11 @@ fn render_owner(fqn: &str, owners: &BTreeMap<String, Owner>, depth: usize, out: 
             .filter(|e| e.singleton == singleton)
             .collect();
         group.sort_by(|a, b| a.name.cmp(&b.name));
-        for vis in ["public", "protected", "private"] {
+        for vis in [
+            Visibility::Public,
+            Visibility::Protected,
+            Visibility::Private,
+        ] {
             let listed: Vec<&&Entry> = group.iter().filter(|e| e.visibility == vis).collect();
             if listed.is_empty() {
                 continue;
@@ -299,8 +295,8 @@ fn render_owner(fqn: &str, owners: &BTreeMap<String, Owner>, depth: usize, out: 
             if !body.is_empty() {
                 body.push(String::new());
             }
-            if vis != "public" {
-                body.push(format!("{inner}{vis}"));
+            if vis != Visibility::Public {
+                body.push(format!("{inner}{}", vis.as_str()));
             }
             for (i, entry) in listed.iter().enumerate() {
                 if i > 0 {
@@ -525,7 +521,7 @@ fn stdlib(
         );
         let (params, vis) = if candidate.compiled {
             let params = params::spellable(params::for_method(candidate.method));
-            (params, visibility(candidate.method.visibility))
+            (params, candidate.method.visibility)
         } else {
             let (mut params, vis) = ruby.methods[&key].clone();
             // A block's `sig` names the block parameter, which a method

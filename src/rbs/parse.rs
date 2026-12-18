@@ -50,11 +50,7 @@ pub(crate) struct Overload {
     pub(crate) returns: Ty,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Vis {
-    Public,
-    Private,
-}
+pub(crate) use crate::core::Visibility;
 
 /// `def x`, `def self.x`, or `def self?.x` — a module function, which is a
 /// private instance method and a public singleton one.
@@ -70,7 +66,7 @@ pub(crate) struct Method {
     pub(crate) name: String,
     pub(crate) side: Side,
     /// Written on the member itself (`private def`), else the section's.
-    pub(crate) visibility: Vis,
+    pub(crate) visibility: Visibility,
     pub(crate) overloads: Vec<Overload>,
     /// `| ...`: these overloads add to the ones already declared.
     pub(crate) overloading: bool,
@@ -419,7 +415,7 @@ impl Parser<'_> {
     /// Members until `end` (consumed) or, at the top level, the end of input.
     fn body(&mut self, top: bool) -> Vec<Member> {
         let mut members = Vec::new();
-        let mut section = Vis::Public;
+        let mut section = Visibility::Public;
         while let Some(token) = self.token() {
             let comment = token.comment.clone();
             if self.is_word("end") {
@@ -457,7 +453,7 @@ impl Parser<'_> {
         }
     }
 
-    fn member(&mut self, section: &mut Vis, comment: String) -> Read<Vec<Member>> {
+    fn member(&mut self, section: &mut Visibility, comment: String) -> Read<Vec<Member>> {
         while matches!(self.peek(), Some(Tok::Annotation)) {
             self.at += 1;
         }
@@ -484,9 +480,9 @@ impl Parser<'_> {
             "private" | "public" => {
                 self.at += 1;
                 let vis = if word == "private" {
-                    Vis::Private
+                    Visibility::Private
                 } else {
-                    Vis::Public
+                    Visibility::Public
                 };
                 // A section, unless the member it qualifies is on this line.
                 let qualifies = self.token().is_some_and(|t| !t.first);
@@ -706,7 +702,7 @@ impl Parser<'_> {
         Ok((side, name))
     }
 
-    fn method(&mut self, visibility: Vis, comment: String) -> Read<Method> {
+    fn method(&mut self, visibility: Visibility, comment: String) -> Read<Method> {
         let (side, name) = self.method_name()?;
         self.expect(":")?;
         let mut overloads = Vec::new();
@@ -854,7 +850,12 @@ impl Parser<'_> {
 
     /// `attr_reader name: T`, `attr_accessor self.name(@ivar): T`: a reader,
     /// a writer, or both.
-    fn attr(&mut self, macro_name: &str, visibility: Vis, comment: String) -> Read<Vec<Member>> {
+    fn attr(
+        &mut self,
+        macro_name: &str,
+        visibility: Visibility,
+        comment: String,
+    ) -> Read<Vec<Member>> {
         let mut side = Side::Instance;
         if self.is_word("self") && matches!(self.peek_at(1), Some(Tok::Punct("."))) {
             self.at += 2;
@@ -1140,20 +1141,20 @@ mod tests {
         let decl = only_decl(
             "module Kernel : BasicObject\n  def self?.puts: (*untyped) -> nil\n  def `: (String) -> String\n  private def secret: () -> void\n  def []=: (Integer, untyped) -> untyped\n  private\n  def hidden: () -> void\n  public\n  def <=>: (untyped) -> Integer?\n  def to_s: (Integer) -> String | ...\nend\n",
         );
-        let found: Vec<(&str, Side, Vis)> = methods(&decl)
+        let found: Vec<(&str, Side, Visibility)> = methods(&decl)
             .iter()
             .map(|m| (m.name.as_str(), m.side, m.visibility))
             .collect();
         assert_eq!(
             found,
             [
-                ("puts", Side::Both, Vis::Public),
-                ("`", Side::Instance, Vis::Public),
-                ("secret", Side::Instance, Vis::Private),
-                ("[]=", Side::Instance, Vis::Public),
-                ("hidden", Side::Instance, Vis::Private),
-                ("<=>", Side::Instance, Vis::Public),
-                ("to_s", Side::Instance, Vis::Public),
+                ("puts", Side::Both, Visibility::Public),
+                ("`", Side::Instance, Visibility::Public),
+                ("secret", Side::Instance, Visibility::Private),
+                ("[]=", Side::Instance, Visibility::Public),
+                ("hidden", Side::Instance, Visibility::Private),
+                ("<=>", Side::Instance, Visibility::Public),
+                ("to_s", Side::Instance, Visibility::Public),
             ]
         );
         assert!(methods(&decl)[6].overloading);

@@ -441,6 +441,16 @@ impl Visibility {
             Visibility::Protected => "protected",
         }
     }
+
+    /// The visibility `as_str` spells, as the store reads it back.
+    pub(crate) fn parse(text: &str) -> Option<Visibility> {
+        match text {
+            "public" => Some(Visibility::Public),
+            "private" => Some(Visibility::Private),
+            "protected" => Some(Visibility::Protected),
+            _ => None,
+        }
+    }
 }
 
 /// The `via` of a `def` in a `class_eval` block written in a method body: a
