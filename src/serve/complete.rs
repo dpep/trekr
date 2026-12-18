@@ -269,6 +269,10 @@ pub(crate) fn completion(
                     // One reading of several: the client must ask again.
                     incomplete |= receiver.ambiguous;
                 }
+                // A String, or nil where the match failed.
+                None if code[..start].strip_suffix('.').is_some_and(match_group) => {
+                    add_methods(&mut list, tree, members, "String", false, false, 1);
+                }
                 None => {
                     // Untyped: a few names that fit, said to be guesses, and
                     // never on an empty prefix — that would be the whole index.
@@ -524,10 +528,11 @@ fn context(text: &str, offset: usize) -> Option<(usize, String, Context)> {
         let path = trailing_run(rest, |c| crate::core::text::is_ident(c) || c == ':');
         Context::Scope(path.trim_start_matches("::").to_string())
     } else if let Some(receiver) = lead.strip_suffix('.') {
-        // `1.` is a float being typed, and `..` a range; `u2.` is a variable.
+        // `1.` is a float being typed, and `..` a range; `u2.` is a variable,
+        // and `$1.` a match's group.
         let number = trailing_run(receiver, crate::core::text::is_ident)
             .starts_with(|c: char| c.is_ascii_digit());
-        if receiver.ends_with('.') || number {
+        if receiver.ends_with('.') || (number && !match_group(receiver)) {
             return None;
         }
         Context::Member
@@ -542,6 +547,15 @@ fn context(text: &str, offset: usize) -> Option<(usize, String, Context)> {
         Context::Bare
     };
     Some((start, prefix, context))
+}
+
+/// Does `text` end in a match's numbered group: `$1`?
+fn match_group(text: &str) -> bool {
+    let digits = trailing_run(text, |c| c.is_ascii_digit());
+    !digits.is_empty()
+        && text
+            .strip_suffix(digits)
+            .is_some_and(|rest| rest.ends_with('$'))
 }
 
 /// Is the end of this line prefix inside a comment or a string literal? The
@@ -956,6 +970,8 @@ mod tests {
         assert_eq!(at_end("@user1.na"), Some(("na".into(), Context::Member)));
         assert_eq!(at_end("x = 1_000."), None);
         assert_eq!(at_end("x = 0x1f."), None);
+        assert_eq!(at_end("$1.up"), Some(("up".into(), Context::Member)));
+        assert_eq!(at_end("$~."), Some(("".into(), Context::Member)));
     }
 
     #[test]

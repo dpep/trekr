@@ -4433,6 +4433,29 @@ fn completion_reads_the_word_as_ruby_writes_it() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// `$1` is a match's group, a String or nil: its methods are a String's, as
+/// after a string literal. It is no number being typed.
+#[test]
+fn completion_after_a_match_group_offers_a_strings_methods() {
+    let source = "class Post\n  def title; end\nend\n";
+    let (dir, mut session) = completion_session("complete-group", source);
+    let literal = format!("{source}'x'.up\n");
+    let (want, _) = complete(&mut session, &dir, &literal, 3, 2);
+    assert!(want.contains(&"upcase".to_string()), "{want:?}");
+    let group = format!("{source}$1.up\n");
+    let (labels, guessed) = complete(&mut session, &dir, &group, 3, 3);
+    assert_eq!(labels, want);
+    assert!(!guessed);
+    // Other globals answer as before: untyped, guesses said to be.
+    for (n, other) in ["$~.up", "$stdout.up"].into_iter().enumerate() {
+        let typed = format!("{source}{other}\n");
+        let (_, guessed) = complete(&mut session, &dir, &typed, 3, 4 + n as i32);
+        assert!(guessed, "{other}");
+    }
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// What Ruby makes private is not offered on an explicit receiver: an
 /// instance's `initialize`, and a Singleton class's `new`.
 #[test]

@@ -126,8 +126,8 @@
   query over the app's gems: 6.6 ms to 0.8 ms, the median on discourse.
 - **Completion reads the word as Ruby writes it**: `@post.publish!` offers
   `publish!` and replaces the whole word, `u2.` and `@user1.` offer the
-  receiver's methods (only a number like `1.` offers none), and a chain goes on
-  after a dot that ends the line.
+  receiver's methods (only a number like `1.` offers none), `$1.` a String's,
+  and a chain goes on after a dot that ends the line.
 - **Completion on an explicit receiver leaves out what Ruby makes private**:
   `initialize`, `initialize_copy`, `initialize_dup`, `initialize_clone` and
   `respond_to_missing?`, and a `Singleton` class's `new` and `allocate`.
