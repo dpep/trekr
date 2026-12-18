@@ -75,14 +75,15 @@ fn route_answer(
         };
         (vec![set], true)
     };
-    let found = sets.into_iter().find_map(|set| {
-        let routes = drawn.drawn_for(&call.name, set, relative);
+    let found = sets.iter().find_map(|set| {
+        let routes = drawn.drawn_for(&call.name, *set, relative);
         (!routes.is_empty()).then_some(routes)
     });
     let Some((route, others)) = found.as_ref().and_then(|routes| routes.split_first()) else {
         let unmade = sure && answer.candidates.is_empty() && drawn.files > 0;
         let said = "no route trekr read makes a helper by this name";
-        let reason = match drawn.unread.first() {
+        let unread = sets.iter().find_map(|set| drawn.unread_for(*set, relative));
+        let reason = match unread {
             Some(((path, line), why)) => {
                 format!("{said}, and some were not read ({why}, first at {path}:{line})")
             }

@@ -1,0 +1,7 @@
+# A helper no route makes cites a route that was not read, and it cited the
+# first of any route set: an isolated engine's, which never makes the app's
+# helpers. It cites one of the set the call asks: the app's for the app's code
+# and for an engine that shares its namespace, the engine's for one that does not.
+def app/controllers/home_controller.rb:2:19 status=residue reason=routes.rb:5
+def components/blog/app/controllers/blog/posts_controller.rb:3:21 status=residue reason=routes.rb:5
+def components/shop/app/controllers/shop/items_controller.rb:3:21 status=residue reason=components/shop/config/routes.rb:3

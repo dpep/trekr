@@ -576,7 +576,7 @@ impl Ways<'_> {
         if controller {
             let unread = match self.routes.unread.first() {
                 _ if self.routes.files == 0 => Some("no routes file read".to_string()),
-                Some(((path, line), why)) => Some(format!("{why} at {path}:{line}")),
+                Some(((path, line), why, _)) => Some(format!("{why} at {path}:{line}")),
                 None => None,
             };
             if let Some(unread) = unread {

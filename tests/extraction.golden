@@ -378,6 +378,14 @@ ruby tests/testbed/1074-an-engine-that-shares-the-apps-namespace/engines/blog/li
 ruby tests/testbed/1074-an-engine-that-shares-the-apps-namespace/engines/shop/app/controllers/shop/items_controller.rb 2493dbb8628799a9
 ruby tests/testbed/1074-an-engine-that-shares-the-apps-namespace/engines/shop/config/routes.rb 095b8d73858f0cd5
 ruby tests/testbed/1074-an-engine-that-shares-the-apps-namespace/engines/shop/lib/shop/engine.rb 803752cc910f4889
+ruby tests/testbed/1075-an-unread-route-is-cited-only-where-it-may-make-the-helper/app/controllers/home_controller.rb 110b2d941764db23
+ruby tests/testbed/1075-an-unread-route-is-cited-only-where-it-may-make-the-helper/components/blog/app/controllers/blog/posts_controller.rb fcbe3ee2b72b5185
+ruby tests/testbed/1075-an-unread-route-is-cited-only-where-it-may-make-the-helper/components/blog/config/routes.rb 52d225c6d150fd0a
+ruby tests/testbed/1075-an-unread-route-is-cited-only-where-it-may-make-the-helper/components/blog/lib/blog/engine.rb 336ea475faf2580a
+ruby tests/testbed/1075-an-unread-route-is-cited-only-where-it-may-make-the-helper/components/shop/app/controllers/shop/items_controller.rb b94c2f4167623a74
+ruby tests/testbed/1075-an-unread-route-is-cited-only-where-it-may-make-the-helper/components/shop/config/routes.rb 304251c47fd41be2
+ruby tests/testbed/1075-an-unread-route-is-cited-only-where-it-may-make-the-helper/components/shop/lib/shop/engine.rb ac91ccd28cd3e235
+ruby tests/testbed/1075-an-unread-route-is-cited-only-where-it-may-make-the-helper/config/routes.rb 593eef746ea9dd10
 ruby tests/testbed/1082-self-in-a-concern-is-the-includers-side-it-runs-on/app/models/record.rb 0b96dd1d2ba0c095
 ruby tests/testbed/1083-const-get-looks-in-its-class-its-ancestors-and-the-top/app/models/shapes.rb f3cff78979600c85
 ruby tests/testbed/1084-a-namespaces-grade-is-the-same-whichever-files-are-asked/app/models/other.rb 0b6b992ab16a8c55

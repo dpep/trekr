@@ -1282,7 +1282,7 @@ fn dead_in(
         if action && route.is_none() && uncalled_or_override {
             let unread = match routes.unread.first() {
                 _ if routes.files == 0 => Some("no routes file read".to_string()),
-                Some(((path, line), why)) => Some(format!("{why} at {path}:{line}")),
+                Some(((path, line), why, _)) => Some(format!("{why} at {path}:{line}")),
                 None => None,
             };
             if let Some(unread) = unread {

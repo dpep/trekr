@@ -30,8 +30,8 @@ pub(crate) struct Routes {
     /// Each route: its controller's path (`api/v1/widgets`), the engine
     /// whose routes it is (`Billing`), its action, where it is written.
     pub(crate) routes: Vec<Route>,
-    /// Routes that could not be read, and why.
-    pub(crate) unread: Vec<(At, &'static str)>,
+    /// Routes that could not be read, why, and the engine whose they are.
+    pub(crate) unread: Vec<(At, &'static str, Option<String>)>,
     /// Each named route, the first of a name in its route set the one.
     helpers: Vec<Helper>,
     /// The routes files read.
@@ -209,6 +209,16 @@ impl Routes {
             }
         }
         drawn
+    }
+
+    /// The first route not read that may have made a helper in the set a
+    /// call in the file at `path` asks for.
+    pub(crate) fn unread_for(&self, set: Set<'_>, path: &str) -> Option<(&At, &'static str)> {
+        let asked = self.asked(set, path);
+        self.unread
+            .iter()
+            .find(|(at, _, engine)| asked(engine.as_deref(), &at.0).is_some())
+            .map(|(at, why, _)| (at, *why))
     }
 
     /// Whether a route drawn in `engine`'s set, in the file at `drawn_in`, is
@@ -906,7 +916,8 @@ impl<'pr> Reader<'_, '_> {
 
     fn unread(&mut self, node: &Node<'_>, why: &'static str) {
         let at = self.at(node);
-        self.routes.unread.push((at, why));
+        let engine = self.scope().engine.clone();
+        self.routes.unread.push((at, why, engine));
     }
 
     /// One more concern, drawn file or turn of a loop to read, unless there have
@@ -1935,7 +1946,7 @@ mod tests {
             Some(source.clone().into_bytes())
         });
         assert!(routes.routes.len() <= MAX_REREADS);
-        let why: Vec<&str> = routes.unread.iter().map(|(_, why)| *why).collect();
+        let why: Vec<&str> = routes.unread.iter().map(|(_, why, _)| *why).collect();
         assert_eq!(why, ["more routes than trekr reads"]);
     }
 
