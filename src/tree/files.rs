@@ -8,7 +8,8 @@
 //! arranges — and moves to a new one when the checkout's key moves, as the
 //! LSP already did for its trees.
 
-use super::snapshot::{self, Bytes, Invalid, Key, Snapshot};
+use super::frame::{Bytes, Invalid, Key};
+use super::snapshot::{self, Snapshot};
 use crate::store::{Roots, Store};
 use sha1::{Digest, Sha1};
 use std::collections::HashSet;
@@ -89,6 +90,7 @@ fn code() -> &'static [u8] {
         for source in [
             include_str!("mod.rs"),
             include_str!("variants.rs"),
+            include_str!("frame.rs"),
             include_str!("snapshot.rs"),
             include_str!("rspec.rb"),
             include_str!("activerecord.rb"),

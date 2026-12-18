@@ -21,6 +21,7 @@ mod corelib;
 #[cfg(test)]
 mod dump;
 mod files;
+mod frame;
 mod holders;
 mod memo;
 mod snapshot;
@@ -5650,12 +5651,10 @@ fn roots(store: &Store, root: &str) -> rusqlite::Result<Roots> {
 
 /// A namespace laid out flat, held on the heap.
 fn freeze(names: &HashMap<String, Entry>) -> anyhow::Result<snapshot::Snapshot> {
-    let key = snapshot::Key::default();
+    let key = frame::Key::default();
     let bytes = snapshot::encode(names, &key)?;
-    Ok(
-        snapshot::Snapshot::parse(snapshot::Bytes::Owned(bytes), &key)
-            .expect("a namespace just encoded parses"),
-    )
+    Ok(snapshot::Snapshot::parse(frame::Bytes::Owned(bytes), &key)
+        .expect("a namespace just encoded parses"))
 }
 
 impl Tree {
