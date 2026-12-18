@@ -44,6 +44,8 @@ pub(crate) struct Routes {
     /// Where each app whose routes were read is: one, or several in one
     /// repository.
     apps: Vec<String>,
+    /// Each engine whose routes were drawn (`Billing`), with where it is.
+    engines: Vec<(String, String)>,
     /// Each engine (`Billing`) with a name it is mounted under.
     mounts: Vec<(String, String)>,
     /// Each namespace an engine isolates (`Admin`), with the engine (`Shop`):
@@ -354,10 +356,9 @@ impl Routes {
         // `main_app.` still asks for the app's.
         let isolates =
             |engine: Option<&str>| engine.is_some_and(|e| self.isolated.values().any(|i| i == e));
-        let in_engine = self
-            .helpers
-            .iter()
-            .any(|h| isolates(h.engine.as_deref()) && shared(&h.path).is_some_and(|at| at > 0));
+        let in_engine = self.engines.iter().any(|(engine, home)| {
+            isolates(Some(engine)) && !home.is_empty() && path.starts_with(home.as_str())
+        });
         let its_app = move |drawn_in: &str| {
             shared(drawn_in).is_some() || app.is_none_or(|app| drawn_in.starts_with(app.as_str()))
         };
@@ -1631,6 +1632,8 @@ impl<'pr> Visit<'pr> for Reader<'_, '_> {
                 });
                 let drawn = receiver.as_deref().and_then(|r| r.strip_suffix(".routes"));
                 if let Some(engine) = drawn.and_then(|r| self.engine(r)) {
+                    let home = home(self.path).to_string();
+                    self.routes.engines.push((engine.clone(), home));
                     scope.engine = Some(engine);
                 } else {
                     self.routes.apps.push(home(self.path).to_string());

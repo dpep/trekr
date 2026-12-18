@@ -1,0 +1,4 @@
+# An isolated engine's code has its own routes' helpers and not the app's,
+# though it draws none yet: the app's was answered at 1.0.
+def engines/blog/app/helpers/blog/posts_helper.rb:4:7 status=residue reason=route
+def engines/blog/app/views/blog/posts/index.html.erb:1:5 status=residue reason=route
