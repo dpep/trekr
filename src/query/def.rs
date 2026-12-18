@@ -179,18 +179,14 @@ fn url_helpers_of<'f>(
     facts: &'f Facts,
     url_helpers: &'f crate::core::Call,
 ) -> super::routes::Set<'f> {
-    use super::routes::Set;
+    use super::routes::{EngineRef, Set, engine_ref};
     let Some(routes) = received(facts, url_helpers) else {
         return Set::Here;
     };
-    match routes
-        .recv_text
-        .as_deref()
-        .map(|owner| owner.trim_start_matches("::"))
-    {
+    match routes.recv_text.as_deref().and_then(engine_ref) {
         // Its own, inside the engine.
-        Some("Engine") => Set::Enclosing,
-        Some(owner) => owner.strip_suffix("::Engine").map_or(Set::App, Set::Engine),
+        Some(EngineRef::Enclosing) => Set::Enclosing,
+        Some(EngineRef::Named(engine)) => Set::Engine(engine),
         None => Set::App,
     }
 }

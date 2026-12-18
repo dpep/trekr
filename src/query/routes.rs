@@ -456,6 +456,21 @@ fn home(path: &str) -> &str {
         .map_or("", |(home, _)| home)
 }
 
+/// The engine a constant names: `Billing` for `Billing::Engine`, or the one
+/// around it for a bare `Engine`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum EngineRef<'a> {
+    Named(&'a str),
+    Enclosing,
+}
+
+pub(crate) fn engine_ref(written: &str) -> Option<EngineRef<'_>> {
+    match written.trim_start_matches("::") {
+        "Engine" => Some(EngineRef::Enclosing),
+        written => written.strip_suffix("::Engine").map(EngineRef::Named),
+    }
+}
+
 /// The route `post_path` and `post_url` are named by.
 pub(crate) fn route_name(method: &str) -> Option<&str> {
     method
@@ -697,7 +712,7 @@ fn isolated(source: &[u8]) -> Vec<String> {
             {
                 self.found.push(self.text(&argument));
                 let class = self.around.join("::");
-                if let Some(engine) = class.strip_suffix("::Engine") {
+                if let Some(EngineRef::Named(engine)) = engine_ref(&class) {
                     self.found.push(engine.to_string());
                 }
             }
@@ -732,8 +747,10 @@ fn mounted_names(engine: &str) -> Vec<String> {
 /// The name a `mount` takes from a constant: `Billing::Engine` is `billing`,
 /// `Sidekiq::Web` is `sidekiq_web`.
 fn mounted_name(constant: &str) -> Option<String> {
-    let constant = constant.trim_start_matches("::");
-    let constant = constant.strip_suffix("::Engine").unwrap_or(constant);
+    let constant = match engine_ref(constant) {
+        Some(EngineRef::Named(engine)) => engine,
+        _ => constant.trim_start_matches("::"),
+    };
     let is_constant = constant.starts_with(|c: char| c.is_ascii_uppercase())
         && constant
             .chars()
@@ -1460,9 +1477,9 @@ impl<'pr> Reader<'_, '_> {
     /// The engine `written` names, by its module: `Billing` for
     /// `Billing::Engine`, or for an `Engine` inside `module Billing`.
     fn engine(&self, written: &str) -> Option<String> {
-        let engine = match written.trim_start_matches("::") {
-            "Engine" => self.modules.join("::"),
-            written => written.strip_suffix("::Engine")?.to_string(),
+        let engine = match engine_ref(written)? {
+            EngineRef::Enclosing => self.modules.join("::"),
+            EngineRef::Named(engine) => engine.to_string(),
         };
         (!engine.is_empty()).then_some(engine)
     }
