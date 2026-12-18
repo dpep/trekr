@@ -2,7 +2,8 @@
 """What trekr costs in instructions, memory and disk, per corpus, as JSON.
 
     script/resources.py run --bin head=target/release/trekr [--bin new=…] \\
-        [--corpus gq,rails,disc,k32] [--n 3] [--no-lsp] [--tables] --out runs/x.json
+        [--env new:KEY=VALUE] [--corpus gq,rails,disc,k32] [--n 3] [--no-lsp] \\
+        [--tables] --out runs/x.json
     script/resources.py compare BASE.json[:label] NEW.json[:label] [--threshold 5]
 
 `run` gives each binary its own throwaway store per corpus and, for every
@@ -89,7 +90,7 @@ CORPORA = {
         ],
     },
     "k32": {
-        "root": f"{WORK}/k32",
+        "root": None,  # generated under --work
         "queries": [
             ["def concern self", ["--def", "concern.rb:3:5", "--json"]],
             ["def plain", ["--def", "c0.rb:3:9", "--json"]],
@@ -126,11 +127,15 @@ def synth(root, classes=32000, per=200):
         subprocess.run(["git", "-C", root, *cmd], check=True)
 
 
-def env_for(db):
-    return dict(os.environ, TREKR_DB=db, TREKR_USAGE="off", TREKR_LOG="off")
+# Extra environment per binary label, from `--env label:KEY=VALUE`.
+EXTRA = {}
 
 
-def measured(binary, args, cwd, db):
+def env_for(db, label=None):
+    return dict(os.environ, TREKR_DB=db, TREKR_USAGE="off", TREKR_LOG="off", **EXTRA.get(label, {}))
+
+
+def measured(binary, args, cwd, db, label=None):
     """One run: (instructions M, peak footprint MB, wall s, stdout sha)."""
     if MAC:
         cmd = ["/usr/bin/time", "-l", binary, *args]
@@ -139,7 +144,7 @@ def measured(binary, args, cwd, db):
     else:
         cmd = ["/usr/bin/time", "-v", binary, *args]
     start = time.perf_counter()
-    p = subprocess.run(cmd, cwd=cwd, env=env_for(db), capture_output=True, text=True, timeout=3600)
+    p = subprocess.run(cmd, cwd=cwd, env=env_for(db, label), capture_output=True, text=True, timeout=3600)
     wall = time.perf_counter() - start
     err = p.stderr
     if p.returncode not in (0, 1):
@@ -155,7 +160,9 @@ def measured(binary, args, cwd, db):
     else:
         instr = num(r"^(\d+),[^,]*,instructions")
         fp = (num(r"Maximum resident set size \(kbytes\): (\d+)") or 0) * 1024
-    sha = hashlib.sha1(p.stdout.encode()).hexdigest()[:12]
+    # An answer citing a core stub names the store's own directory.
+    out = p.stdout.replace(os.path.dirname(db), "<store>")
+    sha = hashlib.sha1(out.encode()).hexdigest()[:12]
     return (instr or 0) / 1e6, (fp or 0) / 1e6, wall, sha
 
 
@@ -224,9 +231,9 @@ def process_cost(pid):
 
 
 class Lsp:
-    def __init__(self, binary, root, db):
+    def __init__(self, binary, root, db, label=None):
         self.root = root
-        self.p = subprocess.Popen([binary, "--lsp"], cwd=root, env=env_for(db),
+        self.p = subprocess.Popen([binary, "--lsp"], cwd=root, env=env_for(db, label),
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL)
         self.q, self.next = queue.Queue(), 0
@@ -264,8 +271,8 @@ class Lsp:
         return f"file://{self.root}/{rel}"
 
 
-def lsp_session(binary, root, db, requests, rounds):
-    lsp = Lsp(binary, root, db)
+def lsp_session(binary, root, db, requests, rounds, label=None):
+    lsp = Lsp(binary, root, db, label)
     lsp.call("initialize", {"rootUri": f"file://{root}", "capabilities": {}, "processId": None})
     lsp.send({"method": "initialized", "params": {}})
     opened = set()
@@ -293,6 +300,10 @@ def lsp_session(binary, root, db, requests, rounds):
 
 def run(a):
     bins = dict(b.split("=", 1) for b in a.bin)
+    for e in a.env:
+        label, _, pair = e.partition(":")
+        key, _, value = pair.partition("=")
+        EXTRA.setdefault(label, {})[key] = value
     for label, path in bins.items():
         bins[label] = os.path.abspath(path)
         if not os.path.exists(bins[label]):
@@ -300,6 +311,7 @@ def run(a):
     result = {
         "meta": {"host": platform.node(), "os": platform.platform(), "n": a.n,
                  "bins": {l: hashlib.sha1(open(p, "rb").read()).hexdigest()[:12] for l, p in bins.items()},
+                 "env": EXTRA,
                  "measure": "phys_footprint" if MAC else "max RSS",
                  "started": time.strftime("%Y-%m-%dT%H:%M:%S")},
         "rows": [], "lsp": [], "disk": [],
@@ -307,9 +319,9 @@ def run(a):
     order = list(bins)
     for corpus in a.corpus.split(","):
         spec = CORPORA[corpus]
+        root = spec["root"] or f"{a.work}/{corpus}"
         if corpus == "k32":
-            synth(spec["root"])
-        root = spec["root"]
+            synth(root)
         dbs = {}
         for label in order:
             folder = f"{a.work}/{label}/{corpus}"
@@ -325,20 +337,20 @@ def run(a):
                 print(json.dumps(r), flush=True)
 
         # Cold once, by definition; the binaries one after the other.
-        row("cold index", {l: [measured(bins[l], ["--index", "."], root, dbs[l])] for l in order})
+        row("cold index", {l: [measured(bins[l], ["--index", "."], root, dbs[l], l)] for l in order})
         queries = [["noop index", ["--index", "."]]] + spec["queries"]
         for name, args in queries:
             runs = {l: [] for l in order}
             for l in order:  # warm: snapshot and kept files written, page cache filled
-                measured(bins[l], args, root, dbs[l])
+                measured(bins[l], args, root, dbs[l], l)
             for i in range(a.n):
                 for l in order[i % len(order):] + order[:i % len(order)]:
-                    runs[l].append(measured(bins[l], args, root, dbs[l]))
+                    runs[l].append(measured(bins[l], args, root, dbs[l], l))
             row(name, runs)
         if not a.no_lsp:
             for i in range(a.lsp_n):
                 for l in order[i % len(order):] + order[:i % len(order)]:
-                    steady, peak, instr = lsp_session(bins[l], root, dbs[l], spec["lsp"], a.rounds)
+                    steady, peak, instr = lsp_session(bins[l], root, dbs[l], spec["lsp"], a.rounds, l)
                     r = {"bin": l, "corpus": corpus, "i": i, "steady_mb": round(steady, 1),
                          "peak_mb": round(peak, 1), "instr_m": round(instr) if instr else None,
                          "load": round(os.getloadavg()[0])}
@@ -419,6 +431,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
     r.add_argument("--bin", action="append", required=True, help="label=path, repeatable")
+    r.add_argument("--env", action="append", default=[], help="label:KEY=VALUE for one binary, repeatable")
     r.add_argument("--corpus", default="gq,rails,disc,k32")
     r.add_argument("--n", type=int, default=3, help="interleaved runs per query")
     r.add_argument("--lsp-n", type=int, default=1, help="LSP sessions per binary")
