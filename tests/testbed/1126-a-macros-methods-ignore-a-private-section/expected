@@ -1,5 +1,12 @@
 # A macro's methods are public whatever section it is written in: Rails and
 # Forwardable define them where a bare `private` does not reach. `attr_reader`
 # and `def` are the section's.
+def app.rb:22:10 status=resolved owner=Item
+def app.rb:23:10 status=resolved owner=Item
+def app.rb:24:10 status=resolved owner=Item
+def app.rb:25:10 status=resolved owner=Item
+def app.rb:26:10 status=resolved owner=Item
+def app.rb:27:10 status=resolved owner=Item
+def app.rb:28:10 status=resolved owner=Item
 def app.rb:29:10 status=refused owner=Item
 def app.rb:30:10 status=refused owner=Item

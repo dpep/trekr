@@ -1,6 +1,6 @@
 # Each testbed input's stored facts, hashed, at the store version below.
 # Regenerate: UPDATE_GOLDEN=1 cargo test --lib extraction_matches_its_golden
-version 88
+version 89
 erb tests/testbed/1058-a-route-helper-goes-to-its-route/app/views/posts/show.html.erb 5e6f51e250165b3e
 erb tests/testbed/1067-render-of-a-symbol-names-a-template/app/views/posts/edit.html.erb cc463c8566791699
 erb tests/testbed/1099-an-isolated-engine-with-no-named-route/engines/blog/app/views/blog/posts/index.html.erb a85a49f93cb38dc2
@@ -223,7 +223,7 @@ ruby tests/testbed/088-a-literal-list-of-classes-each-takes-the-mixin/app.rb b45
 ruby tests/testbed/089-a-mixin-into-a-singleton-class-is-a-class-method/app.rb c6a119ddc4732e8b
 ruby tests/testbed/090-an-included-hook-mixes-into-its-includer/app.rb df5338969345fa8a
 ruby tests/testbed/091-a-concerns-included-block-includes-into-the-includer/app.rb 76805263da8c0ec9
-ruby tests/testbed/092-an-on-load-block-reaches-the-hooked-class/app.rb dd856b282ca36de0
+ruby tests/testbed/092-an-on-load-block-reaches-the-hooked-class/app.rb ebcd26db783a9750
 ruby tests/testbed/093-a-self-call-in-a-module-reaches-its-includers-other-modules/app.rb 083aecfb494e4a03
 ruby tests/testbed/094-a-concerns-class-methods-are-not-its-own/app.rb d77765cc40db1249
 ruby tests/testbed/095-described-class-is-the-described-class/lib/widget.rb b583b3a41c846ccc
@@ -443,8 +443,8 @@ ruby tests/testbed/1122-a-class-side-private-new/ruby/singleton.rb 1a06a5ea2d858
 ruby tests/testbed/1123-a-module-functions-instance-copy-is-private/app.rb f35f456d0367a5bb
 ruby tests/testbed/1124-a-subclass-redeclares-what-it-inherits/app.rb 4cb018f388ff9c67
 ruby tests/testbed/1125-a-guessed-receiver-is-not-refused-for-certain/app.rb bf085105d0691519
-ruby tests/testbed/1126-a-macros-methods-ignore-a-private-section/app.rb b488dedad553aa16
-ruby tests/testbed/1127-a-private-in-a-later-block-stays-there/app.rb 443589a0f7bb2a8b
+ruby tests/testbed/1126-a-macros-methods-ignore-a-private-section/app.rb b418bb410f9a2da8
+ruby tests/testbed/1127-a-private-in-a-later-block-stays-there/app.rb f940a63b6d44f07c
 ruby tests/testbed/1128-a-protected-call-in-a-class-body-block/app.rb 0c0e40cb73aec09d
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
@@ -472,7 +472,7 @@ ruby tests/testbed/135-a-macro-in-another-file-makes-its-methods/macros.rb cea88
 ruby tests/testbed/135-a-macro-in-another-file-makes-its-methods/widget.rb 45d8886132ce75af
 ruby tests/testbed/136-a-bound-call-reaches-a-module-a-subclass-mixes-in/app.rb b21b2134148dfa71
 ruby tests/testbed/137-a-call-in-an-on-load-block-runs-on-the-hooked-class/base.rb 1c0981939091833a
-ruby tests/testbed/137-a-call-in-an-on-load-block-runs-on-the-hooked-class/ext.rb 0dbb18baa4a41393
+ruby tests/testbed/137-a-call-in-an-on-load-block-runs-on-the-hooked-class/ext.rb 2a6c62f3195ff132
 ruby tests/testbed/138-chains-typed-by-return-types/app.rb 51ac0fd57c38f32e
 ruby tests/testbed/170-a-name-every-object-answers-to-types-nothing/app.rb ab992e29ab258928
 ruby tests/testbed/200-a-mixin-found-through-the-class-itself/app.rb 1113c0668ea880bb
@@ -702,7 +702,7 @@ ruby tests/testbed/451-a-local-holds-what-a-chain-returns/app/models/widget.rb 2
 ruby tests/testbed/451-a-local-holds-what-a-chain-returns/app/use.rb 48e46f25021e3eb7
 ruby tests/testbed/451-a-local-holds-what-a-chain-returns/lib/active_record.rb 876bf1036cffc76f
 ruby tests/testbed/452-a-file-evaluated-on-another-object-is-not-main/Gemfile 786d24c8898ddf2e
-ruby tests/testbed/452-a-file-evaluated-on-another-object-is-not-main/lib/compat.rb dc2e1d17af209897
+ruby tests/testbed/452-a-file-evaluated-on-another-object-is-not-main/lib/compat.rb 390c841c1165f3e3
 ruby tests/testbed/452-a-file-evaluated-on-another-object-is-not-main/lib/kernel_ext.rb e560f9668ad383b0
 ruby tests/testbed/452-a-file-evaluated-on-another-object-is-not-main/lib/plugin/instance.rb f37a5d104f484365
 ruby tests/testbed/452-a-file-evaluated-on-another-object-is-not-main/lib/rake/dsl.rb a3b7a93536cc8ca6
@@ -862,7 +862,7 @@ ruby tests/testbed/606-a-shared-groups-call-reaches-a-helper-its-includer-mixes-
 ruby tests/testbed/620-a-module-that-mixes-itself-in-is-used/lib/patches.rb b7ece727f0fc708e
 ruby tests/testbed/620-a-module-that-mixes-itself-in-is-used/lib/widget.rb 41d5463b6e2c2330
 ruby tests/testbed/620-a-module-that-mixes-itself-in-is-used/spec/support/stubbing.rb 5a2d9588602e7e98
-ruby tests/testbed/621-a-module-trekr-makes-is-not-dead/lib/test_help.rb a996f8e28fc51f1c
+ruby tests/testbed/621-a-module-trekr-makes-is-not-dead/lib/test_help.rb 9e2760001133e106
 ruby tests/testbed/623-a-template-whose-self-is-unnamed-keeps-no-method-alive/app/helpers/widgets_helper.rb 89886b5cbc1995b1
 ruby tests/testbed/623-a-template-whose-self-is-unnamed-keeps-no-method-alive/lib/widget/a.rb a0baba295b062d47
 ruby tests/testbed/624-refs-at-a-variable-lists-the-variable/app.rb b510e3f39b5b7d62

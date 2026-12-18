@@ -2183,6 +2183,15 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
             self.visit_arguments_node(&args);
         }
         if let Some(block) = node.block() {
+            // A bare `private` in a block run later reaches the block's own
+            // `def`s, which start public, and not the body after it (DEC-917).
+            let scoped = block.as_block_node().is_some()
+                && !method_name(node).is_some_and(ruby::runs_where_written);
+            let around = (self.frame().visibility, self.frame().module_function);
+            if scoped {
+                self.frame().visibility = Visibility::Public;
+                self.frame().module_function = false;
+            }
             // `[:before, :after].each do |callback| … end` binds `callback` to
             // three known strings for the length of the block, which is what
             // lets a `define_method "#{callback}_action"` inside it be read.
@@ -2438,6 +2447,9 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
             if iterates.is_some() {
                 self.constant_loops.pop();
             }
+            if scoped {
+                (self.frame().visibility, self.frame().module_function) = around;
+            }
         }
     }
 
@@ -2648,9 +2660,12 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
             self.instance_lambdas.push(instance);
         }
         self.frame().blocks += 1;
+        // A lambda's `private` is its own, as a deferred block's is (DEC-917).
+        let around = (self.frame().visibility, self.frame().module_function);
         let shadowed = self.shadow(&node.locals());
         ruby_prism::visit_lambda_node(self, node);
         self.unshadow(shadowed);
+        (self.frame().visibility, self.frame().module_function) = around;
         self.frame().blocks -= 1;
         if pushed {
             self.instance_lambdas.pop();
@@ -4929,7 +4944,10 @@ impl<'pr> Extractor<'_> {
     /// already is. Session 6's audit showed why it matters: a method a DSL
     /// defines is absent from the index without being absent from the program,
     /// which made "nothing defines this name" the weakest thing this engine
-    /// could say about a reference (DEC-021).
+    /// could say about a reference (DEC-021). Its methods are public: the
+    /// macro defines them in its own method, where a bare `private` around
+    /// the call does not reach (DEC-916); so are Forwardable's and
+    /// `store_accessor`'s.
     fn handle_dsl(
         &mut self,
         call: &ruby_prism::CallNode<'pr>,
@@ -4966,7 +4984,6 @@ impl<'pr> Extractor<'_> {
 
         let loc = call.location();
         let (start, end) = (loc.start_offset(), loc.end_offset());
-        let visibility = self.visibility();
         let in_singleton = self.in_singleton();
         let mut any = false;
 
@@ -5032,7 +5049,6 @@ impl<'pr> Extractor<'_> {
                 let mut def = self.def(name, Kind::Method, start, end);
                 def.pos = pos;
                 def.via = Some(macro_name.to_string());
-                def.visibility = visibility;
                 // `class << self` still governs which side these land on.
                 def.singleton = made.singleton || in_singleton;
                 self.route_to_includer(&mut def);
@@ -5134,7 +5150,6 @@ impl<'pr> Extractor<'_> {
         };
         let loc = call.location();
         let (start, end) = (loc.start_offset(), loc.end_offset());
-        let visibility = self.visibility();
         let mut any = false;
         for (key, at) in keys {
             let key = format!(
@@ -5146,7 +5161,6 @@ impl<'pr> Extractor<'_> {
                 let mut def = self.def(made.name, Kind::Method, start, end);
                 self.spanning(&mut def, at.start_offset(), at.end_offset());
                 def.via = Some(macro_name.to_string());
-                def.visibility = visibility;
                 if made.writer {
                     def.params = vec![Param {
                         kind: ParamKind::Req,
@@ -5227,7 +5241,6 @@ impl<'pr> Extractor<'_> {
                 }
                 .into(),
             );
-            def.visibility = self.visibility();
             def.singleton = macro_name.contains("single") || self.in_singleton();
             // Whatever the target takes.
             def.params = vec![Param {

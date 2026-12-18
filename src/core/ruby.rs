@@ -106,6 +106,36 @@ pub(crate) fn block_self(recv: Recv<'_>, name: &str) -> BlockSelf {
     }
 }
 
+/// Does a call run its block before it returns, in the caller's own scope,
+/// so a bare `private` in the block reaches the body after it? Core's
+/// iterators and `tap`/`then`/`loop` do; any other block may run later or
+/// in another scope, and is taken not to (DEC-917).
+pub(crate) fn runs_where_written(name: &str) -> bool {
+    matches!(
+        name,
+        "each"
+            | "each_with_index"
+            | "each_with_object"
+            | "each_pair"
+            | "each_key"
+            | "each_value"
+            | "map"
+            | "flat_map"
+            | "collect"
+            | "select"
+            | "filter"
+            | "reject"
+            | "times"
+            | "upto"
+            | "downto"
+            | "step"
+            | "tap"
+            | "then"
+            | "yield_self"
+            | "loop"
+    )
+}
+
 /// Does a test class's macro run its block on an instance: `setup do`,
 /// `test "x" do`, and shoulda's, minitest/spec's and RSpec's? Their own code does it
 /// with an `instance_exec` no rule here reads, so they are known by name.

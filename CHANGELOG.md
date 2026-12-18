@@ -69,6 +69,12 @@
 
 ### Fixed
 
+- **A bare `private` reaches only the methods Ruby makes private**: not those
+  a macro defines after it (`delegate`, associations, `scope`, `attribute`,
+  `store_accessor`, Forwardable's `def_delegators`), and not the body after a
+  block Ruby runs later (`included do`, `on_load`, `class_eval do`, a lambda)
+  that holds one: `--def` answers an explicit call to them. `attr_*` after `private`
+  stays private. The index is rebuilt on the first run.
 - **A mixin in a `class_eval` block is the module named where the block is
   written**: `Post.class_eval do prepend Tracking end` mixes in the top
   level's `Tracking`, as Ruby does, where trekr took a `Post::Tracking`.

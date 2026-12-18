@@ -19844,3 +19844,37 @@ taken for an asserted visibility and dropped.
 level taken as private (DEC-913).
 
 `tests/lsp_e2e.rs` `completion_offers_what_the_visibility_ruby_meets_allows`.
+
+## DEC-916 — A macro's methods ignore a bare `private` around it
+
+**Decided.** A method a modelled macro defines is public, whatever section
+the macro is written in: `delegate`, the association family, `scope`,
+`attribute`, `alias_attribute`, the `cattr`/`mattr`/`class_attribute`
+accessors, `store_accessor`, Forwardable's `def_delegator(s)`. Each defines
+from inside its own method (`module_eval` of a string, or `define_method`
+called there), where the caller's default visibility does not reach;
+`public_method_defined?` says so for each, after a bare `private`. `attr_*`
+and a `define_method` written in the body are the section's, as Ruby makes
+them. `private :owner` after `belongs_to :owner` is a row (DEC-004) and
+still makes it private.
+
+Taking the section's visibility read them private, which DEC-913 turned
+into confident refusals: `delegate` after `private` is 13 sites in rails,
+`def_delegators` 7 in brew. Testbed 1126.
+
+## DEC-917 — A `private` in a block run later stays in the block
+
+**Decided.** A bare `private`, `protected` or `module_function` inside a
+block reaches that block's own `def`s, which start public, and not the
+body after the block — unless the call runs its block in place, in the
+caller's scope: core's iterators, `tap`, `then`, `loop`
+(`ruby::runs_where_written`). There Ruby does leak it, and the body after
+`[1].each { private }` is private. A lambda's `private` is its own.
+
+An unknown DSL's block is taken not to leak, though a method that only
+`yield`s does leak in Ruby. That is the safe direction: a `def` read public
+where Ruby has it private loses a refusal (DEC-913); the other way invents
+one. `included do`, `prepended do`, `ActiveSupport.on_load`, `class_eval do`
+all run later or with a scope of their own, and a `private` there was read
+as the whole body's. Testbed 1127.
+
