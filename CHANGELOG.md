@@ -98,9 +98,12 @@
   the engine's own**: a name only the app draws was answered there at 1.0,
   where Rails raises `NoMethodError`; `main_app.` still reaches the app's. Any
   other engine's code has the app's helpers.
-- **A route helper both arms of an `if` draw is `ambiguous`**
-  (`if Rails.env.production?` … `else` …): the first was answered at 1.0 and
-  the other never named.
+- **A route helper drawn under conditions is `ambiguous` among the routes a
+  booting app may draw**: both arms of an `if` (`if Rails.env.production?` …
+  `else` …), a `case`, a ternary, a modifier `if`/`unless` pair, a `draw` in
+  each arm. The first was answered at 1.0 and the others never named. A name
+  given by `as:` under a condition and again under none is the second's,
+  since Rails raises on the first.
 - **`--dead` grades a namespace no surer than what it holds**: a module whose
   controllers a runtime-built `scope module:` may route to was `clear`, though
   deleting it deletes them. Its caveat names the constant it holds, which

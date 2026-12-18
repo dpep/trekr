@@ -386,6 +386,10 @@ ruby tests/testbed/1075-an-unread-route-is-cited-only-where-it-may-make-the-help
 ruby tests/testbed/1075-an-unread-route-is-cited-only-where-it-may-make-the-helper/components/shop/config/routes.rb 304251c47fd41be2
 ruby tests/testbed/1075-an-unread-route-is-cited-only-where-it-may-make-the-helper/components/shop/lib/shop/engine.rb ac91ccd28cd3e235
 ruby tests/testbed/1075-an-unread-route-is-cited-only-where-it-may-make-the-helper/config/routes.rb 593eef746ea9dd10
+ruby tests/testbed/1076-a-route-name-drawn-under-conditions-of-any-shape/app/controllers/pages_controller.rb 8bc15e6fca9348ec
+ruby tests/testbed/1076-a-route-name-drawn-under-conditions-of-any-shape/config/routes.rb 5563e90722cb3b5d
+ruby tests/testbed/1076-a-route-name-drawn-under-conditions-of-any-shape/config/routes/dev.rb 9311bf0b9fa61fd7
+ruby tests/testbed/1076-a-route-name-drawn-under-conditions-of-any-shape/config/routes/prod.rb 9311bf0b9fa61fd7
 ruby tests/testbed/1082-self-in-a-concern-is-the-includers-side-it-runs-on/app/models/record.rb 0b96dd1d2ba0c095
 ruby tests/testbed/1083-const-get-looks-in-its-class-its-ancestors-and-the-top/app/models/shapes.rb f3cff78979600c85
 ruby tests/testbed/1084-a-namespaces-grade-is-the-same-whichever-files-are-asked/app/models/other.rb 0b6b992ab16a8c55

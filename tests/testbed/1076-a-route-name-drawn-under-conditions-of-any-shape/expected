@@ -1,0 +1,15 @@
+# Rails refuses a name given twice and keeps the first of a name it makes up,
+# so of the routes drawn with one name, any a run that boots may draw first is
+# the route. Only the two arms of one `if` were seen: a modifier pair, a
+# `case`, a ternary and a `draw` in each arm answered the first at 1.0.
+def app/controllers/pages_controller.rb:10:5 status=ambiguous via=route confidence=0.5 reason=config/routes.rb:3
+def app/controllers/pages_controller.rb:11:5 status=ambiguous via=route confidence=0.5 reason=config/routes.rb:7
+def app/controllers/pages_controller.rb:12:5 status=ambiguous via=route confidence=0.5 reason=config/routes.rb:10
+def app/controllers/pages_controller.rb:14:5 status=ambiguous via=route confidence=0.5 sites=config/routes/prod.rb:1,app/controllers/pages_controller.rb:7 reason=config/routes/dev.rb:1
+# Given under a condition and again under none, Rails raises when the
+# condition holds: only the second boots.
+def app/controllers/pages_controller.rb:13:5 status=resolved via=route sites=config/routes.rb:15,app/controllers/pages_controller.rb:6
+# A name made up is the first drawn's: the conditional one, or the next.
+def app/controllers/pages_controller.rb:15:5 status=ambiguous via=route sites=config/routes.rb:23 reason=config/routes.rb:24
+# Given with none around the first, the second can never be drawn.
+def app/controllers/pages_controller.rb:16:5 status=resolved via=route sites=config/routes.rb:26

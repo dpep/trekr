@@ -19605,9 +19605,16 @@ methods the app does call.
 source defines them and each was a residue. One whose name is a route's is now
 answered by the line that draws the route, then the action a request to it
 runs. Of several verbs on one name it is the one a GET reaches, where there is
-one. Rails refuses a name drawn twice, so one drawn in both arms of an `if`
-(`Rails.env.production?`) is a choice made at boot: the answer is `ambiguous`,
-the first arm's route, and the reason names the other's line.
+one. Rails raises on a name `as:` gives twice and keeps the first of a name it
+makes up, so of the routes drawn with one name in one route set, the route is
+any a booting app may draw first: one that no earlier route is drawn
+alongside every time it is drawn, and, for a name given, no later one either.
+A branch is an arm of an `if`, `unless`, `case` or ternary, followed through
+the `draw`s and `concerns` that lead to the route. Several
+are a choice made at boot (`Rails.env.production?`): the answer is
+`ambiguous`, the first, at one over their count, and the reason names the
+others' lines. `if V; get …, as: :x; end; get …, as: :x` is the second's: with
+`V` set Rails raises.
 
 **Where the source defines nothing instead.** A shared group's includers are
 asked first, so a `let` by the name wins. On `self`, the answer is `resolved`
