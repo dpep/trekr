@@ -4780,6 +4780,13 @@ class that has the calling module in its chain also has the target's owner
 target no includer has stays excluded. *Only ahead of the module's own
 landing* (DEC-122).
 
+*On the side of the includer `self` is on*: a module's instance
+methods run on its includers' instances, its `included` block on their class,
+and a concern's `ClassMethods` on their class, where the include extends it;
+each reaches only that side's chain. The module's own `def self.x` and
+`class << self` run on the module, which nothing includes, so they reach no
+includer.
+
 Measured on its own, before DEC-103: rails `--refs`, 52 sites excluded →
 possible across 11 of the 40 queries (28 of them `AbstractAdapter#execute`
 from the adapters' `SchemaStatements` modules), none from or to confirmed.

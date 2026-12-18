@@ -670,13 +670,20 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
     // the includer's modules defines is one it can reach: a module calling
     // what it expects its includer to provide.
     if receiver.via == "self"
-        && receiver.singleton == query.singleton
         && !matches
         && tree.kind_of(&receiver.fqn) == Some("module")
-        && target.is_some_and(|target| {
-            let landing = found.as_ref().map(|found| found.owner.as_str());
-            tree.includer_reaches(&receiver.fqn, target, landing)
-        })
+        && let Some(target) = target
+        && let Some((module, singleton, through)) = includer_side(tree, facts, call, &receiver)
+        && singleton == query.singleton
+        && tree.includer_reaches(
+            &module,
+            singleton,
+            through,
+            target,
+            found
+                .as_ref()
+                .map(|found| (found.owner.as_str(), found.singleton)),
+        )
     {
         return here(
             Tier::Possible,
@@ -1089,6 +1096,30 @@ pub(crate) fn may_run(made: &Construct, own: &crate::tree::MethodDef) -> bool {
         } => found.site.path == own.site.path && found.site.line == own.site.line,
         Construct::Class { .. } => true,
     }
+}
+
+/// Whose includers `self` in a module's body stands for, which side of them,
+/// and what that side must hold: a module's instance methods run on its
+/// includers' instances, its `included` block on their class, and a
+/// concern's `ClassMethods` on their class when the include extends it. The
+/// module's own `def self.x` runs on the module, which nothing includes.
+fn includer_side<'a>(
+    tree: &Tree,
+    facts: &Facts,
+    call: &Call,
+    receiver: &'a super::Receiver,
+) -> Option<(String, bool, Option<&'a str>)> {
+    if super::in_class_methods(call)
+        && !receiver.singleton
+        && tree.scope_fqn(&call.nesting).as_deref() == Some(receiver.fqn.as_str())
+    {
+        let concern = tree.scope_fqn(&call.nesting[1..])?;
+        return Some((concern, true, Some(receiver.fqn.as_str())));
+    }
+    if receiver.singleton && super::in_own_singleton_def(facts, call) {
+        return None;
+    }
+    Some((receiver.fqn.clone(), receiver.singleton, None))
 }
 
 /// An `X.new` site, tiered against an `initialize` (DEC-541): a call of the

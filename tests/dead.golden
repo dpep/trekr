@@ -28,6 +28,7 @@
 1069-a-constant-named-at-runtime-and-its-namespace 5a1f4876cb102834
 1072-a-namespace-is-no-surer-than-what-it-holds c2b42d73349e9237
 1073-a-symbol-target-is-the-controllers-action 8e6c11fad8b453e4
+1082-self-in-a-concern-is-the-includers-side-it-runs-on 2758a270d7bb162b
 122-a-class-eval-string-is-read-as-code 3977f0a5676a712e
 126-a-call-typed-as-an-ancestor-reaches-an-override d7bfdab23ce13b00
 130-a-string-of-code-is-read-with-the-names-it-is-handed 1fba2bb7631967d1
@@ -62,7 +63,7 @@
 384-a-routes-concern-reaches-a-drawn-file 6406a7a1284beebd
 385-thor-runs-no-helper-as-a-command 17afe683010af1e5
 386-a-lambda-in-a-modules-method-has-no-known-self 9bb126798048fdc7
-390-a-callback-block-in-a-class-methods-method-runs-on-the-includer eb1fb626c44ad980
+390-a-callback-block-in-a-class-methods-method-runs-on-the-includer a1f0879c180ae516
 391-a-block-whose-self-is-not-known-rules-nothing-out 3cfe55f8a5caedda
 400-a-lambda-callback-calls-an-included-method a126d9942fb50a3c
 401-a-method-named-in-config-says-so feaf1625a30a0cb1

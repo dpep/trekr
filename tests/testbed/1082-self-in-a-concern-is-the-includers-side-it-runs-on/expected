@@ -1,0 +1,12 @@
+# `self` in a concern is the side of its includer the body runs on: the
+# module's own `def self.x` and `class << self` run on the module, which
+# nothing includes, so they cannot call the includer's class methods; a
+# concern's ClassMethods run on the includer's class, so they can. A plain
+# module's ClassMethods is extended into nothing, and an instance method
+# runs on an instance.
+refs Record.foo confirmed=0 possible=0
+refs Record.qux confirmed=0 possible=0
+refs Record.baz confirmed=0 possible=1
+refs Record.bar confirmed=0 possible=1
+refs Record.lone confirmed=0 possible=0
+dead app Record.foo=unreferenced Record.qux=unreferenced Record.baz=single-caller~untyped Record.bar=single-caller~untyped Record.lone=unreferenced

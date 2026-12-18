@@ -1969,24 +1969,31 @@ impl Tree {
     }
 
     /// Does some class that has `module` in its chain have `other` ahead of
-    /// `landing`, the owner a lookup from the module found (or anywhere, when
-    /// it found none)? A call on `self` in the module then runs on an object
-    /// where Ruby finds `other`'s method first, though the module's own chain
-    /// never names it. Behind the landing, it is shadowed.
+    /// `landing`, the owner a lookup from `self` found (or anywhere, when
+    /// it found none), on the side `self` stands for? A call on `self` in the
+    /// module then runs on an object where Ruby finds `other`'s method first,
+    /// though the module's own chain never names it. Behind the landing, it
+    /// is shadowed. `through`, when given, must be on that side's chain too:
+    /// a concern's `ClassMethods`, which only a concern's include extends.
     pub(crate) fn includer_reaches(
         &self,
         module: &str,
+        singleton: bool,
+        through: Option<&str>,
         other: &str,
-        landing: Option<&str>,
+        landing: Option<(&str, bool)>,
     ) -> bool {
         self.includers_of(module).iter().any(|class| {
-            let chain = &self.ancestors(class).chain;
-            let at = |name: &str| {
+            let chain = self.chain_for(class, singleton, false);
+            let at = |(name, side): (&str, bool)| {
                 chain
                     .iter()
-                    .position(|a| public_name(a) == public_name(name))
+                    .position(|(a, s)| s == side && public_name(a) == public_name(name))
             };
-            match (at(other), landing.map(at)) {
+            if through.is_some_and(|through| at((through, false)).is_none()) {
+                return false;
+            }
+            match (at((other, singleton)), landing.map(at)) {
                 (Some(other), Some(Some(landing))) => other < landing,
                 (Some(_), _) => true,
                 (None, _) => false,
