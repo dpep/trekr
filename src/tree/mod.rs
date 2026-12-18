@@ -739,6 +739,9 @@ pub(crate) struct Ancestry {
     /// The concerns that went into it, in the order they ran, each with which
     /// of its own mixins brought it: its `ClassMethods` go in then, the same way.
     concerns: Vec<(u32, MixinKind, Fqn)>,
+    /// The class a written superclass names, as Ruby looks it up (DEC-560):
+    /// the one link the class side walks too, so both sides agree on it.
+    superclass: Option<Fqn>,
 }
 
 impl Ancestry {
@@ -2069,6 +2072,7 @@ impl Tree {
                     chain: so_far.unwrap_or_default(),
                     unresolved: Vec::new(),
                     concerns: Vec::new(),
+                    superclass: None,
                 }));
             }
             let depth = frames.len();
@@ -2152,6 +2156,7 @@ impl Tree {
             Some(target) => match self.superclass_of(fqn, &target) {
                 // A module is no superclass: Ruby raises (DEC-560).
                 Some(found) if self.kind_of(&found) != Some("module") => {
+                    out.superclass = Some(Fqn::from(found.as_str()));
                     self.sub_chain(&found, out)
                 }
                 _ => {
@@ -4163,13 +4168,9 @@ impl Tree {
         chain.iter().map(String::from).collect()
     }
 
-    /// `superclass_chain`, keeping each class's superclass in `links`.
+    /// `superclass_chain`, keeping each class's superclass in `links`. Each
+    /// link is the one the class's ancestry took.
     fn superclass_chain_in(&self, fqn: &str, links: &mut HashMap<Fqn, Option<Fqn>>) -> Vec<Fqn> {
-        let link = |class: &str| -> Option<Fqn> {
-            let superclass = self.names.get(class).and_then(EntryRef::superclass)?;
-            let next = self.resolve_lexical(superclass.name, &superclass.nesting)?;
-            Some(Fqn::from(self.namespace_of(&next).as_str()))
-        };
         let mut chain: Vec<Fqn> = Vec::new();
         let mut current = Fqn::from(fqn);
         // A chain is short: a scan of it is cheaper than a set.
@@ -4177,7 +4178,7 @@ impl Tree {
             chain.push(current.clone());
             let next = links
                 .entry(current.clone())
-                .or_insert_with(|| link(&current));
+                .or_insert_with(|| self.ancestors(&current).superclass.clone());
             let Some(next) = next.clone() else {
                 break;
             };

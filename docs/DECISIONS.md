@@ -19942,3 +19942,14 @@ the method the block is handed to picks its `self`, as
 Unknown `self` is allowed (DEC-913), so `--refs` counts the call and
 `--dead` no longer grades its target `lower` as refused. A block in an
 instance method keeps the instance as `self`. Testbed 1128.
+
+## DEC-919 — The class side walks the superclass its ancestry took
+
+**Decided.** A class's superclass is resolved once, by `linearize`'s rule
+(DEC-560: the enclosing class's ancestors searched, a module refused, `X <
+::X` unresolved), and kept on its `Ancestry`; `superclass_chain` and the
+class side follow that link. They resolved it lexically, so `class Pool <
+Pool` inside `Child < Parent` had `Parent::Pool` on the instance side and
+nothing on the class side: `Child::Pool.cx` was residue. A module written as
+a superclass no longer lends its singleton methods to the class side.
+Testbed 1138.

@@ -257,10 +257,19 @@ mod tests {
             else {
                 break;
             };
-            let Some(next) = tree.resolve_lexical(superclass.name, &superclass.nesting) else {
+            // `linearize`'s rule for the link, restated (DEC-560).
+            if !tree.conflicting_superclasses(&current).is_empty()
+                || tree.resolves_to(&superclass, &current)
+            {
+                break;
+            }
+            let Some(next) = tree
+                .superclass_of(&current, &superclass)
+                .filter(|found| tree.kind_of(found) != Some("module"))
+            else {
                 break;
             };
-            current = tree.namespace_of(&next);
+            current = next;
         }
         chain
     }

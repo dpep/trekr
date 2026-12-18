@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A class method is looked up through the superclass the class's
+  ancestors have**: `class Pool < Pool` inside `class Child < Parent`
+  inherits `Parent::Pool`, and `Child::Pool.cx` now resolves there as
+  `Child::Pool.new.ix` already did. A module written as a superclass gives
+  the class side nothing, as it gives the instance side nothing.
+
 ## 0.12.0 — 2026-12-18
 
 ### Added

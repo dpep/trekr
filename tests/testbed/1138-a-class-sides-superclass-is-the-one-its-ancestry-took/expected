@@ -1,0 +1,18 @@
+# The class side found `Child::Pool`'s superclass lexically, where its
+# ancestry looks through `Child`'s ancestors first (DEC-560): `Pool < Pool`
+# inside `Child < Parent` is `Parent::Pool` on both sides.
+def app.rb:13:13 status=resolved owner=Parent::Pool
+def app.rb:14:17 status=resolved owner=Parent::Pool
+ancestors Child::Pool Child::Pool,Parent::Pool
+# Neighbours that agreed already, and must keep agreeing: a nested class
+# named for the top-level superclass it inherits, and a `::` superclass.
+def app.rb:26:15 status=resolved owner=Widget
+def app.rb:27:19 status=resolved owner=Widget
+def app.rb:38:14 status=resolved owner=Tank
+ancestors Holder::Tank Holder::Tank,Tank
+# A missing superclass, and a module written as one (Ruby raises): neither
+# side has a superclass to walk.
+def app.rb:43:8 status=residue
+ancestors Orphan Orphan unresolved=Missing
+def app.rb:52:5 status=residue
+ancestors Bad Bad unresolved=Mod
