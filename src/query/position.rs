@@ -67,6 +67,99 @@ pub(crate) fn name_len(def: &Def) -> usize {
     }
 }
 
+/// Where a method's name is written on its line, and how long: the first
+/// spelling of it at or after `name_pos` — the name, `:name`, or `"name"`
+/// (a setter's without its `=`) — standing as a whole token. A macro's def
+/// is recorded at the macro or its first argument, and a generated name
+/// (`has_many`'s `_ids`, `enum`'s predicates) is written nowhere: `None`,
+/// so no character of the line reads as it. `line` is the text of
+/// `name_pos`'s line; without it the recorded length stands. A class,
+/// module or constant is placed as recorded.
+pub(crate) fn name_span(def: &Def, line: Option<&[u8]>) -> Option<(Pos, usize)> {
+    let at = name_pos(def);
+    let recorded = Some((at, name_len(def)));
+    if def.kind != Kind::Method {
+        return recorded;
+    }
+    if let Some(written) = def.written {
+        return (written > 0).then_some(recorded).flatten();
+    }
+    // An unnamed `subject { … }` is recorded at its block, which stands for it.
+    if def.name == "subject" && matches!(def.via.as_deref(), Some("subject" | "subject!")) {
+        return recorded;
+    }
+    let Some(line) = line else { return recorded };
+    let from = (at.col as usize).checked_sub(1)?;
+    let spellings = spellings(&def.name);
+    (from..line.len()).find_map(|start| {
+        let rest = &line[start..];
+        let before = start.checked_sub(1).map(|i| line[i]);
+        if before.is_some_and(|b| ident_byte(b) || matches!(b, b':' | b'@' | b'$')) {
+            return None;
+        }
+        spellings
+            .iter()
+            .find(|spelled| rest.starts_with(spelled.as_bytes()) && ends_token(rest, spelled))
+            .map(|spelled| {
+                let col = u32::try_from(start + 1).ok()?;
+                Some((Pos { line: at.line, col }, spelled.len()))
+            })?
+    })
+}
+
+/// How a method's name can be written where it is defined.
+fn spellings(name: &str) -> Vec<String> {
+    let mut names = vec![name.to_string()];
+    // A setter is handed to `attr_writer` without its `=`.
+    if let Some(base) = name.strip_suffix('=')
+        && !base.is_empty()
+        && base.chars().all(crate::core::text::is_ident)
+    {
+        names.push(base.to_string());
+    }
+    names
+        .iter()
+        .flat_map(|n| {
+            [
+                n.clone(),
+                format!(":{n}"),
+                format!("\"{n}\""),
+                format!("'{n}'"),
+            ]
+        })
+        .collect()
+}
+
+fn ident_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || !b.is_ascii()
+}
+
+/// Whether `spelled`, at the start of `rest`, is a whole token there: a
+/// name that ends in a word character is not followed by another, nor by
+/// the `?`, `!` or `=` that would make it a different name.
+fn ends_token(rest: &[u8], spelled: &str) -> bool {
+    let ends_word = spelled.bytes().last().is_some_and(ident_byte);
+    match rest.get(spelled.len()) {
+        Some(&next) if ends_word => {
+            !(ident_byte(next)
+                || matches!(next, b'?' | b'!')
+                || next == b'='
+                    && rest
+                        .get(spelled.len() + 1)
+                        .is_none_or(|b| !matches!(b, b'=' | b'>' | b'~')))
+        }
+        _ => true,
+    }
+}
+
+/// The bytes of a 1-based line, without its newline.
+pub(crate) fn line_bytes(source: &[u8], line: u32) -> Option<&[u8]> {
+    let text = source
+        .split(|b| *b == b'\n')
+        .nth(line.checked_sub(1)? as usize)?;
+    Some(text.strip_suffix(b"\r").unwrap_or(text))
+}
+
 /// On the `A` of a compact `class A::B`: the namespace it is opened in,
 /// answered as the reference it is. The extractor records the path whole, so
 /// the segment is read back out of the definition's name.
@@ -203,14 +296,23 @@ pub(crate) fn at_facts(facts: &crate::core::Facts, line: u32, col: u32) -> Optio
     // A class side's `private_class_method :x` row is no answer: its symbol
     // names the method, which the call it is answers (DEC-913).
     let named = |d: &&Def| !crate::core::asserts_class_visibility(d.via.as_deref());
+    let text = facts.source.as_deref().and_then(|s| line_bytes(s, line));
+    // Only a def on this line can be under the caret; the rest are not read.
+    let spans = |d: &Def| {
+        (name_pos(d).line == line)
+            .then(|| name_span(d, text))
+            .flatten()
+    };
+    let under = |d: &&Def| spans(d).is_some_and(|(at, len)| covers(at, len, line, col));
     if let Some(def) = facts
         .defs
         .iter()
         .filter(named)
-        .find(|d| covers(name_pos(d), name_len(d), line, col) && d.kind != Kind::Constant)
+        .find(|d| under(d) && d.kind != Kind::Constant)
     {
+        let span = spans(def).expect("just matched");
         return Some(
-            written_inside(facts, def, line, col).unwrap_or(Under::Definition(def.clone())),
+            written_inside(facts, span, line, col).unwrap_or(Under::Definition(def.clone())),
         );
     }
     if let Some(reference) = facts.defs.iter().find_map(|d| compact_prefix(d, line, col)) {
@@ -238,12 +340,7 @@ pub(crate) fn at_facts(facts: &crate::core::Facts, line: u32, col: u32) -> Optio
     {
         return Some(Under::Constant(reference.clone()));
     }
-    if let Some(def) = facts
-        .defs
-        .iter()
-        .filter(named)
-        .find(|d| covers(name_pos(d), name_len(d), line, col))
-    {
+    if let Some(def) = facts.defs.iter().filter(named).find(under) {
         return Some(Under::Definition(def.clone()));
     }
     facts
@@ -259,8 +356,12 @@ pub(crate) fn at_facts(facts: &crate::core::Facts, line: u32, col: u32) -> Optio
 /// as a variable there does. Inside is past where the name begins; one
 /// recorded at that same spot is the name itself, and so is the symbol a
 /// macro is handed, recorded one past its `:`.
-fn written_inside(facts: &crate::core::Facts, def: &Def, line: u32, col: u32) -> Option<Under> {
-    let (at, len) = (name_pos(def), name_len(def));
+fn written_inside(
+    facts: &crate::core::Facts,
+    (at, len): (Pos, usize),
+    line: u32,
+    col: u32,
+) -> Option<Under> {
     let inside = |pos: Pos, n: usize| {
         pos.line == at.line
             && pos.col > at.col

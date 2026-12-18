@@ -1,0 +1,12 @@
+# A method a macro makes was read under a span sized by its own name but laid
+# from the macro's symbol, so the next token read as it: `dependent` as
+# `category_user_ids`, an enum's `silver` as `bronze_level?`, `METHODS` as
+# `where`. A def is under the caret only where its name, `:name` or
+# `"name"` is written as a whole token; a generated name is written nowhere.
+def app.rb:3:30 name=dependent
+def app.rb:3:13 status=resolved name=category_users
+hover app.rb:4:27 !bronze
+def app.rb:7:14 name=METHODS
+def app.rb:5:9 status=resolved name=older_size
+def app.rb:6:18 status=resolved name=dyn
+def app.rb:6:3 status=resolved name=define_method owner=Module

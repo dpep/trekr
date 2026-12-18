@@ -469,6 +469,8 @@ ruby tests/testbed/1139-a-class-macros-mixin-is-said-only-by-its-call/app.rb 3b3
 ruby tests/testbed/1139-a-class-macros-mixin-is-said-only-by-its-call/lib.rb be08054bf6a58443
 ruby tests/testbed/1139-a-class-macros-mixin-is-said-only-by-its-call/widget.rb 7240ed89c0982328
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
+ruby tests/testbed/1200-a-macros-method-is-read-only-where-its-name-is-written/app.rb 6c95c62ce491845b
+ruby tests/testbed/1200-a-macros-method-is-read-only-where-its-name-is-written/base.rb b65a4f3559a513a8
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b
 ruby tests/testbed/1220-a-scope-in-an-included-block-is-not-in-the-method-it-makes/app.rb c04a771a7aa04ccd
