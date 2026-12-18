@@ -4,6 +4,15 @@
 
 ### Added
 
+- **`--def` says when Ruby refuses a call for the method's visibility**:
+  `status: refused`, exit 0, for a private method called on an explicit
+  receiver (`w.secret`, not `self.secret`) or a protected one called where
+  `self` is no kind of its owner. `definition` is the method, `reason` says
+  why, and hover says it too. Visibility is the one Ruby meets: a subclass's
+  `public :x` or `private :x`, `private_class_method :new` on an inherited
+  `new`, `include Singleton`'s `new` and `allocate`, a `module_function`'s
+  instance copy. A receiver guessed from its name is not refused; it is no
+  longer guessed. The index is rebuilt on the first run.
 - **`--lsp` answers `textDocument/signatureHelp`**: inside a call's
   arguments, the signature and doc of the method it runs (`initialize` for
   `X.new`), with the parameter Ruby would bind the argument to highlighted.

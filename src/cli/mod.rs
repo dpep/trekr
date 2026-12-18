@@ -2837,7 +2837,10 @@ fn cmd_def(
                 crate::query::def::method_answer(tree, &files, &facts, &call, &relative)
             };
             let mut answer = answer_from(&tree);
-            let found = matches!(answer.status, Status::Resolved | Status::Ambiguous);
+            let found = matches!(
+                answer.status,
+                Status::Resolved | Status::Ambiguous | Status::Refused
+            );
             match autoindex::after_partial(out, &store, &root, found)? {
                 Then::Keep => {}
                 Then::Exit(code) => return Ok(code),
@@ -2884,7 +2887,9 @@ fn cmd_def(
     if snapped.is_some() {
         crate::usage::flag("snapped");
     }
-    let resolved = answer["status"] == "resolved" || answer["status"] == "ambiguous";
+    // A refused call names the method Ruby refuses it (DEC-913).
+    let resolved = ["resolved", "ambiguous", "refused"]
+        .contains(&answer["status"].as_str().unwrap_or_default());
     let text = match answer["definition"].as_array().and_then(|s| s.first()) {
         Some(site) => format!(
             "{}:{}:{}  {}",
@@ -2925,6 +2930,13 @@ fn cmd_def(
             action["col"],
             answer["reason"].as_str().unwrap_or_default(),
         ),
+        // Where the call goes is not where the line points.
+        _ if answer["status"] == "refused" => {
+            format!(
+                "{text}\n  {}",
+                answer["reason"].as_str().unwrap_or_default()
+            )
+        }
         _ => text,
     };
     let text = match &snapped {

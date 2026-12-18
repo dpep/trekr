@@ -359,6 +359,17 @@ impl MethodDef {
         argc >= required && (variadic || argc == required || (keywords && argc == required + 1))
     }
 
+    /// The visibility a call meets, as far as the source says. A `def` in a
+    /// block at the top level is private only where the block runs at the
+    /// top level, and one Rails runs on a class (`on_load`, `Class.new`)
+    /// makes it public there, so it is not taken as private (DEC-913).
+    pub(crate) fn met_visibility(&self) -> Visibility {
+        match self.via.as_deref() {
+            Some(crate::core::TOP_LEVEL_BLOCK) => Visibility::Public,
+            _ => self.visibility,
+        }
+    }
+
     /// A bare `private :foo` asserts visibility about a method that may live in
     /// an ancestor. It is a `def` row (DEC-004) but not a definition, so it
     /// must not answer "where is this defined".
@@ -953,6 +964,9 @@ pub(crate) enum Status {
     /// built at runtime, or be a typo — the index cannot tell those apart, and
     /// says so rather than guessing.
     Residue,
+    /// The lookup finds the method, and Ruby refuses the call for its
+    /// visibility: a private method on an explicit receiver (DEC-913).
+    Refused,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -4261,6 +4275,63 @@ impl Tree {
         let defs = self.ensure(name);
         self.loaded_in_chain(&defs, &chain, at, fqn, Loaded::App)
             .map(|landing| land(&defs, &landing))
+    }
+
+    /// The visibility of the method entry Ruby finds for `name` on `fqn`'s
+    /// side, and the owner holding that entry: the first in the lookup chain
+    /// with a definition of the name or a visibility asserted of it, so a
+    /// subclass's `public :x` makes the private `x` it inherits public there
+    /// (DEC-913). One owner's rows that disagree were written in files the
+    /// index cannot order, and a public one wins: a call that may run is not
+    /// refused. What Rails generates into a model's module is behind the
+    /// model's own rows. A Singleton's hook makes `new` and `allocate`
+    /// private on the class it extends. `None` where nothing has the name.
+    pub(crate) fn visibility_at(
+        &self,
+        fqn: &str,
+        singleton: bool,
+        name: &str,
+    ) -> Option<(Visibility, String)> {
+        let defs = self.ensure(name);
+        let chain = self.chain_for(fqn, singleton, false);
+        for (owner, owner_singleton) in chain.iter() {
+            if matches!(name, "new" | "allocate") && is_singleton_hook(owner) {
+                return Some((Visibility::Private, owner.to_string()));
+            }
+            let Some(sides) = defs.by_owner.get(owner) else {
+                continue;
+            };
+            let rows: Vec<&MethodDef> = sides[usize::from(owner_singleton)]
+                .iter()
+                .map(|&at| &defs.methods[at])
+                .collect();
+            let own: Vec<&MethodDef> = rows
+                .iter()
+                .copied()
+                .filter(|m| owner_singleton || !into_generated_module(m))
+                .collect();
+            let rows = if own.is_empty() { rows } else { own };
+            if rows.is_empty() {
+                continue;
+            }
+            let visibility = if crate::core::ruby::always_private(name, owner_singleton) {
+                Visibility::Private
+            } else if rows
+                .iter()
+                .any(|m| m.met_visibility() == Visibility::Public)
+            {
+                Visibility::Public
+            } else if rows
+                .iter()
+                .any(|m| m.met_visibility() == Visibility::Protected)
+            {
+                Visibility::Protected
+            } else {
+                Visibility::Private
+            };
+            return Some((visibility, public_name(owner).to_string()));
+        }
+        None
     }
 
     /// What `super` in `owner`'s `name` runs, for a receiver of type `fqn`:

@@ -11,6 +11,7 @@ is the short version an agent loads; this is where the detail lives.
 | `status: resolved`, exit 0 | no competitor is known. |
 | `status: ambiguous`, exit 0 | a competitor is known: the pick is first, the others are `candidates`. |
 | `status: residue`, exit 1 | trekr looked. The receiver is genuinely undetermined — ranked `candidates` say what it might be, each with a `why`. |
+| `status: refused`, exit 0 | the lookup finds the method, and Ruby refuses the call for its visibility: a private method on an explicit receiver, a protected one where `self` is no kind of its owner. `definition` is the method; `reason` says why, and names the class's `method_missing` that takes the call when there is one. |
 | `status: residue`, `reason: "no name at this position"`, exit 1 | `--def` on a line with no name on it (blank, a comment, only punctuation). |
 | `status: no_such_method`, exit 1 | `'Owner#name'`: the owner resolved and nothing in its ancestors defines the name — `reason` says so, and nothing is listed. `--refs` adds a `hint` (`trekr --refs name`) for every call site of the name, unnarrowed. A chain with an unindexed ancestor is `residue` instead, naming it; an owner trekr cannot find at all is `residue` with the same `hint`. |
 | exit 1, "no mention of …" | indexed, and the name really is not there. |
@@ -21,7 +22,7 @@ is the short version an agent loads; this is where the detail lives.
 
 | exit | means | do |
 | --- | --- | --- |
-| `0` | an answer (`resolved` or `ambiguous`, something listed) | read it |
+| `0` | an answer (`resolved`, `ambiguous` or `refused`, something listed) | read it |
 | `1` | nothing found: `no_such_method` (certain), `residue` (it names what it could not see), no mention | read `reason`/`candidates` |
 | `2` | `incomplete`; with `--no-index`, `not_indexed` or a miss while `warming` | run the `hint`, ask again |
 | `64` | `usage`: the command line is wrong | fix the command; a retry won't help |
@@ -87,7 +88,8 @@ line: the rest of the `--json` answer (`counts`, `summary`, `status`…) and
 They answer different questions; read them separately.
 
 - **`status`** — is a competitor *known*? `resolved`: no. `ambiguous`: yes.
-  `residue`: the receiver is undetermined.
+  `residue`: the receiver is undetermined. `refused`: Ruby will not run the
+  method found, for its visibility (DEC-913).
 - **`confidence`** — the share of the evidence that agrees. A local whose
   read three writes can reach — two `Foo.new`, one from an untyped call — is
   `resolved` at 0.67: nothing contradicts `Foo`, but not everything says it.

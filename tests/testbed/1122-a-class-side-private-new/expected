@@ -1,10 +1,13 @@
 # `private_class_method :new` makes the `new` a class inherits private on
 # it and its subclasses, and `include Singleton` does the same to `new`
-# and `allocate`. trekr answered each call resolved.
-def app.rb:26:8 status=resolved
-def app.rb:27:5 status=resolved
+# and `allocate`. trekr answered each call resolved. `public_class_method`
+# makes it public again, and the class's own bare `new` is no explicit
+# receiver; `self.class.new` is.
+def app.rb:26:8 status=refused reason=private
+def app.rb:27:5 status=refused
+def app.rb:30:8 status=refused
+def app.rb:31:8 status=refused
+def app.rb:11:16 status=refused
 def app.rb:28:8 status=resolved
-def app.rb:30:8 status=resolved
-def app.rb:31:8 status=resolved
 def app.rb:7:5 status=resolved
-def app.rb:11:16 status=resolved
+def app.rb:32:8 status=resolved owner=Singleton::SingletonClassMethods

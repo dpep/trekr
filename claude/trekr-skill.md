@@ -67,6 +67,7 @@ Branch on `status` and the exit code. **No results is not the same as broken.**
 | --- | --- | --- |
 | `resolved`, 0 | no competitor known | read it |
 | `ambiguous`, 0 | competitors known: the pick is first, the rest are `candidates` | weigh them |
+| `refused`, 0 | the method found is private (or protected) and Ruby refuses this call to it; `reason` says why | the call raises, or goes to `method_missing` |
 | `residue`, 1 | receiver genuinely undetermined; ranked `candidates` each carry a `why` | an honest "can't tell", not a failure |
 | `residue`, `reason: "no name at this position"`, 1 | `--def` on a blank line, comment, or punctuation | pick another position |
 | `no_such_method`, 1 | the owner resolved; nothing in its ancestors defines the name | certain. `--refs` adds a `hint` for the unnarrowed view |

@@ -19753,3 +19753,50 @@ it: `self_is` adds the module itself to the holders, so `--dead` lowers
 
 **Checked** by `fuzz_mixins.py` seeds 1 and 2 × 200 programs: wrong count
 unchanged (41, 37); it does not probe a module's body.
+## DEC-913 — A call Ruby refuses for its visibility says so
+
+**Decided.** Ruby refuses a private method an explicit receiver calls, and
+a protected one where `self` is no kind of its owner: the call raises
+`NoMethodError`, or goes to the receiver's `method_missing`. `--def`
+answered such a call `resolved`, as if it ran. It now answers
+`status: refused`: the method the lookup finds is still the `definition`,
+`reason` says why Ruby refuses it (and names the `method_missing` a class
+writes, which takes the call), and `confidence` is the receiver's, as for
+`resolved`. It exits 0, as an answer that names a definition does; hover
+says the reason. `self.x` (and `self.x =`) is no explicit receiver, nor is
+a symbol a `send` or a macro is handed.
+
+**Why a status, not a field.** `status` is what a caller branches on, and
+none of the others fits: `resolved` says the call runs the method, and
+`no_such_method` that nothing defines it. A flag beside `resolved` is read
+by nobody who branches on `status`.
+
+**Visibility is the entry Ruby finds** (`Tree::visibility_at`): the first
+owner in the receiver's lookup chain with a definition of the name or a
+visibility asserted of it. A subclass's `public :x` makes the private `x`
+it inherits public on it, and `private :x` a public one private;
+`private_class_method :new` (now a row, store v88) makes `new` private on
+the class and its subclasses, and a Singleton's hook does to `new` and
+`allocate`. One owner's rows that disagree were written in files the index
+cannot order, so a public one wins: a call that may run is not refused. A
+`def` in a block at the top level is taken as public, since a block Rails
+runs on a class (`on_load`, `Class.new`) makes it public there.
+
+**Protected** asks DEC-903's `self_is`: refused only when no class `self`
+may be is a kind of the owner — counting a subclass that includes a
+module owner, which `self` may also be. A class side is a kind of what its
+chain holds as instance methods (Class, Module, Object, Kernel). Where the
+index cannot say what `self` is, it may be.
+
+**Evidence, not a guess.** A receiver typed from its name
+(`receiver_name`) has to answer the call, and a private method does not
+answer an explicit receiver, so `widget.tally` against a private
+`Widget#tally` is no guess of Widget: it falls to residue. Any other
+rung's type refuses with that type's confidence, `ambiguous` competitors
+kept as candidates.
+
+**Not modelled:** `public_send(:x)` and `&:x` refuse a private `x` and
+are answered as a `send`'s symbol is; `respond_to?` and `method` never
+call it.
+
+Testbed 1120–1125.

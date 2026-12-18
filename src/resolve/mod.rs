@@ -18,6 +18,7 @@ mod rabl;
 pub(crate) mod refs;
 pub(crate) mod self_is;
 pub(crate) mod views;
+pub(crate) mod visibility;
 
 /// The class a RABL template's `self` is (DEC-526).
 pub(crate) const RABL_ENGINE: &str = rabl::ENGINE;
@@ -273,6 +274,13 @@ pub(crate) fn signatures_of_def(tree: &Tree, def: &crate::core::Def) -> Vec<Meth
 }
 
 fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer {
+    call_on(tree, facts, call, path, true)
+}
+
+/// `call_at`, asking whether Ruby refuses the call for the method's
+/// visibility only when `called`: a symbol names a method, which a `send`
+/// runs whatever its visibility (DEC-913).
+fn call_on(tree: &Tree, facts: &Facts, call: &Call, path: &str, called: bool) -> MethodAnswer {
     if let Some(member) = example_member(tree, facts, call, path) {
         return member_answer(tree, call, member, path);
     }
@@ -294,7 +302,26 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
             {
                 return predicate_answer(tree, facts, call, predicate, path);
             }
-            match lookup_on(tree, call, &receiver, loaded)
+            let landed = lookup_on(tree, call, &receiver, loaded);
+            // Asked of what the call finds, before `new` is read as the
+            // `initialize` it runs.
+            let refusal = landed.as_ref().filter(|_| called).and_then(|_| {
+                visibility::refusal(tree, facts, call, &receiver.fqn, receiver.singleton)
+            });
+            let refused = |mut answer: MethodAnswer| {
+                if let Some(refusal) = refusal {
+                    answer.status = Status::Refused;
+                    answer.reason = Some(visibility::reason(
+                        tree,
+                        call,
+                        &receiver.fqn,
+                        receiver.singleton,
+                        refusal,
+                    ));
+                }
+                answer
+            };
+            match landed
                 .map(|found| initialize_for(tree, call, &receiver, &found).unwrap_or(found))
                 .or_else(|| constructed_without_core(tree, call, &receiver))
             {
@@ -302,7 +329,7 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
                     if let Some(answer) =
                         through_delegate(tree, call, &receiver, &found, loaded) =>
                 {
-                    answer
+                    refused(answer)
                 }
                 Some(found) => {
                     // A method Tapioca generated has no source of its own. Send
@@ -347,7 +374,7 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
                         true => self_overrides(tree, &receiver, &found, loaded),
                         false => Vec::new(),
                     };
-                    MethodAnswer {
+                    refused(MethodAnswer {
                         status: if receiver.ambiguous || !overrides.is_empty() {
                             Status::Ambiguous
                         } else {
@@ -391,7 +418,7 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
                             Vec::new()
                         },
                         reason: None,
-                    }
+                    })
                 }
                 // A name declared with conflicting superclasses, asked about
                 // from a file equally near two of them (DEC-072).
@@ -1035,7 +1062,7 @@ fn symbol_answer(
     target: &Call,
     path: &str,
 ) -> MethodAnswer {
-    let answer = call_at(tree, facts, target, path);
+    let answer = call_on(tree, facts, target, path, false);
     if answer.status == Status::Residue {
         let why = answer.reason.clone().unwrap_or_default();
         return MethodAnswer {
@@ -2573,8 +2600,15 @@ fn from_receiver_name(tree: &Tree, call: &Call, path: &str) -> Option<Receiver> 
     if fqn == "Object" || tree.inherits("Object", &fqn) {
         return None;
     }
-    // (2) it has to actually answer the call.
+    // (2) it has to actually answer the call, which a private method does
+    // not on an explicit receiver (DEC-913).
     tree.lookup(&fqn, false, &call.name)?;
+    if tree
+        .visibility_at(&fqn, false, &call.name)
+        .is_some_and(|(visibility, _)| visibility == Visibility::Private)
+    {
+        return None;
+    }
     // (3) a competing reading in the enclosing scope disqualifies the guess —
     // one the receiver could be, which a private method is not: an explicit
     // receiver cannot call it. Core's `Kernel#autoload?` is no reading of

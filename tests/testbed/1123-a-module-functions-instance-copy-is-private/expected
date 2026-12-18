@@ -2,5 +2,5 @@
 # raises, and trekr answered it resolved. The module's own copy is public.
 def app.rb:11:5 status=resolved owner=Util via=self
 def app.rb:16:6 status=resolved owner=Util via=const
-def app.rb:12:14 status=resolved owner=Util
+def app.rb:12:14 status=refused owner=Util
 refs Util#helper confirmed=2 excluded=1

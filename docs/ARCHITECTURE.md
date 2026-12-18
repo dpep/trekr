@@ -495,6 +495,15 @@ explicit receiver's only where a site makes it public: a top-level
 is written (DEC-870), and a call in a module's own `def self.x` runs on the
 module (DEC-872).
 
+**A call Ruby refuses for its visibility is `refused`** (DEC-913,
+`resolve::visibility`): the method its lookup finds is private and the
+receiver is written and not `self`, or protected and `self` is no kind of
+its owner (`self_is`). Visibility is the entry Ruby finds first
+(`Tree::visibility_at`): a subclass's `public :x` or `private :x` over an
+inherited `x`, `private_class_method :new`, a Singleton's `new`. A symbol a
+`send` is handed is no call, and a `receiver_name` guess that lands on a
+private method is no guess.
+
 Two things a naive implementation gets wrong here:
 
 - **A bare call in a class body dispatches on the class.** `validates :name`,

@@ -648,6 +648,7 @@ pub(super) fn note_uncertain(answer: &crate::resolve::MethodAnswer) {
         Status::Resolved => "low confidence",
         Status::Ambiguous => "ambiguous",
         Status::Residue => "residue",
+        Status::Refused => "refused",
     };
     let typed = answer
         .receiver_type
@@ -1969,7 +1970,7 @@ pub(super) fn landed(
     let named = tree.named(name);
 
     let site = match answer.status {
-        Status::Resolved | Status::Ambiguous => answer.sites.first().cloned(),
+        Status::Resolved | Status::Ambiguous | Status::Refused => answer.sites.first().cloned(),
         Status::Residue => None,
     };
     let Some(crate::resolve::MethodSite { site, method }) = site else {
@@ -1979,6 +1980,8 @@ pub(super) fn landed(
         .filter(|method| method.name == *name)
         .map(|method| method.singleton);
     let caveat = match answer.status {
+        // What runs instead is the refusal, which the reason says (DEC-913).
+        Status::Refused => answer.reason.map(|reason| format!("{reason}.")),
         _ if answer.resolved_via.as_deref() == Some("route") => {
             answer.reason.map(|reason| format!("{reason}."))
         }

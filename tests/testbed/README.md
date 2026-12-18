@@ -49,7 +49,7 @@ symbols app.rb   Widget,save,Job,run
 
 | key | is |
 | --- | -- |
-| `status` | `resolved`, `ambiguous`, or `residue` |
+| `status` | `resolved`, `ambiguous`, `refused`, or `residue` |
 | `owner` | the class or module the method was found in |
 | `via` | `resolved_via` — the rung that typed the receiver |
 | `name` | the name at that position |

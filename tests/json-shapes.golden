@@ -201,7 +201,7 @@
 --def $.snapped_to.alternatives[].name: string
 --def $.snapped_to.col: int
 --def $.snapped_to.name: string
---def $.status: string {ambiguous,residue,resolved}
+--def $.status: string {ambiguous,refused,residue,resolved}
 --def $.under: string {call,constant,definition,require,symbol,template,variable}
 --def $.unresolved_ancestors: array
 --def $.unresolved_ancestors[]: string
