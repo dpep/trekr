@@ -17,6 +17,10 @@
 
 ### Changed
 
+- **The store is 6–7 % smaller**: which files call a name is kept in one
+  structure where it was two (discourse with its gems 129.5 → 120.7 MB,
+  rails 76.9 → 72.6 MB). The store format changed, so the index is rebuilt
+  on the first run.
 - **Resolving a constant allocates less**: `--def` on a call on `self` in
   a module or concern takes 11–13 % fewer instructions on rails,
   discourse and a 32k-class app, and on an implicit call in rails 11 %

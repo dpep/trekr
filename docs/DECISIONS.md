@@ -13,7 +13,7 @@ belongs to:
 
 | area | DEC- |
 | --- | --- |
-| Store and schema | 001, 002, 003, 004, 005, 006, 009, 012, 013, 026, 042, 051, 057, 058, 061, 079, 190, 191, 193, 234, 300, 622, 650, 651, 873, 878, 882 |
+| Store and schema | 001, 002, 003, 004, 005, 006, 009, 012, 013, 026, 042, 051, 057, 058, 061, 079, 190, 191, 193, 234, 300, 622, 650, 651, 873, 878, 882, 923 |
 | Indexing and freshness | 014, 035, 041, 043, 046, 047, 048, 049, 055, 066, 139, 171, 195, 232, 320, 400, 500, 501, 512, 884 |
 | Extraction: macros, made methods, schema | 022, 033, 069, 070, 085, 086, 094, 110, 111, 130, 131, 132, 160, 161, 162, 163, 164, 212, 310, 312, 480, 561, 643, 645, 710, 711, 712, 740, 741, 883 |
 | Tree: namespace, ancestry, snapshots | 007, 025, 054, 060, 065, 072, 075, 097, 098, 099, 100, 101, 102, 103, 104, 105, 138, 192, 194, 200, 201, 202, 203, 210, 231, 235, 241, 251, 252, 313, 560, 647, 648, 653, 761, 790, 840, 841, 871, 885, 886, 899, 901, 903 |
@@ -20078,3 +20078,51 @@ Files, includers + extenders (snapshot): graphql 0.27 + 0.11 MB (2.2), rails
 The 32k app's includers are mostly Object, Kernel and BasicObject listed for
 every class; listing those as `every` on the instance side too would halve
 it, and is not done.
+
+## DEC-923 — `call_name` is keyed by blob and name, with no rowid
+
+**Decided.** `call_name` is `WITHOUT ROWID` with `PRIMARY KEY (blob_id,
+name)`, and `call_name_blob` is gone: the key is the blob index, and a
+posting list has one row per name per blob by construction. Store version
+91. A load appends in key order, since blob ids rise and each blob's names
+come sorted, so the table packs as tightly as the rowid one did.
+
+**Measured** (`script/resources.py --tables`, fresh stores, before → after):
+discourse + its gems 129.5 → 120.7 MB (−6.8 %: `call_name_name` 12.1 →
+9.8, `call_name_blob`'s 6.4 gone, the table 13.1 → 12.8), rails 76.9 →
+72.6 MB, graphql 29.6 → 27.7 MB. A cold index 1–3 % fewer instructions;
+every query within ±3 % (run-to-run spread is that wide on `--refs`), with
+identical output.
+
+**Where the rest of the store goes** (discourse, 129.5 MB before): `def`
+27.6 MB, `const_ref` 25.5, `call_name` and its two indexes 31.5,
+`const_ref_name` 9.2, `const_ref_leaf` 7.7, `def_name` 7.3, the blob
+indexes of `const_ref` and `def` 8.0, `body_call` 2.9, `ancestry` 1.8.
+Page size 4 K, `auto_vacuum` incremental, no free pages after an index.
+`--gc` returns a collected blob's pages to the free list once it has been
+unmapped past the retention and an hour (DEC-651); the file shrinks when
+the background cleanup finds 32 MB to give back (DEC-650).
+
+**Measured and not taken** (each table rebuilt by SQL from the discourse
+store, in blob order, sizes of facts and their indexes, base 123.1 MB):
+- **`WITHOUT ROWID` keyed `(blob_id, seq)` on `def`, `const_ref`,
+  `ancestry` and `body_call` too**: 113.0 MB, of which `call_name` is 8.9
+  of the 10.1 saved. The others' blob indexes go, but the tables grow
+  about 10 % (`def` 27.6 → 30.6, `const_ref` 25.5 → 28.2), because an
+  index b-tree carries whole rows in its interior pages, and their name
+  indexes grow by the wider key.
+- **One `const_ref` index on `(leaf, name)` for both lookups**: 13.6 MB
+  against 16.9 for the two, 3.3 MB (2.5 %) for rewriting two query paths.
+  Not worth it alone.
+- **Interning `nesting`** (a `nesting(id, text UNIQUE)` table, an integer
+  in `def`, `const_ref` and `body_call`): 108.9 MB, −14 MB (11 %), and
+  96.8 MB with `call_name` as above. `const_ref.nesting` alone is 12.9 MB
+  of discourse's store (40.8k distinct stacks over 0.78 M rows). It is the
+  largest win left, and it is a lane of its own: every reader of those
+  columns joins, the writer keeps a text → id map, `--gc` has to sweep
+  stacks nothing names, and the extraction golden must read the text back
+  or its hashes would depend on insertion order across files.
+
+**Reverses if** a query is measured to need the rowid order of
+`call_name`, or reads `calls`/`symbols` by name often enough that the
+primary-key seek shows.

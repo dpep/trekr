@@ -18,7 +18,7 @@
 ///
 /// The one exception is a table in [`OPTIONAL`]: nothing reads it to answer, so
 /// a store without it is still this version's (DEC-300).
-pub(crate) const VERSION: i64 = 90;
+pub(crate) const VERSION: i64 = 91;
 
 /// The current schema, applied whole to a fresh database. Migrations below
 /// bring an older one up to it; this block is never replayed through them.
@@ -95,12 +95,14 @@ CREATE TABLE const_ref (
 -- Every question about a call site reparses its file — the receiver ladder
 -- needs the file's assignments (DEC-012), and an edit since the index must
 -- still count — so the index only has to say which files to read (DEC-193).
+-- Clustered by blob, which a load appends in order and a delete reads.
 CREATE TABLE call_name (
   blob_id INTEGER NOT NULL REFERENCES blob(id) ON DELETE CASCADE,
   name    TEXT    NOT NULL,
   calls   INTEGER NOT NULL,               -- call sites of `name` in the blob
-  symbols INTEGER NOT NULL                -- of which a symbol naming the method
-);
+  symbols INTEGER NOT NULL,               -- of which a symbol naming the method
+  PRIMARY KEY (blob_id, name)
+) WITHOUT ROWID;
 
 -- A class or module body's call on itself, outside any method, with its
 -- positional arguments where each is a literal name ('' otherwise), joined by
@@ -244,7 +246,6 @@ CREATE INDEX const_ref_name ON const_ref(name);
 CREATE INDEX const_ref_leaf ON const_ref(replace(name, rtrim(name, replace(name, ':', '')), ''));
 CREATE INDEX const_ref_blob ON const_ref(blob_id);
 CREATE INDEX call_name_name ON call_name(name, blob_id);
-CREATE INDEX call_name_blob ON call_name(blob_id);
 CREATE INDEX body_call_name ON body_call(name);
 CREATE INDEX body_call_blob ON body_call(blob_id);
 CREATE INDEX file_blob      ON file(blob_id);
@@ -254,7 +255,7 @@ CREATE INDEX file_blob      ON file(blob_id);
 /// (DEC-057). Each statement is also in `SCHEMA`, and a test holds them equal.
 /// One added at this version reaches an existing store through the
 /// background cleanup (`Store::add_missing_indexes`), not a rebuild.
-pub(crate) const BULK_INDEXES: [(&str, &str); 10] = [
+pub(crate) const BULK_INDEXES: [(&str, &str); 9] = [
     ("def_name", "CREATE INDEX def_name       ON def(name);"),
     ("def_blob", "CREATE INDEX def_blob       ON def(blob_id);"),
     (
@@ -276,10 +277,6 @@ pub(crate) const BULK_INDEXES: [(&str, &str); 10] = [
     (
         "call_name_name",
         "CREATE INDEX call_name_name ON call_name(name, blob_id);",
-    ),
-    (
-        "call_name_blob",
-        "CREATE INDEX call_name_blob ON call_name(blob_id);",
     ),
     (
         "body_call_name",
