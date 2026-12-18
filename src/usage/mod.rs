@@ -110,6 +110,18 @@ impl Outcome {
     }
 }
 
+/// An outcome that turned the call away before any work: the command line,
+/// or a path it named, was wrong — the failures that exit 64 or 66. Not a
+/// use of the feature, so `--usage` shows them apart (DEC-931).
+pub(crate) fn rejected(outcome: &str) -> bool {
+    use crate::failure::Failure;
+    outcome.strip_prefix("error:").is_some_and(|kind| {
+        [Failure::Usage, Failure::NotFound, Failure::NotARepo]
+            .iter()
+            .any(|f| f.as_str() == kind)
+    })
+}
+
 /// Below this, a resolved answer counts as `Uncertain`: it is the point where
 /// half the evidence disagrees (DEC-063).
 pub(crate) const LOW_CONFIDENCE: f64 = 0.5;
@@ -301,6 +313,8 @@ pub(crate) struct Row {
     pub(crate) flags: String,
     pub(crate) origin: String,
     pub(crate) outcome: String,
+    /// The outcome is a rejection (`rejected`); derived, not stored.
+    pub(crate) rejected: bool,
     pub(crate) latency: String,
     pub(crate) cold: bool,
     /// The trekr that counted it; '' for a row from before versions were kept.
@@ -323,13 +337,15 @@ pub(crate) fn read(path: &std::path::Path, days: Option<u32>) -> rusqlite::Resul
           ORDER BY day DESC, surface, count DESC, feature, flags, origin, outcome, latency, cold, version",
     )?;
     stmt.query_map(params![since], |r| {
+        let outcome: String = r.get(5)?;
         Ok(Row {
             day: r.get(0)?,
             surface: r.get(1)?,
             feature: r.get(2)?,
             flags: r.get(3)?,
             origin: r.get(4)?,
-            outcome: r.get(5)?,
+            rejected: rejected(&outcome),
+            outcome,
             latency: r.get(6)?,
             cold: r.get(7)?,
             version: r.get(8)?,
@@ -438,6 +454,22 @@ mod tests {
         let rows = read(&path, None).unwrap();
         assert_eq!(rows.len(), 2, "a versioned count is a row of its own");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_wrong_command_or_path_is_rejected_and_a_failure_of_trekrs_is_not() {
+        for kind in ["usage", "not_found", "not_a_repo"] {
+            assert!(rejected(&format!("error:{kind}")), "{kind}");
+        }
+        for outcome in [
+            "error:internal",
+            "error:git",
+            "hit",
+            "empty",
+            "error:params",
+        ] {
+            assert!(!rejected(outcome), "{outcome}");
+        }
     }
 
     #[test]

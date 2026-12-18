@@ -20230,3 +20230,17 @@ files under `~/.rbenv`, in no git checkout, and the script, run without
 `TREKR_DB`, counted every refusal into the real usage file. The binaries
 were copies out of `target/`, so the rows even say a release made them. A
 count is a use; a measurement is not one.
+
+**And `--usage` shows a rejected call apart.** A call whose outcome is
+`error:usage`, `error:not_found` or `error:not_a_repo` — the command line,
+or a path it named, was wrong; exit 64 or 66 — never reached the feature.
+The summary gives it a `rejected` column, outside `uses`, the latency
+buckets and the flags, and a line naming those outcomes and their callers;
+`--json` rows carry `rejected`. Classified when read, not when written, so
+rows already kept — those 12,244 included — are shown apart without being
+rewritten. trekr's own failures (`git`, `internal`, `database`, `io`) stay
+in `error`: they are the feature failing, not the caller.
+
+Tests: `a_script_that_runs_trekr_keeps_out_of_the_usage_counts`,
+`usage_shows_a_rejected_call_apart_from_the_uses`,
+`a_rejected_call_is_counted_apart_from_the_uses`.

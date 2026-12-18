@@ -1147,7 +1147,10 @@ No query text, path, or repository name is stored. The CLI counts in `run()`
 after the command's output is written; the LSP after the response is sent.
 Rows older than 90 days are pruned on write. `--usage` folds the rows into one
 line per feature, then the flags and the versions counted; `--json`/`--ndjson`
-emit the rows themselves.
+emit the rows themselves. A call rejected before any work — `error:usage`,
+`error:not_found`, `error:not_a_repo`, the failures that exit 64 or 66 — is a
+column of its own, outside the uses, their latency and their flags, so a
+caller misfiring at volume cannot pass for demand (DEC-931).
 
 ## LSP front
 

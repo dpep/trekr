@@ -41,6 +41,11 @@
 - **Extraction shares each scope stack among the calls written in it**:
   a first index takes 2–5 % fewer instructions, and `--refs` and `--dead`,
   which re-read their files, about 2 % fewer.
+- **`--usage` counts a rejected call apart from the uses**: a call turned
+  away before any work — a wrong command line, a missing path, a file in no
+  git checkout — has its own `rejected` column, outside `uses`, latency and
+  flags, and `--json` rows carry `rejected: true`. Rows already kept are
+  shown this way too.
 - **`--dead` spends less CPU on a scope that defines an `initialize`**:
   about a fifth fewer instructions on rails' associations and discourse's
   models, with the same answer.

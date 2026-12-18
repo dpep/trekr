@@ -3496,7 +3496,9 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
 
     #[derive(Default)]
     struct Feature {
+        /// Calls that reached the feature; `rejected` ones never did.
         uses: i64,
+        rejected: i64,
         outcomes: BTreeMap<String, i64>,
         /// Warm latency buckets; an LSP session's first request is kept apart
         /// because it measures the disk and a tree build, not the engine.
@@ -3507,6 +3509,9 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
     let mut features: BTreeMap<(String, String), Feature> = BTreeMap::new();
     let mut flags: BTreeMap<String, i64> = BTreeMap::new();
     let mut versions: BTreeMap<String, i64> = BTreeMap::new();
+    // Per surface: why calls were turned away, and who sent them.
+    let mut rejections: BTreeMap<(String, String), i64> = BTreeMap::new();
+    let mut rejecters: BTreeMap<(String, String), i64> = BTreeMap::new();
     for row in rows {
         let version = match row.version.as_str() {
             "" => "unrecorded",
@@ -3516,6 +3521,16 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
         let f = features
             .entry((row.surface.clone(), row.feature.clone()))
             .or_default();
+        if row.rejected {
+            f.rejected += row.count;
+            *rejections
+                .entry((row.surface.clone(), row.outcome.clone()))
+                .or_default() += row.count;
+            *rejecters
+                .entry((row.surface.clone(), row.origin.clone()))
+                .or_default() += row.count;
+            continue;
+        }
         f.uses += row.count;
         *f.outcomes.entry(row.outcome.clone()).or_default() += row.count;
         *f.callers.entry(row.origin.clone()).or_default() += row.count;
@@ -3567,11 +3582,15 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
         if shown.is_empty() && !lifecycle {
             continue;
         }
-        shown.sort_by(|a, b| b.1.uses.cmp(&a.1.uses).then_with(|| a.0.cmp(b.0)));
+        shown.sort_by(|a, b| {
+            (b.1.uses, b.1.rejected)
+                .cmp(&(a.1.uses, a.1.rejected))
+                .then_with(|| a.0.cmp(b.0))
+        });
         let _ = writeln!(
             text,
-            "\n{:<22}{:>6}{:>6}{:>8}{:>7}{:>7}  {:<8}{:<8}callers",
-            title, "uses", "hit", "unsure", "empty", "error", "median", "p90"
+            "\n{:<22}{:>6}{:>6}{:>8}{:>7}{:>7}{:>9}  {:<8}{:<8}callers",
+            title, "uses", "hit", "unsure", "empty", "error", "rejected", "median", "p90"
         );
         for (name, f) in &shown {
             let hit = count(f, "hit");
@@ -3579,13 +3598,14 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
             let empty = count(f, "empty");
             let _ = writeln!(
                 text,
-                "{:<22}{:>6}{:>6}{:>8}{:>7}{:>7}  {:<8}{:<8}{}",
+                "{:<22}{:>6}{:>6}{:>8}{:>7}{:>7}{:>9}  {:<8}{:<8}{}",
                 name,
                 f.uses,
                 hit,
                 unsure,
                 empty,
                 f.uses - hit - unsure - empty,
+                f.rejected,
                 bucket_at(&f.latency, 0.5),
                 bucket_at(&f.latency, 0.9),
                 ranked(&f.callers),
@@ -3608,6 +3628,22 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
             failures.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
             let list: Vec<String> = failures.iter().map(|(k, v)| format!("{k} {v}")).collect();
             let _ = writeln!(text, "  errors: {}", list.join(" · "));
+        }
+        let of_surface = |counts: &BTreeMap<(String, String), i64>| -> BTreeMap<String, i64> {
+            counts
+                .iter()
+                .filter(|((s, _), _)| s == surface)
+                .map(|((_, k), n)| (k.clone(), *n))
+                .collect()
+        };
+        let rejected = of_surface(&rejections);
+        if !rejected.is_empty() {
+            let _ = writeln!(
+                text,
+                "  rejected, a wrong command or a path in no checkout: {}; from {}",
+                ranked(&rejected),
+                ranked(&of_surface(&rejecters)),
+            );
         }
         if surface == "lsp" {
             let mut cold: BTreeMap<String, i64> = BTreeMap::new();
@@ -3787,6 +3823,7 @@ mod tests {
             flags: String::new(),
             origin: "vscode".into(),
             outcome: "hit".into(),
+            rejected: false,
             latency: String::new(),
             cold: false,
             version: String::new(),
@@ -3795,6 +3832,44 @@ mod tests {
         let text = usage_text(&[row("session")], None);
         assert!(text.contains("editor (--lsp)"), "{text}");
         assert!(text.contains("sessions 2"), "{text}");
+    }
+
+    /// A call turned away before any work is no use of the feature: its own
+    /// column, out of `uses`, the latency and the flags.
+    #[test]
+    fn a_rejected_call_is_counted_apart_from_the_uses() {
+        let row = |outcome: &str, flags: &str, count| crate::usage::Row {
+            day: "2026-01-01".into(),
+            surface: "cli".into(),
+            feature: "def".into(),
+            flags: flags.into(),
+            origin: "claude-code".into(),
+            outcome: outcome.into(),
+            rejected: crate::usage::rejected(outcome),
+            latency: "<10ms".into(),
+            cold: false,
+            version: String::new(),
+            count,
+        };
+        let text = usage_text(
+            &[
+                row("hit", "", 2),
+                row("error:internal", "", 1),
+                row("error:not_a_repo", "json", 5),
+            ],
+            None,
+        );
+        let line = format!(
+            "{:<22}{:>6}{:>6}{:>8}{:>7}{:>7}{:>9}",
+            "def", 3, 2, 0, 0, 1, 5
+        );
+        assert!(text.contains(&line), "{text}");
+        assert!(text.contains("errors: error:internal 1\n"), "{text}");
+        assert!(
+            text.contains("rejected, a wrong command or a path in no checkout: error:not_a_repo 5; from claude-code 5"),
+            "{text}"
+        );
+        assert!(!text.contains("def json"), "{text}");
     }
 
     #[test]
@@ -3806,6 +3881,7 @@ mod tests {
             flags: String::new(),
             origin: "human".into(),
             outcome: "hit".into(),
+            rejected: false,
             latency: String::new(),
             cold: false,
             version: version.into(),

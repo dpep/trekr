@@ -2759,6 +2759,49 @@ fn usage_tells_modes_and_knobs_apart_and_records_the_version() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A call turned away before any work — here, a file in no checkout — is
+/// counted, and shown apart from the uses, so a script that misfires at
+/// volume cannot pass for demand (DEC-931).
+#[test]
+fn usage_shows_a_rejected_call_apart_from_the_uses() {
+    let (dir, db) = ruby_scratch("usage-rejected");
+    repo(&dir);
+    let (plain, _) = ruby_scratch("usage-rejected-plain");
+    fs::write(plain.join("loose.rb"), "puts 1\n").unwrap();
+    let agent = [("CLAUDECODE", "1")];
+    trekr(&db, &dir, &["--index"]);
+    let answered = trekr_env(&db, &dir, &["--def", "widget.rb:7:5", "--json"], &agent);
+    assert!(answered.status.success(), "{answered:?}");
+    let refused = trekr_env(&db, &plain, &["--def", "loose.rb:1:1", "--json"], &agent);
+    assert_eq!(refused.status.code(), Some(66), "{refused:?}");
+
+    let rows = json(&trekr(&db, &dir, &["--usage", "--json"]));
+    let def = |outcome: &str| {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["feature"] == "def" && r["outcome"] == outcome)
+            .unwrap_or_else(|| panic!("no def/{outcome} row in {rows}"))
+            .clone()
+    };
+    assert_eq!(def("error:not_a_repo")["rejected"], true, "{rows}");
+    assert_eq!(def("hit")["rejected"], false, "{rows}");
+
+    let summary = stdout(&trekr(&db, &dir, &["--usage"]));
+    let line = summary
+        .lines()
+        .find(|l| l.starts_with("def "))
+        .unwrap_or_else(|| panic!("{summary}"));
+    let columns: Vec<&str> = line.split_whitespace().take(7).collect();
+    assert_eq!(columns, ["def", "1", "1", "0", "0", "0", "1"], "{summary}");
+    assert!(
+        summary.contains("rejected, a wrong command or a path in no checkout: error:not_a_repo 1; from claude-code 1"),
+        "{summary}"
+    );
+    let _ = fs::remove_dir_all(&dir);
+    let _ = fs::remove_dir_all(&plain);
+}
+
 /// A whole question whose index finished its rows before the query first
 /// looked still waits for that index to prepare the tree, and maps it,
 /// rather than assembling a second copy itself — which the usage row said

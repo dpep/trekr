@@ -989,7 +989,10 @@ by the retention (DEC-651). Its fields:
 day and combination: `day`, `surface` (`cli` or `lsp`), `feature` (the
 command or LSP operation), `flags` (the knobs reached for, never their
 values), `origin` (who called), `outcome` (`hit`, `uncertain`, `empty`,
-`not-indexed`, `cancelled`, `error:<kind>`), `latency` (a decade bucket,
+`not-indexed`, `cancelled`, `error:<kind>`), `rejected` (the outcome is
+`error:usage`, `error:not_found` or `error:not_a_repo`: the call was turned
+away before any work, and the summary counts it apart from the uses),
+`latency` (a decade bucket,
 `<1ms` … `10s+`), `cold` (an LSP session's first request), `version` (the
 counting trekr's, `+dev` for a cargo build, `""` for older rows) and
 `count`; none, exit 1. [ARCHITECTURE](ARCHITECTURE.md#usage-counts) says what each
