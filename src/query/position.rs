@@ -107,6 +107,30 @@ pub(crate) fn name_span(def: &Def, line: Option<&[u8]>) -> Option<(Pos, usize)> 
     })
 }
 
+/// How long the call of `name` written at `col` of `line` is, when what is
+/// written there is that name as a whole token: the name, a setter's without
+/// its `=` (`self.size = 3`), a unary operator's without its `@` (`-x`).
+/// `None` for anything else — `x[0]`'s `[`, or a span a macro was recorded
+/// at — so a caller never marks text that is not the name.
+pub(crate) fn spelled_len(line: &[u8], col: u32, name: &str) -> Option<usize> {
+    let start = (col as usize).checked_sub(1)?;
+    let rest = line.get(start..)?;
+    if start
+        .checked_sub(1)
+        .is_some_and(|i| ident_byte(line[i]) || matches!(line[i], b'@' | b'$'))
+    {
+        return None;
+    }
+    let unary = name
+        .strip_suffix('@')
+        .filter(|op| matches!(*op, "-" | "+" | "!" | "~"));
+    spellings(name)
+        .into_iter()
+        .chain(unary.map(str::to_string))
+        .find(|spelled| rest.starts_with(spelled.as_bytes()) && ends_token(rest, spelled))
+        .map(|spelled| spelled.len())
+}
+
 /// How a method's name can be written where it is defined.
 fn spellings(name: &str) -> Vec<String> {
     let mut names = vec![name.to_string()];

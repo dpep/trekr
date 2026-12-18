@@ -20556,6 +20556,13 @@ once, 1.8 and 3.9 ms median after), which Go to Definition pays at the same
 spot. Of those positions, keywords and strings included, the spec answered
 5 % before and 23 % after; `user.rb` 38 %.
 
+**A mark spans exactly the name written, or is not made.** A call's is the
+name as written at its position — a setter's without its `=`, a unary
+operator's without its `@` — and a `def`'s is `position::name_span`'s, the
+name, `:name` or `"name"` where it stands as a whole token. What cannot be
+spanned that way (`self[0]`'s `[`, a name a macro generates) is left out,
+never drawn approximately; a caret on it answers `null`.
+
 **Rejected.**
 - **Possible calls, marked as text**: `DocumentHighlightKind::Text` still
   reads as "the same thing" in the editor.

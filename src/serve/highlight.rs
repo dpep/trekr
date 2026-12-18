@@ -1,7 +1,7 @@
 //! Highlight on a method or a constant: its definitions and mentions in this
 //! file that the references rules confirm are the same one (DEC-933,
-//! DEC-934). Only
-//! the file at hand is read; an editor asks on every cursor move.
+//! DEC-934). Only the file at hand is read; an editor asks on every cursor
+//! move. A mark spans exactly the name written there, or is not made.
 //!
 //! `None` wherever the answer would be weaker than the editor's own word
 //! match, which VS Code shows only when the server answers `null`: a call
@@ -9,7 +9,7 @@
 //! member, an index still filling.
 
 use super::convert::LineIndex;
-use super::handlers::{asked_method, site_len, target};
+use super::handlers::{asked_method, target};
 use super::state::Session;
 use crate::core::{Facts, Kind};
 use crate::query::position::{self, Under};
@@ -41,12 +41,17 @@ pub(super) fn highlight(
         return Ok(None);
     };
     let deadline = Instant::now() + BUDGET;
+    let source: Vec<&[u8]> = text.as_bytes().split(|b| *b == b'\n').collect();
+    let file = File {
+        tree,
+        facts,
+        path: &located.relative,
+        source: &source,
+    };
     let marks = match &under {
-        Under::Constant(_) => constant(tree, facts, &under, &located.relative, deadline),
-        Under::Definition(def) if def.kind != Kind::Method => {
-            constant(tree, facts, &under, &located.relative, deadline)
-        }
-        _ => method(tree, facts, &under, &located.relative, deadline),
+        Under::Constant(_) => constant(&file, &under, deadline),
+        Under::Definition(def) if def.kind != Kind::Method => constant(&file, &under, deadline),
+        _ => method(&file, &under, deadline),
     };
     // An answer that does not mark what the cursor is on has placed it
     // somewhere else: the editor's word match is the better answer.
@@ -84,16 +89,57 @@ fn overdue(n: usize, deadline: Instant) -> bool {
 /// A highlight before it is placed: line, byte column, length, kind.
 type Mark = (u32, u32, usize, DocumentHighlightKind);
 
+/// The file a highlight is asked in: its facts, its tree, its lines.
+struct File<'a> {
+    tree: &'a Tree,
+    facts: &'a Facts,
+    path: &'a str,
+    source: &'a [&'a [u8]],
+}
+
+impl File<'_> {
+    fn line(&self, line: u32) -> Option<&[u8]> {
+        let text = *self.source.get((line as usize).checked_sub(1)?)?;
+        Some(text.strip_suffix(b"\r").unwrap_or(text))
+    }
+
+    /// A mark over `name` as written at `line`:`col`, or none when that is
+    /// not what is written there.
+    fn spelled(
+        &self,
+        line: u32,
+        col: u32,
+        name: &str,
+        kind: DocumentHighlightKind,
+    ) -> Option<Mark> {
+        let len = position::spelled_len(self.line(line)?, col, name)?;
+        Some((line, col, len, kind))
+    }
+
+    /// A mark over a definition's name where it is written, or none.
+    fn defined(&self, def: &crate::core::Def) -> Option<Mark> {
+        let at = position::name_pos(def);
+        let (at, len) = position::name_span(def, Some(self.line(at.line)?))?;
+        let mark = (at.line, at.col, len, DocumentHighlightKind::WRITE);
+        match def.kind {
+            Kind::Method => Some(mark),
+            _ => self.spelled(
+                at.line,
+                at.col,
+                last_segment(&def.name),
+                DocumentHighlightKind::WRITE,
+            ),
+        }
+    }
+}
+
 /// The method at `under`: its defs here as writes, the calls here the
 /// references rules confirm as reads. A possible call is left out — a mark
 /// says "this is the same method", and a guess shown that way misleads.
-fn method(
-    tree: &Tree,
-    facts: &Facts,
-    under: &Under,
-    path: &str,
-    deadline: Instant,
-) -> Option<Vec<Mark>> {
+fn method(file: &File, under: &Under, deadline: Instant) -> Option<Vec<Mark>> {
+    let File {
+        tree, facts, path, ..
+    } = *file;
     match under {
         Under::Definition(def) if def.kind == Kind::Method => {
             if crate::resolve::members::is_member(def) {
@@ -112,15 +158,19 @@ fn method(
     let asked = query_refs::target(tree, &query, query.owner.as_deref(), |_| None);
     let confirmed = |call| {
         let reference = query_refs::tier(tree, facts, call, path, &asked, false);
-        (reference.tier == Tier::Confirmed).then(|| {
-            let len = site_len(&reference, &query.name);
-            (
-                reference.line,
-                reference.col,
-                len,
-                DocumentHighlightKind::READ,
-            )
-        })
+        if reference.tier != Tier::Confirmed {
+            return None;
+        }
+        let written = match reference.receiver {
+            "super" => "super",
+            _ => reference.called_as.as_deref().unwrap_or(&query.name),
+        };
+        file.spelled(
+            reference.line,
+            reference.col,
+            written,
+            DocumentHighlightKind::READ,
+        )
     };
 
     let mut marks = Vec::new();
@@ -133,13 +183,7 @@ fn method(
             .iter()
             .any(|site| site.path == path && (site.line, site.col) == (def.pos.line, def.pos.col));
         if def.kind == Kind::Method && (here || same(&query_refs::def_query(tree, def), &query)) {
-            let at = position::name_pos(def);
-            marks.push((
-                at.line,
-                at.col,
-                position::name_len(def),
-                DocumentHighlightKind::WRITE,
-            ));
+            marks.extend(file.defined(def));
         }
     }
     let asked_at = match under {
@@ -164,13 +208,10 @@ fn method(
 /// The class, module or constant at `under`: its definitions here as writes,
 /// and every constant written here that Ruby's lookup places as the same one,
 /// as Find References places them.
-fn constant(
-    tree: &Tree,
-    facts: &Facts,
-    under: &Under,
-    path: &str,
-    deadline: Instant,
-) -> Option<Vec<Mark>> {
+fn constant(file: &File, under: &Under, deadline: Instant) -> Option<Vec<Mark>> {
+    let File {
+        tree, facts, path, ..
+    } = *file;
     let fqn = match under {
         Under::Constant(reference) => {
             query_refs::placed_name(tree, &reference.name, &reference.nesting, path)
@@ -185,8 +226,7 @@ fn constant(
             && last_segment(&def.name) == tail
             && tree.resolve(&def.name, &def.nesting).fqn.as_deref() == Some(fqn.as_str());
         if defines {
-            let at = position::name_pos(def);
-            marks.push((at.line, at.col, tail.len(), DocumentHighlightKind::WRITE));
+            marks.extend(file.defined(def));
         }
     }
     // A common constant is written many times in one nesting: placed once.
@@ -206,7 +246,7 @@ fn constant(
             });
         if names {
             let at = reference.pos;
-            marks.push((at.line, at.col, tail.len(), DocumentHighlightKind::READ));
+            marks.extend(file.spelled(at.line, at.col, tail, DocumentHighlightKind::READ));
         }
     }
     marks.sort_by_key(|&(line, col, ..)| (line, col));

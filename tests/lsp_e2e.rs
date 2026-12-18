@@ -6331,6 +6331,74 @@ fn highlight_on_a_method_marks_its_def_and_confirmed_calls() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// Each mark as `line:text`, the text it spans read from `source`.
+fn marked_text(answer: &serde_json::Value, source: &str) -> Option<Vec<String>> {
+    let lines: Vec<&str> = source.lines().collect();
+    let marks = answer["result"].as_array()?;
+    Some(
+        marks
+            .iter()
+            .map(|h| {
+                let (start, end) = (&h["range"]["start"], &h["range"]["end"]);
+                let line = start["line"].as_u64().unwrap() as usize;
+                let from = start["character"].as_u64().unwrap() as usize;
+                let to = end["character"].as_u64().unwrap() as usize;
+                format!("{}:{}", line + 1, &lines[line][from..to])
+            })
+            .collect(),
+    )
+}
+
+/// A highlight spans exactly the name written: a setter's call without the
+/// space before its `=`, a unary operator's sign, an alias's new name, the
+/// symbol `define_method` is handed. A mark that cannot be made exact — a
+/// `[]` written as `self[0]` — is left out, and on it the answer is `null`
+/// (DEC-933).
+#[test]
+fn highlight_marks_span_exactly_the_name_written() {
+    let source = concat!(
+        "class Box\n",                   // 1
+        "  attr_accessor :count\n",      // 2
+        "  alias older_count count\n",   // 3
+        "  define_method(:dyn) { 1 }\n", // 4
+        "  def -@; self; end\n",         // 5
+        "  def [](i); i; end\n",         // 6
+        "  def go\n",                    // 7
+        "    self.count = 3\n",          // 8
+        "    older_count\n",             // 9
+        "    dyn\n",                     // 10
+        "    -self\n",                   // 11
+        "    self[0]\n",                 // 12
+        "  end\n",                       // 13
+        "end\n",                         // 14
+    );
+    let (dir, mut session) = files_session("highlight-spans", &[("app.rb", source)], "app.rb");
+    let mut at = |line: u32, character: u32| {
+        let answer = ask(
+            &mut session,
+            &dir,
+            "textDocument/documentHighlight",
+            "app.rb",
+            line - 1,
+            character,
+        );
+        marked_text(&answer, source)
+    };
+    let strings = |marks: &[&str]| Some(marks.iter().map(|m| m.to_string()).collect::<Vec<_>>());
+    assert_eq!(at(8, 10), strings(&["2::count", "8:count"]), "a setter");
+    assert_eq!(
+        at(9, 6),
+        strings(&["3:older_count", "9:older_count"]),
+        "an alias"
+    );
+    assert_eq!(at(10, 4), strings(&["4::dyn", "10:dyn"]), "define_method");
+    assert_eq!(at(11, 4), strings(&["5:-@", "11:-"]), "a unary operator");
+    assert_eq!(at(6, 7), strings(&["6:[]"]), "`self[0]` is not marked");
+    assert_eq!(at(12, 8), None, "on `self[0]`'s `[`");
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// Highlight on a class or constant marks its definitions here and every
 /// mention Ruby's lookup places as the same one; a same-named constant of
 /// another scope stays dark (DEC-934). An answer that would not mark the
