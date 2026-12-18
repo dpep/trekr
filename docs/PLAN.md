@@ -362,6 +362,13 @@ From the 0.12.0 freeze hunts (2026-12-18), deferred with their repro:
   a constant committed since the last index reads "no indexed constant".
 - **Editor**: when an unsaved edit deletes the definition's line, Go to
   Definition falls back to the old line number.
+- **Kept holders files (DEC-922), paper cuts from its hunt**: an older trekr
+  sharing the store never collects `*.includers`/`*.extenders`, since its
+  `retire` and `--gc` match only `*.tree` (bounded: two per checkout, and the
+  next new trekr cleans them); two processes on one snapshot key with
+  different placed macro mixins evict each other's file (correct, at the
+  first-query price); `--gc` judges any file in `trekr.trees/` by the stem
+  before its first `.`, whatever its suffix.
 - **Performance: keep macro-mixin and dynamic-marker placement beside the
   snapshot** (DEC-922 left them out): 25 % of a rails `--def`, 17 % of a rails
   module-self miss. `surface` covers body calls since DEC-920; first a test
