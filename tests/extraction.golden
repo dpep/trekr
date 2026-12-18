@@ -405,6 +405,8 @@ ruby tests/testbed/1085-a-class-eval-blocks-mixin-is-looked-up-where-it-is-writt
 ruby tests/testbed/1085-a-class-eval-blocks-mixin-is-looked-up-where-it-is-written/config/initializers/patch.rb 93d4f4e599417371
 ruby tests/testbed/1096-a-route-name-given-later-or-drawn-after-and-or/app/controllers/pages_controller.rb 08113fc08c2247a1
 ruby tests/testbed/1096-a-route-name-given-later-or-drawn-after-and-or/config/routes.rb 005fbd5bb434f0e2
+ruby tests/testbed/1097-a-route-name-both-arms-of-an-if-take-first/app/controllers/photos_controller.rb ce70536e3cb6e48a
+ruby tests/testbed/1097-a-route-name-both-arms-of-an-if-take-first/config/routes.rb 3c2fd0b909b4bd9c
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b

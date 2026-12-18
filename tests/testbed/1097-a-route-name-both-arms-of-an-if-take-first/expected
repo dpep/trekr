@@ -1,0 +1,4 @@
+# Each arm of the `if` takes the name, so the `resources` after it never
+# makes `photos_path`, though neither arm alone is drawn whenever it is.
+# Pinned as answered today: the third route is offered too.
+def app/controllers/photos_controller.rb:3:5 status=ambiguous via=route confidence=0.33 reason=config/routes.rb:7
