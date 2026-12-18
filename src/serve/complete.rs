@@ -100,11 +100,11 @@ impl Members {
         let mut hidden: HashSet<(String, bool, String)> = HashSet::new();
         tree.each_method(|owner, singleton, method| {
             match method.via.as_deref() {
-                Some("private" | "protected" | "module_function") => {
+                Some("private" | "protected" | "module_function" | "private_class_method") => {
                     hidden.insert((owner.to_string(), singleton, method.name.clone()));
                     return;
                 }
-                Some("public") => return,
+                Some("public" | "public_class_method") => return,
                 _ => {}
             }
             *counts.entry(method.name.clone()).or_default() += 1;

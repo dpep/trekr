@@ -363,10 +363,7 @@ impl MethodDef {
     /// an ancestor. It is a `def` row (DEC-004) but not a definition, so it
     /// must not answer "where is this defined".
     fn is_definition(&self) -> bool {
-        !matches!(
-            self.via.as_deref(),
-            Some("private") | Some("protected") | Some("public")
-        )
+        !crate::core::asserts_visibility(self.via.as_deref())
     }
 }
 

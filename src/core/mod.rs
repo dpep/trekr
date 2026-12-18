@@ -453,6 +453,21 @@ impl Visibility {
     }
 }
 
+/// Is a row made by this `via` a visibility asserted of a name (`private
+/// :x`, `private_class_method :x`), not a method (DEC-004)?
+pub(crate) fn asserts_visibility(via: Option<&str>) -> bool {
+    matches!(
+        via,
+        Some("private" | "protected" | "public" | "private_class_method" | "public_class_method")
+    )
+}
+
+/// Is a row made by this `via` a class side's (`private_class_method :x`),
+/// which `--def` on its symbol passes over for the method it names?
+pub(crate) fn asserts_class_visibility(via: Option<&str>) -> bool {
+    matches!(via, Some("private_class_method" | "public_class_method"))
+}
+
 /// The `via` of a `def` in a `class_eval` block written in a method body: a
 /// definition, but one that exists only once the method has run.
 pub(crate) const DEFERRED_EVAL: &str = "class_eval in a method";

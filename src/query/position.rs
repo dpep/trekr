@@ -200,9 +200,13 @@ pub(crate) fn word_at(source: &[u8], line: u32, col: u32) -> Option<String> {
 pub(crate) fn at_facts(facts: &crate::core::Facts, line: u32, col: u32) -> Option<Under> {
     // A definition's own name wins over anything else at the same spot: on
     // `class Widget` the cursor is on the declaration, not on a reference.
+    // A class side's `private_class_method :x` row is no answer: its symbol
+    // names the method, which the call it is answers (DEC-913).
+    let named = |d: &&Def| !crate::core::asserts_class_visibility(d.via.as_deref());
     if let Some(def) = facts
         .defs
         .iter()
+        .filter(named)
         .find(|d| covers(name_pos(d), name_len(d), line, col) && d.kind != Kind::Constant)
     {
         return Some(
@@ -237,6 +241,7 @@ pub(crate) fn at_facts(facts: &crate::core::Facts, line: u32, col: u32) -> Optio
     if let Some(def) = facts
         .defs
         .iter()
+        .filter(named)
         .find(|d| covers(name_pos(d), name_len(d), line, col))
     {
         return Some(Under::Definition(def.clone()));

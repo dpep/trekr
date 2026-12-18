@@ -256,10 +256,9 @@ pub(super) fn method_names(
     let roots = store.tree_roots(root)?;
     let mut by_name: HashMap<String, Option<Defines>> = HashMap::new();
     store.each_method(&roots, |row| {
-        if matches!(
-            row.via.as_deref(),
-            Some("private" | "protected" | "public" | "module_function")
-        ) {
+        if crate::core::asserts_visibility(row.via.as_deref())
+            || row.via.as_deref() == Some("module_function")
+        {
             return;
         }
         let entry = by_name

@@ -1295,19 +1295,11 @@ fn literal_names(node: &Node<'_>) -> Vec<String> {
     literal_name(node).into_iter().collect()
 }
 
-/// A row that asserts a visibility rather than defining a method (DEC-004).
+/// A row that asserts a visibility rather than defining a method (DEC-004),
+/// or `module_function`'s.
 fn asserts_visibility(def: &Def) -> bool {
-    matches!(
-        def.via.as_deref(),
-        Some(
-            "private"
-                | "protected"
-                | "public"
-                | "module_function"
-                | "private_class_method"
-                | "public_class_method"
-        )
-    )
+    crate::core::asserts_visibility(def.via.as_deref())
+        || def.via.as_deref() == Some("module_function")
 }
 
 fn arg_nodes<'pr>(call: &ruby_prism::CallNode<'pr>) -> Vec<Node<'pr>> {
@@ -5438,15 +5430,16 @@ impl<'pr> Extractor<'_> {
                 continue;
             }
             // The class method it names, written before it in this body. One
-            // inherited, or written elsewhere, is left as it is: a row here
-            // would answer `--def` on the symbol with the symbol itself.
+            // inherited, or written elsewhere, gets a row of its own, as
+            // `private :x` does (DEC-004), which `--def` on the symbol passes
+            // over to answer the method it names (DEC-913).
             let targets = literal_names(arg);
             if targets.is_empty() {
                 self.visit(arg);
                 continue;
             }
-            let nesting = &self.nesting;
             for target in targets {
+                let nesting = &self.nesting;
                 if let Some(def) = self.facts.defs.iter_mut().rev().find(|d| {
                     d.kind == Kind::Method
                         && d.singleton
@@ -5455,7 +5448,15 @@ impl<'pr> Extractor<'_> {
                         && &d.nesting == nesting
                 }) {
                     def.visibility = visibility;
+                    continue;
                 }
+                let loc = arg.location();
+                let mut def = self.def(target, Kind::Method, loc.start_offset(), loc.end_offset());
+                self.at_arg(&mut def, arg);
+                def.via = Some(macro_name.to_string());
+                def.visibility = visibility;
+                def.singleton = true;
+                self.push_def(def);
             }
         }
         true

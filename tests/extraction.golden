@@ -1,6 +1,6 @@
 # Each testbed input's stored facts, hashed, at the store version below.
 # Regenerate: UPDATE_GOLDEN=1 cargo test --lib extraction_matches_its_golden
-version 87
+version 88
 erb tests/testbed/1058-a-route-helper-goes-to-its-route/app/views/posts/show.html.erb 5e6f51e250165b3e
 erb tests/testbed/1067-render-of-a-symbol-names-a-template/app/views/posts/edit.html.erb cc463c8566791699
 erb tests/testbed/1099-an-isolated-engine-with-no-named-route/engines/blog/app/views/blog/posts/index.html.erb a85a49f93cb38dc2
@@ -178,7 +178,7 @@ ruby tests/testbed/058-a-shared-context-is-included-across-files/rspec-core/lib/
 ruby tests/testbed/058-a-shared-context-is-included-across-files/spec/gadget_spec.rb 0439efdb5414167f
 ruby tests/testbed/058-a-shared-context-is-included-across-files/spec/support/raw_http_server.rb ac4514b17b65af21
 ruby tests/testbed/058-a-shared-context-is-included-across-files/spec/widget_spec.rb aeb69653b9bb4d6e
-ruby tests/testbed/059-a-symbol-names-a-method-of-its-receiver/app.rb 719623c2c5344e15
+ruby tests/testbed/059-a-symbol-names-a-method-of-its-receiver/app.rb 02a16fee91549eb4
 ruby tests/testbed/060-a-block-pass-symbol-is-a-call-on-each-element/app.rb f8638015c4388233
 ruby tests/testbed/061-a-minitest-spec-is-not-rspec/minitest/lib/minitest/spec.rb f0239cbc094188e5
 ruby tests/testbed/061-a-minitest-spec-is-not-rspec/rspec-core/lib/rspec/core/example_group.rb 83b2200a73ff080d
@@ -437,7 +437,7 @@ ruby tests/testbed/1113-a-mailer-has-only-url-route-helpers/config/routes.rb 0d4
 ruby tests/testbed/1114-module-function-of-a-name-makes-the-instance-method-private/app/models/fx.rb 40c5d4024753885e
 ruby tests/testbed/1120-a-private-method-refuses-an-explicit-receiver/app.rb 068b9f84419a5144
 ruby tests/testbed/1121-a-protected-method-answers-its-kind/app.rb 17c1d60c4e8525ea
-ruby tests/testbed/1122-a-class-side-private-new/app.rb cac6486a730a0c2a
+ruby tests/testbed/1122-a-class-side-private-new/app.rb 58deffb25ebcdf13
 ruby tests/testbed/1122-a-class-side-private-new/ruby/arm64-darwin/rbconfig.rb cc463c8566791699
 ruby tests/testbed/1122-a-class-side-private-new/ruby/singleton.rb 1a06a5ea2d858475
 ruby tests/testbed/1123-a-module-functions-instance-copy-is-private/app.rb f35f456d0367a5bb
