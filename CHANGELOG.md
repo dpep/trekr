@@ -135,6 +135,10 @@
   Ruby's `self` there is: `--def` answered with an includer's class method,
   where Ruby raises, and `--refs` listed the call as possible. A concern's
   `included do` block still runs on an includer.
+- **`--dead` lowers the constants a `const_get` of a path may reach**:
+  `const_get("Inner::Kind#{n}")` looks up `Inner` in the class it is sent
+  to and its ancestors, and `x.const_get("Inner::Kind#{n}")` wherever an
+  `Inner` is. Only `Inner::Kind…` at the top level was lowered.
 - `--dead`'s closing line puts how many are clear and how many lower beside
   the candidates they count (`7 candidates in 1 file(s), 6 clear and 1 lower:
   4 unreferenced, …`), not after the last tier, where they read as its own.

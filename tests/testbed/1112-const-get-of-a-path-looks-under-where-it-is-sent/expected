@@ -1,0 +1,5 @@
+# `const_get("Inner::Nestkind#{n}")` looks up `Inner` where it is sent,
+# then the rest under it: a path's constants were matched from the top
+# level only, so each was clear. One the lookup cannot reach stays clear.
+dead app Sub::Deep::DeepkindA=unreferenced~Deep::Deepkind Nested::Inner::NestkindA=unreferenced~Nested::Inner::Nestkind
+dead app Apart::Inner::NestkindB=unreferenced~

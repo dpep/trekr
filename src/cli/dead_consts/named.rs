@@ -103,7 +103,7 @@ pub(super) struct Named {
     /// tree places in `shapes`, in each class it may be sent to and its
     /// ancestors, since `const_get` looks there.
     pub(super) scoped_shapes: Vec<Get>,
-    /// This file's `const_get` shapes with no `::`, by line, until the parse
+    /// This file's `const_get` shapes, by line, until the parse
     /// says what each is sent to.
     unplaced_gets: Vec<(String, At)>,
     /// Of those, the ones built from a class's name
@@ -509,8 +509,9 @@ impl Named {
                                 self.class_shapes.push((shape.clone(), at()));
                             }
                             // `const_get("Kind#{n}")` looks in the class it is
-                            // sent to; `constantize` only from the top.
-                            if line.contains("const_get(") && !shape.contains("::") {
+                            // sent to, and a path's head too; `constantize`
+                            // only from the top.
+                            if line.contains("const_get(") {
                                 self.unplaced_gets.push((shape.clone(), at()));
                             }
                             self.shapes.push((shape, at()));

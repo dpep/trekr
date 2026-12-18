@@ -429,6 +429,7 @@ ruby tests/testbed/1099-an-isolated-engine-with-no-named-route/engines/blog/conf
 ruby tests/testbed/1099-an-isolated-engine-with-no-named-route/engines/blog/lib/blog/engine.rb dd26d6d5a02921ca
 ruby tests/testbed/1110-self-in-a-module-body-is-the-module/app/models/body.rb 7334c6ebe420c5ad
 ruby tests/testbed/1111-const-get-on-a-module-that-is-its-own-self/app/models/reg.rb acbfd63dda02c520
+ruby tests/testbed/1112-const-get-of-a-path-looks-under-where-it-is-sent/app/models/base.rb 2db8112c0ff9207e
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b
