@@ -217,7 +217,8 @@ fn owners<'f>(facts: &'f Facts, call: &'f Call) -> impl Iterator<Item = &'f Call
 /// The module a class-side call's method was filed in, when the method is
 /// written in a concern's `included` block (`def self.x`, or one in
 /// `class << self`): the extractor routes it to a module one scope in,
-/// its `ClassMethods`, which no other call's scope can be.
+/// its `ClassMethods`, which no other call's scope can be. Not the method
+/// a macro makes (`scope :x, -> {}`): its name follows the call that makes it.
 fn routed_def(tree: &Tree, facts: &Facts, call: &Call) -> Option<String> {
     if !call.singleton {
         return None;
@@ -230,7 +231,8 @@ fn routed_def(tree: &Tree, facts: &Facts, call: &Call) -> Option<String> {
                 && !def.singleton
                 && def.nesting.len() == call.nesting.len() + 1
                 && def.nesting[1..] == call.nesting[..]
-                && (def.pos.line..=def.end_line).contains(&call.pos.line)
+                && def.pos < call.pos
+                && call.pos.line <= def.end_line
         })
         .max_by_key(|def| def.pos.line)?;
     tree.scope_fqn(&def.nesting)

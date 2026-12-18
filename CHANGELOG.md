@@ -9,6 +9,11 @@
   the same line changes what the class mixes in, where it kept answering
   from the old mixin until a definition moved. The index is rebuilt on the
   first run.
+- **A `scope` in a concern's `included` block runs on the concern's
+  includers**: `self` there was read as whatever holds the concern's
+  `ClassMethods`, where the scope's own method is filed, so a class that
+  extends `ClassMethods` without including the concern made the call
+  ambiguous.
 - **A class method is looked up through the superclass the class's
   ancestors have**: `class Pool < Pool` inside `class Child < Parent`
   inherits `Parent::Pool`, and `Child::Pool.cx` now resolves there as

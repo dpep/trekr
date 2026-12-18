@@ -1,0 +1,6 @@
+# The `scope` call in a concern's `included` block runs on each includer's
+# class. The method it makes is filed in the concern's `ClassMethods`, and
+# its line held the call too, so `self` was read as whatever holds
+# `ClassMethods`: Report, which extends it and never runs the block, made
+# the answer ambiguous.
+def app.rb:14:5 status=resolved owner=Record via=includer
