@@ -20566,3 +20566,18 @@ spot. Of those positions, keywords and strings included, the spec answered
   and an over-budget verdict stable (at load, the same caret flips between
   marks and the word match). Not needed at the latencies measured; revisit
   if that flicker is reported.
+
+## DEC-934 — Highlight on a constant is what Ruby's lookup places as it, in one file
+
+**Decided.** `documentHighlight` on a class, module or constant — its
+definition or a mention — marks, in this file, each definition that resolves
+to the same fully-qualified name as a write and each constant written there
+that `query::refs::names_constant` places as it as a read: the name Find
+References computes (`placed_name` for a mention, `Tree::resolve` for a
+definition), the file's own `const_refs` instead of the index's. Placement is
+memoized per written name and nesting, as `constant_mentions` does. A
+same-named constant of another scope (`Other::LIMIT` beside `Widget::LIMIT`)
+stays dark; `Widget` inside `Shop` and `Shop::Widget` from the top both mark.
+DEC-933's budget and its `null` rules apply. A shared group's name (`include_examples "x"`, DEC-124)
+reads as a module nothing in the file writes: no mark covers the caret, so the
+answer is `null`, where it would have been `[]` and blanked the word match.

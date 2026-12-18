@@ -34,6 +34,9 @@
   method's `def` there as a write and each call Find References confirms as
   a read; a same-named method of another receiver stays dark. Where it has
   no confirmed answer, the editor's own word highlight shows, as before.
+- **Highlight on a class, module or constant marks what resolves to it**:
+  its definitions in the file and each mention Ruby's lookup places as the
+  same constant; a same-named constant of another scope stays dark.
 
 ### Fixed
 

@@ -1184,7 +1184,7 @@ the new binary in place (DEC-050).
 | `inbox.rs` | reading the wire ahead, so `$/cancelRequest` is seen before the request it withdraws is reached, and mid-scan |
 | `state.rs` | per-checkout trees, mapped from their snapshots and reloaded when the tree key — checkout and gems — moves; completion listings; documents — the editor's copy, or a disk read revalidated by mtime+length, the 64 asked for last kept (DEC-939) |
 | `handlers.rs` | the nine agent operations, syntax diagnostics, `require` strings as links |
-| `highlight.rs` | highlight on a method: its calls in the file that the references rules confirm, inside a time budget, else `null` for the editor's word match (DEC-933) |
+| `highlight.rs` | highlight on a method or a constant: its mentions in the file that the references rules confirm, inside a time budget, else `null` for the editor's word match (DEC-933, DEC-934) |
 | `gather.rs` | how much of a references answer is kept, in what order, and what is said about the rest (DEC-056) |
 | `variables.rs` | a variable under the cursor: definition, references, highlight, hover; an ivar's class files (`query::variables`, which `--refs FILE:LINE:COL` shares), read when asked (DEC-064) |
 | `doc.rs` | a definition's doc comment and its signature as written, read from its file when asked (DEC-052) |
@@ -1443,16 +1443,19 @@ up to 11 ms (`TopicQuery`), on top of the tree the session builds once for
 every operation. Analysing the largest file, an 8,706-line spec, takes 6 ms,
 half of it Prism's parse.
 
-**Highlight on a method is Find References' rule, in one file** (DEC-933).
+**Highlight on a method or a constant is Find References' rule, in one
+file** (DEC-933, DEC-934).
 With no variable under the caret, `serve/highlight.rs` asks about the method
 Find References would (`asked_method`) and tiers each call in the file's
 cached facts that names it: the confirmed ones are reads, the method's `def`s
-in the file writes, possible calls unmarked. The answer is `null`, which VS
+in the file writes, possible calls unmarked. A constant is placed as Find
+References places it, against the file's own constant mentions, its
+definitions there writes. The answer is `null`, which VS
 Code turns into its own word match where `[]` would blank it, whenever it
 would not mark the caret's own name, the caret's call is not confirmed, the
 method has no known owner, it is an example group's member, the index is
 still filling, or the answer runs past 5 ms (consulted after the first 16
-calls). Warm, on discourse's and rails' largest files: 0.2–0.8 ms median,
+mentions). Warm, on discourse's and rails' largest files: 0.2–0.8 ms median,
 0.6–2.9 ms p90.
 
 **What reflects unsaved edits:** the open file's own facts (outline, position

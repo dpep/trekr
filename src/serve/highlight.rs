@@ -1,6 +1,7 @@
-//! Highlight on a method: its `def`s and the calls in this file that the
-//! references rules confirm go to it (DEC-933). Only the file at hand is
-//! read; an editor asks on every cursor move.
+//! Highlight on a method or a constant: its definitions and mentions in this
+//! file that the references rules confirm are the same one (DEC-933,
+//! DEC-934). Only
+//! the file at hand is read; an editor asks on every cursor move.
 //!
 //! `None` wherever the answer would be weaker than the editor's own word
 //! match, which VS Code shows only when the server answers `null`: a call
@@ -17,6 +18,7 @@ use crate::resolve::refs::{self, Query, Tier};
 use crate::tree::Tree;
 use lsp_types::Uri as Url;
 use lsp_types::{DocumentHighlight, DocumentHighlightKind, Position};
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 pub(super) fn highlight(
@@ -39,7 +41,13 @@ pub(super) fn highlight(
         return Ok(None);
     };
     let deadline = Instant::now() + BUDGET;
-    let marks = method(tree, facts, &under, &located.relative, deadline);
+    let marks = match &under {
+        Under::Constant(_) => constant(tree, facts, &under, &located.relative, deadline),
+        Under::Definition(def) if def.kind != Kind::Method => {
+            constant(tree, facts, &under, &located.relative, deadline)
+        }
+        _ => method(tree, facts, &under, &located.relative, deadline),
+    };
     // An answer that does not mark what the cursor is on has placed it
     // somewhere else: the editor's word match is the better answer.
     let marks = marks.filter(|marks| {
@@ -151,6 +159,63 @@ fn method(
     marks.sort_by_key(|&(line, col, ..)| (line, col));
     marks.dedup_by_key(|&mut (line, col, ..)| (line, col));
     Some(marks)
+}
+
+/// The class, module or constant at `under`: its definitions here as writes,
+/// and every constant written here that Ruby's lookup places as the same one,
+/// as Find References places them.
+fn constant(
+    tree: &Tree,
+    facts: &Facts,
+    under: &Under,
+    path: &str,
+    deadline: Instant,
+) -> Option<Vec<Mark>> {
+    let fqn = match under {
+        Under::Constant(reference) => {
+            query_refs::placed_name(tree, &reference.name, &reference.nesting, path)
+        }
+        Under::Definition(def) => tree.resolve(&def.name, &def.nesting).fqn?,
+        Under::Call(_) => return None,
+    };
+    let tail = last_segment(&fqn);
+    let mut marks = Vec::new();
+    for def in &facts.defs {
+        let defines = matches!(def.kind, Kind::Class | Kind::Module | Kind::Constant)
+            && last_segment(&def.name) == tail
+            && tree.resolve(&def.name, &def.nesting).fqn.as_deref() == Some(fqn.as_str());
+        if defines {
+            let at = position::name_pos(def);
+            marks.push((at.line, at.col, tail.len(), DocumentHighlightKind::WRITE));
+        }
+    }
+    // A common constant is written many times in one nesting: placed once.
+    let mut placed: HashMap<(&str, &[String]), bool> = HashMap::new();
+    let named = facts
+        .const_refs
+        .iter()
+        .filter(|reference| last_segment(&reference.name) == tail);
+    for (n, reference) in named.enumerate() {
+        if overdue(n, deadline) {
+            return None;
+        }
+        let names = *placed
+            .entry((&reference.name, &reference.nesting))
+            .or_insert_with(|| {
+                query_refs::names_constant(tree, &reference.name, &reference.nesting, path, &fqn)
+            });
+        if names {
+            let at = reference.pos;
+            marks.push((at.line, at.col, tail.len(), DocumentHighlightKind::READ));
+        }
+    }
+    marks.sort_by_key(|&(line, col, ..)| (line, col));
+    marks.dedup_by_key(|&mut (line, col, ..)| (line, col));
+    Some(marks)
+}
+
+fn last_segment(name: &str) -> &str {
+    name.rsplit("::").next().unwrap_or(name)
 }
 
 fn same(a: &Query, b: &Query) -> bool {

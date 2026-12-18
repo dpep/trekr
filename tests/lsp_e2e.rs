@@ -6331,6 +6331,76 @@ fn highlight_on_a_method_marks_its_def_and_confirmed_calls() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// Highlight on a class or constant marks its definitions here and every
+/// mention Ruby's lookup places as the same one; a same-named constant of
+/// another scope stays dark (DEC-934). An answer that would not mark the
+/// caret's own name is `null`.
+#[test]
+fn highlight_on_a_constant_marks_what_resolves_to_it() {
+    let source = concat!(
+        "module Shop\n",         // 1
+        "  class Widget\n",      // 2
+        "    LIMIT = 3\n",       // 3
+        "    def go\n",          // 4
+        "      LIMIT\n",         // 5
+        "      Widget.new\n",    // 6
+        "    end\n",             // 7
+        "  end\n",               // 8
+        "  class Other\n",       // 9
+        "    LIMIT = 4\n",       // 10
+        "    def go\n",          // 11
+        "      LIMIT\n",         // 12
+        "      Widget\n",        // 13
+        "    end\n",             // 14
+        "  end\n",               // 15
+        "end\n",                 // 16
+        "Shop::Widget::LIMIT\n", // 17
+    );
+    let spec = concat!(
+        "RSpec.shared_examples 'fails' do\n", // 1
+        "end\n",                              // 2
+        "RSpec.describe 'x' do\n",            // 3
+        "  include_examples 'fails'\n",       // 4
+        "end\n",                              // 5
+    );
+    let files = [("app.rb", source), ("spec/x_spec.rb", spec)];
+    let (dir, mut session) = files_session("highlight-constant", &files, "app.rb");
+    let mut asked = |file: &str, line: u32, character: u32| {
+        let answer = ask(
+            &mut session,
+            &dir,
+            "textDocument/documentHighlight",
+            file,
+            line - 1,
+            character,
+        );
+        marks_in(&answer)
+    };
+    let mut at = |line: u32, character: u32| asked("app.rb", line, character);
+    let limit = Some(vec!["3:3".to_string(), "5:2".into(), "17:2".into()]);
+    assert_eq!(at(5, 7), limit, "Widget's LIMIT, not Other's");
+    assert_eq!(at(3, 5), limit, "on its assignment: the same");
+    assert_eq!(
+        at(2, 9),
+        Some(vec![
+            "2:3".to_string(),
+            "6:2".into(),
+            "13:2".into(),
+            "17:2".into()
+        ]),
+        "the class: its definition and each mention, qualified or not"
+    );
+    // A shared group's name reads as the module it makes, which nothing
+    // here writes: no mark would cover the caret, so none is sent.
+    assert_eq!(
+        asked("spec/x_spec.rb", 4, 22),
+        None,
+        "a shared group's name"
+    );
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// A `render` argument reads as the variable lookup reads it: on the name or
 /// with the caret just past it, the partial it reaches, else the variable
 /// (DEC-036 addendum, DEC-524).
