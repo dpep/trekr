@@ -1,0 +1,8 @@
+# A block handed to `class_eval` runs with the class as `self`, but its
+# constants are looked up where the block is written, so a mixin written
+# there is the top level's `Tracking`, not the class's own: at boot, in
+# `to_prepare`, and in a `class << self` inside the block. A class body, a
+# `class << self` in one, and a class opened at boot look inside the class.
+def app/use.rb:5:13 status=resolved owner=Article::Meta
+def app/use.rb:6:20 status=resolved owner=Outer::Tracking
+def app/use.rb:8:14 status=resolved owner=Post::Tracking
