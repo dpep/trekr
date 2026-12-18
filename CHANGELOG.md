@@ -17,6 +17,11 @@
 
 ### Changed
 
+- **trekr allocates with jemalloc, and returns freed memory at once**: on
+  macOS a language server session on discourse holds 128 MB where it held
+  194, and on rails 95 where it held 110; CLI queries take 4–16 % fewer
+  instructions, and a session 10–15 % fewer. A small query's peak grows by
+  up to 4 MB. Building trekr from source now also runs `make`.
 - **The store is 6–7 % smaller**: which files call a name is kept in one
   structure where it was two (discourse with its gems 129.5 → 120.7 MB,
   rails 76.9 → 72.6 MB). The store format changed, so the index is rebuilt

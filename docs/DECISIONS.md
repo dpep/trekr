@@ -24,7 +24,7 @@ belongs to:
 | `--refs` and the CLI's contract | 021, 024, 036, 059, 067, 073, 076, 080, 121, 122, 125, 135, 170, 204, 205, 230, 233, 250, 290, 563, 812, 855, 856, 870 |
 | `--dead` | 037, 038, 074, 315, 316, 343, 344, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 402, 403, 420, 421, 422, 450, 492, 493, 494, 496, 510, 540, 562, 620, 621, 631, 652, 654, 655, 657, 660, 661, 662, 663, 664, 665, 666, 670, 680, 690, 720, 721, 730, 750, 751, 760, 762, 770, 771, 772, 791, 792, 800, 801, 802, 803, 804, 805, 806, 807, 808, 809, 815, 816, 817, 818, 819, 820, 821, 822, 842, 843, 845, 846, 857, 858, 874, 875, 877, 880, 881, 887, 893, 904 |
 | LSP and editors | 032, 034, 039, 040, 044, 045, 050, 052, 053, 056, 062, 064, 083, 167, 264, 275, 321, 322, 323, 330, 331, 332, 333, 443, 481, 511, 646, 810, 811, 836, 864, 865, 866, 867, 888 |
-| Scope and housekeeping | 030, 063, 640, 835, 838, 860, 863 |
+| Scope and housekeeping | 030, 063, 640, 835, 838, 860, 863, 924 |
 
 A few revisits are subsections filed under a neighbouring entry, as they
 were appended: DEC-022's (session 35) and DEC-033's (session 30) under
@@ -20126,3 +20126,75 @@ store, in blob order, sizes of facts and their indexes, base 123.1 MB):
 **Reverses if** a query is measured to need the rowid order of
 `call_name`, or reads `calls`/`symbols` by name often enough that the
 primary-key seek shows.
+
+## DEC-924 — The binary allocates with jemalloc, returning freed pages at once
+
+**Decided.** `tikv-jemallocator` is the global allocator of the `trekr`
+binary, configured in `src/main.rs` through `_rjem_malloc_conf`:
+`dirty_decay_ms:0,muzzy_decay_ms:0,narenas:4`. Freed pages go back to the
+OS as they empty instead of after ten seconds, and four arenas serve every
+thread instead of four per CPU. `_RJEM_MALLOC_CONF` overrides it at run
+time. The library and its tests keep the system allocator; e2e tests drive
+the binary, so they run on jemalloc.
+
+**Measured** (macOS, M2, `script/resources.py`, medians of 3 interleaved CLI
+runs and 2 LSP sessions of 5 request rounds, load 15–30; stdout identical
+on every query):
+
+| | system | jemalloc |
+| --- | ---: | ---: |
+| CLI instructions, `--def` / `--refs` / `--dead` | | −4 to −16 % (`--refs` −8 to −16 %) |
+| CLI instructions, cold index | | −4 to −8 % |
+| CLI peak, small queries (no-op index, `--def`, `--refs`) | 3–31 MB | +0 to +4 MB |
+| CLI peak, large (`--dead`, cold index, concern `--def`) | 38–372 MB | −5 to −58 MB |
+| LSP instructions, a session | | −10 to −15 % |
+| LSP steady footprint, graphql / rails / discourse / k32 | 53 / 110 / 194 / 70 MB | 58 / 95 / 128 / 55 MB |
+| LSP peak, same | 72 / 115 / 194 / 72 MB | 74 / 107 / 166 / 61 MB |
+
+The system allocator keeps freed pages: an idle discourse session held
+153 MB of footprint over a 72 MB live heap, 46 % of its small-zone bytes
+free (`vmmap`/`heap`). Returning them at once is what lowers the long
+session; the instruction cost of the extra `madvise` calls did not show
+against jemalloc's ten-second default (both −9 % median on the CLI).
+
+**Candidates measured and not taken** (same harness, against the system
+allocator, median over the CLI queries; LSP steady on discourse):
+- **mimalloc v3** (the crate's default): instructions −16 % (−2 to −23 %),
+  the fastest, but peak +15 % median, up to +59 % (+39 MB) on `--refs`, and
+  an LSP held 105–110 MB on graphql (system 55–57) and 254–258 MB on
+  discourse (155–167). Its per-thread pages stay with the threads.
+- **mimalloc v3 tuned** (`MIMALLOC_PURGE_DELAY=0`,
+  `MIMALLOC_ARENA_EAGER_COMMIT=0`): −15 %, peak +10 % median and up to
+  +49 %; LSP discourse 205–220 MB.
+- **mimalloc v2**: −15 %, peak +29 % median, up to +85 %.
+- **jemalloc defaults** (ten-second decay, 32 arenas): −9 %, peak +25 %
+  median, up to +124 % on a no-op index; LSP discourse 215–221 MB.
+- **jemalloc with decay 0 and 32 or 1 arenas**: 32 arenas gave the same
+  instructions as 4 with more footprint on small queries (+11–24 % against
+  +4–12 % on graphql); 1 arena trimmed small queries a little further and
+  held more on discourse's LSP (134 against 124 MB).
+
+**What a purpose-built allocator could add.** malloc and free were 11–29 %
+of self time before; mimalloc, the fastest general one, took 16 % of the
+instructions (median), so most of that ceiling is already reached. A per-process bump arena
+for the CLI would make freeing free, but its peak becomes every byte
+allocated: 204 MB for graphql's `--refs` against a 30 MB peak, 1.4 GB for
+its `--dead`. The remaining lever is allocating less, not allocating
+differently: interned names instead of `String`s, which is a lane of its
+own.
+
+**Not measured: Linux.** CI runs Ubuntu, but this machine could not host a
+Linux VM (swap full). glibc's malloc is a different baseline, so the table
+is macOS's. To measure: `script/resources.py run --bin sys=… --bin je=…`
+on Linux, with a system-allocator build from this commit's parent; it reads
+max RSS and `perf stat` instructions there.
+
+**Cost.** One more C dependency. A C compiler was already required (Prism
+and the bundled SQLite build from C), so `cargo install`, `cargo publish`
+and the Homebrew formula need nothing new, but jemalloc's build also runs
+its `configure` script and `make`. The first build takes about a minute
+longer; the binary grows about 0.3 MB.
+
+**Reverses if** a Linux measurement shows the footprint or instructions
+going the other way, or a platform the binary ships to cannot build
+jemalloc.
