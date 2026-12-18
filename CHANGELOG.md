@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **The language server holds less memory**: completion's listing keeps
+  each method name once, and hover keeps the 64 files it read most recently
+  rather than up to 256. On macOS a scripted session holds 93 MB on
+  discourse where it held 115, and 68 on rails where it held 84; its peak
+  falls from 160 to 148 MB and from 94 to 75.
+
 ## 0.12.1 — 2026-12-18
 
 ### Added
@@ -51,11 +61,6 @@
   194, and on rails 95 where it held 110; CLI queries take 4–16 % fewer
   instructions, and a session 10–15 % fewer. A small query's peak grows by
   up to 4 MB. Building trekr from source now also runs `make`.
-- **The language server holds less memory**: completion's listing keeps
-  each method name once, and hover keeps the 64 files it read most recently
-  rather than up to 256. On macOS a scripted session holds 93 MB on
-  discourse where it held 115, and 68 on rails where it held 84; its peak
-  falls from 160 to 148 MB and from 94 to 75.
 - **The store is 6–7 % smaller**: which files call a name is kept in one
   structure where it was two (discourse with its gems 129.5 → 120.7 MB,
   rails 76.9 → 72.6 MB). The store format changed, so the index is rebuilt
