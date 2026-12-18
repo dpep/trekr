@@ -3485,6 +3485,38 @@ fn a_definition_lands_on_the_unsaved_buffers_line() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// An unsaved edit that rewrote the `def` line, and added lines above it in
+/// the same stroke, moves the definition by those lines all the same.
+#[test]
+fn a_definition_whose_line_the_edit_rewrote_lands_on_the_buffers_line() {
+    let widget = "class Widget\n  def save\n  end\nend\n";
+    let (dir, db) = ruby_scratch("buffer-rewritten-line");
+    fs::write(dir.join("widget.rb"), widget).unwrap();
+    let app = "class Job\n  def run\n    Widget.new.save\n  end\nend\n";
+    ruby_repo(&dir, &db, app);
+    let mut session = Session::start(&db, &dir);
+    session.initialize(&dir);
+    let edited = "class Widget\n  # one\n  # two\n  def save(force = false)\n  end\nend\n";
+    for (name, text) in [("app.rb", app), ("widget.rb", edited)] {
+        session.notify(
+            "textDocument/didOpen",
+            serde_json::json!({"textDocument": {
+                "uri": uri_of(&dir, name), "languageId": "ruby", "version": 1, "text": text
+            }}),
+        );
+    }
+    let found = definition_eventually(&mut session, &uri_of(&dir, "app.rb"), 2, 17);
+    let lines: Vec<&serde_json::Value> = found
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| &l["range"]["start"]["line"])
+        .collect();
+    assert_eq!(lines, [3], "{found}");
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// Columns are UTF-16 on the wire and bytes inside. A reference after a
 /// multibyte character has to land on the name, not one short of it.
 #[test]

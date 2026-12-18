@@ -258,9 +258,11 @@ pub(crate) fn point(text: Option<&str>, line: u32, col: u32) -> Range {
 
 /// Where 1-based `line` of `disk` is in `buffer`, an unsaved edit of it:
 /// past the lines both start and end with, it moved by what the edit added;
-/// inside the edit, to the nearest line that reads the same. A line the edit
-/// rewrote stays where it was.
-pub(crate) fn buffer_line(disk: &str, buffer: &str, line: u32) -> u32 {
+/// inside the edit, to the nearest line that reads the same, else to the
+/// nearest the edit wrote that starts as it does up to one of `names`
+/// (`  def save` in `  def save(force)`). Any other line the edit rewrote
+/// stays where it was.
+pub(crate) fn buffer_line(disk: &str, buffer: &str, line: u32, names: &[&str]) -> u32 {
     let (old, new): (Vec<&str>, Vec<&str>) = (disk.lines().collect(), buffer.lines().collect());
     let at = (line as usize).saturating_sub(1);
     let shortest = old.len().min(new.len());
@@ -277,14 +279,56 @@ pub(crate) fn buffer_line(disk: &str, buffer: &str, line: u32) -> u32 {
     } else if at >= old.len().saturating_sub(tail) {
         at + new.len() - old.len()
     } else {
-        let same = new
-            .iter()
-            .enumerate()
-            .filter(|(_, l)| Some(*l) == old.get(at))
-            .min_by_key(|(i, _)| i.abs_diff(at));
-        same.map_or(at, |(i, _)| i)
+        let nearest = |found: &dyn Fn(usize, &str) -> bool| {
+            let lines = new.iter().enumerate().filter(|(i, l)| found(*i, l));
+            lines.min_by_key(|(i, _)| i.abs_diff(at)).map(|(i, _)| i)
+        };
+        let leads: Vec<&str> = old
+            .get(at)
+            .map(|line| {
+                names
+                    .iter()
+                    .filter_map(|name| lead_to(line, name))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let edited = head..new.len().saturating_sub(tail);
+        let rewritten = |i: usize, line: &str| {
+            edited.contains(&i)
+                && leads.iter().any(|lead| {
+                    let rest = line.strip_prefix(lead);
+                    rest.is_some_and(|rest| !goes_on(rest))
+                })
+        };
+        nearest(&|_, line| Some(&line) == old.get(at))
+            .or_else(|| nearest(&rewritten))
+            .unwrap_or(at)
     };
     moved as u32 + 1
+}
+
+/// `line` up to the end of the first place it writes `name` as a word.
+fn lead_to<'l>(line: &'l str, name: &str) -> Option<&'l str> {
+    if name.is_empty() {
+        return None;
+    }
+    let ident = crate::core::text::is_ident;
+    line.match_indices(name).find_map(|(at, _)| {
+        let end = at + name.len();
+        let before = line[..at].chars().next_back();
+        (!before.is_some_and(ident) && !goes_on(&line[end..])).then(|| &line[..end])
+    })
+}
+
+/// Does a name go on into `rest`: `save` into `save!`, `save?`, `save=`?
+fn goes_on(rest: &str) -> bool {
+    let mut chars = rest.chars();
+    match chars.next() {
+        Some('?' | '!') => true,
+        Some('=') => !matches!(chars.next(), Some('=' | '~' | '>')),
+        Some(c) => crate::core::text::is_ident(c),
+        None => false,
+    }
 }
 
 #[cfg(test)]
@@ -294,7 +338,7 @@ mod tests {
     #[test]
     fn a_disk_line_is_found_in_the_unsaved_buffer() {
         let disk = "a\nb\nc\nd\n";
-        let at = |buffer: &str, line| buffer_line(disk, buffer, line);
+        let at = |buffer: &str, line| buffer_line(disk, buffer, line, &[]);
         assert_eq!(at("x\ny\na\nb\nc\nd\n", 3), 5, "two lines added above");
         assert_eq!(at("a\nb\nc\nd\nx\n", 2), 2, "added below");
         assert_eq!(at("b\nc\nd\n", 4), 3, "one taken away above");
@@ -303,6 +347,19 @@ mod tests {
         assert_eq!(at("a\nB\nx\nc\nD\n", 3), 4);
         assert_eq!(at("a\nB\nX\nD\n", 3), 3, "rewritten: left where it was");
         assert_eq!(at("", 2), 2);
+    }
+
+    #[test]
+    fn a_rewritten_definition_is_found_by_what_leads_to_its_name() {
+        let disk = "class W\n  def save\n  end\nend\n";
+        let at = |buffer: &str, names: &[&str]| buffer_line(disk, buffer, 2, names);
+        let edited = "class W\n  # a\n  # b\n  def save(force)\n  end\nend\n";
+        assert_eq!(at(edited, &["save"]), 4, "lines added above it in one edit");
+        assert_eq!(at(edited, &[]), 2, "no name to know it by");
+        let renamed = "class W\n  # a\n  def saved\n  end\nend\n";
+        assert_eq!(at(renamed, &["save"]), 2, "another name is not it");
+        let called = "class W\n  # a\n  # b\n  save\n  def save!\n  end\nend\n";
+        assert_eq!(at(called, &["save"]), 2, "a call of it is not it");
     }
 
     #[test]

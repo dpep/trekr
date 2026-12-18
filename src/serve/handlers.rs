@@ -108,7 +108,7 @@ fn placed(
     } else {
         let disk = crate::scan::read_text(&absolute_site(root, &site.path)?).ok();
         disk.map_or(site.line, |disk| {
-            convert::buffer_line(&disk, buffer, site.line)
+            convert::buffer_line(&disk, buffer, site.line, names)
         })
     };
     location(root, &site.path, line, site.col, len, Some(buffer))
