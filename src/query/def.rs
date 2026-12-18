@@ -40,6 +40,7 @@ fn route_answer(
     routes::route_name(&call.name)?;
     let drawn = files.routes();
     let on_self = matches!(call.recv, RecvShape::Implicit | RecvShape::SelfRecv);
+    let mut url_only = false;
     let (sets, sure) = if on_self {
         // `include Billing::Engine.routes.url_helpers`.
         let mut sets: Vec<Set> = given_url_helpers(facts)
@@ -52,7 +53,10 @@ fn route_answer(
         // What a class includes is all it has, unless Rails gave it the app's.
         if by_rails {
             match subclassed(tree, answer) {
-                Some(class) => sets.extend(given_by_subclassing(tree, drawn, class)),
+                Some(class) => {
+                    sets.extend(given_by_subclassing(tree, drawn, class));
+                    url_only = !given && mails(tree, class);
+                }
                 None => sets.push(Set::Here),
             }
         } else if !given {
@@ -101,6 +105,18 @@ fn route_answer(
             ..answer.clone()
         });
     };
+    // Rails gives a mailer `RoutesHelpers.with(routes, false)`: no `_path`.
+    if url_only && call.name.ends_with("_path") {
+        let reason = format!(
+            "a mailer has only the `_url` helpers of its routes, not `_path`: the route is \
+             drawn at {}:{}",
+            route.path, route.pos.line
+        );
+        return Some(crate::resolve::MethodAnswer {
+            reason: Some(reason),
+            ..answer.clone()
+        });
+    }
     let site_of = |route: &routes::Helper| crate::tree::Site {
         path: tree.site_path(&route.path),
         line: route.pos.line,
@@ -184,6 +200,13 @@ fn subclassed<'a>(tree: &Tree, answer: &'a crate::resolve::MethodAnswer) -> Opti
     let is_one = ancestry.chain.iter().any(|a| hooked(a.as_str()))
         || ancestry.unresolved.iter().any(|a| hooked(a));
     (is_one && tree.kind_of(class) == Some("class")).then_some(class)
+}
+
+/// Is `class` a mailer, which Rails gives its routes' `_url` helpers only?
+fn mails(tree: &Tree, class: &str) -> bool {
+    let ancestry = tree.ancestors(class);
+    let mailer = |name: &str| name.trim_start_matches("::") == "ActionMailer::Base";
+    ancestry.chain.iter().any(|a| mailer(a)) || ancestry.unresolved.iter().any(|a| mailer(a))
 }
 
 /// The route sets an instance of `class` has: those each class from it up

@@ -1,0 +1,8 @@
+# Rails gives a mailer its routes' `_url` helpers and not `_path`
+# (`RoutesHelpers.with(routes, false)`): `home_path` there raises, and was
+# answered with the route at 1.0. A mailer that includes `url_helpers`
+# has both; a controller has both.
+def app/mailers/app_mailer.rb:3:5 status=resolved via=route
+def app/mailers/app_mailer.rb:4:5 status=residue reason=_url
+def app/mailers/link_mailer.rb:5:5 status=resolved via=route
+def app/controllers/home_controller.rb:2:14 status=resolved via=route
