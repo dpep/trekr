@@ -329,6 +329,8 @@ struct Extractor<'a> {
     /// Each `x = self` outside a string of code: where it is written, and
     /// what a call with no receiver there would run on (`bind_self_aliases`).
     self_writes: Vec<(Pos, SelfSite)>,
+    /// One copy of each scope stack the file's calls are written in.
+    nestings: std::cell::RefCell<std::collections::HashSet<Nesting>>,
     facts: Facts,
 }
 
@@ -336,7 +338,7 @@ struct Extractor<'a> {
 /// and the block, example or group body it is in.
 #[derive(Clone)]
 struct SelfSite {
-    nesting: Vec<String>,
+    nesting: Nesting,
     singleton: bool,
     block_owner: Option<Pos>,
     in_example: bool,
@@ -703,6 +705,7 @@ pub(crate) fn extract(src: &[u8]) -> Facts {
         callback_lambdas: HashMap::new(),
         code_constants: HashMap::new(),
         self_writes: Vec::new(),
+        nestings: Default::default(),
     };
     ex.visit(&parsed.node());
     // Code after `__END__` is a string too, read through `DATA`, often an
@@ -5502,6 +5505,17 @@ impl<'pr> Extractor<'_> {
         });
     }
 
+    /// This scope stack, as the copy every call written in it shares.
+    fn shared(&self, nesting: &[String]) -> Nesting {
+        let mut nestings = self.nestings.borrow_mut();
+        if let Some(held) = nestings.get(nesting) {
+            return held.clone();
+        }
+        let held = Nesting::from(nesting);
+        nestings.insert(held.clone());
+        held
+    }
+
     /// What a call on `self` written here runs on.
     fn self_site(&self) -> SelfSite {
         // Not `in_singleton()`: that answers "is a `def` here a singleton
@@ -5509,11 +5523,11 @@ impl<'pr> Extractor<'_> {
         // dispatches on the class even though a `def` there does not.
         let (nesting, singleton) = match self.instance_lambdas.last() {
             // A condition Rails runs on the instance.
-            Some(instance) => (instance.clone(), false),
-            None => (self.nesting.clone(), self.self_is_class()),
+            Some(instance) => (instance, false),
+            None => (&self.nesting, self.self_is_class()),
         };
         SelfSite {
-            nesting,
+            nesting: self.shared(nesting),
             singleton,
             block_owner: self.block_owner(),
             in_example: self.frames.last().is_some_and(|f| f.example),
@@ -5562,7 +5576,7 @@ impl<'pr> Extractor<'_> {
             call.recv = RecvShape::SelfRecv;
             call.recv_text = None;
             call.recv_pos = None;
-            call.nesting = site.nesting.as_slice().into();
+            call.nesting = site.nesting.clone();
             call.singleton = site.singleton;
             call.block_owner = site.block_owner;
             call.in_example = site.in_example;
@@ -5693,8 +5707,8 @@ impl<'pr> Extractor<'_> {
         };
         let site = self.self_site();
         let (nesting, singleton) = match recv {
-            RecvShape::Implicit | RecvShape::SelfRecv => (site.nesting.into(), site.singleton),
-            _ => (self.nesting.as_slice().into(), self.self_is_class()),
+            RecvShape::Implicit | RecvShape::SelfRecv => (site.nesting, site.singleton),
+            _ => (self.shared(&self.nesting), self.self_is_class()),
         };
         Call {
             name,
@@ -5785,7 +5799,7 @@ impl<'pr> Extractor<'_> {
             name,
             recv: RecvShape::Symbol,
             recv_text: None,
-            nesting: self.nesting.as_slice().into(),
+            nesting: self.shared(&self.nesting),
             singleton: false,
             recv_pos: None,
             recv_value: None,
@@ -5808,7 +5822,7 @@ impl<'pr> Extractor<'_> {
             name,
             recv: to.recv,
             recv_text: to.recv_text,
-            nesting: self.nesting.as_slice().into(),
+            nesting: self.shared(&self.nesting),
             singleton: to.singleton,
             recv_pos: to.recv_pos,
             recv_value: to.recv_value,
@@ -5898,7 +5912,7 @@ impl<'pr> Extractor<'_> {
             name,
             recv: RecvShape::Super,
             recv_text: None,
-            nesting: self.nesting.as_slice().into(),
+            nesting: self.shared(&self.nesting),
             singleton: self.self_is_class(),
             recv_pos: None,
             recv_value: None,
@@ -6400,7 +6414,7 @@ impl<'pr> Extractor<'_> {
             name,
             recv: RecvShape::Symbol,
             recv_text: None,
-            nesting: self.nesting.as_slice().into(),
+            nesting: self.shared(&self.nesting),
             singleton: false,
             recv_pos: None,
             recv_value: None,
