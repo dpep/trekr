@@ -11,13 +11,24 @@
 
 use super::super::built::{TEMPLATES, Texts};
 use crate::core::text::{is_ident, leading_run, trailing_run};
-use crate::core::{RecvShape, RecvValue};
+use crate::core::{Facts, RecvShape, RecvValue};
 use rayon::prelude::*;
+use std::cell::LazyCell;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Where the checkout writes something: the file, relative to the checkout,
 /// and the line.
 pub(super) type At = (String, u32);
+
+/// A `const_get` of a shape: its file's facts, the call among their calls,
+/// the shape, and where it is written.
+pub(super) struct Get {
+    pub(super) facts: Arc<Facts>,
+    pub(super) call: usize,
+    pub(super) shape: String,
+    pub(super) at: At,
+}
 
 #[derive(Default)]
 pub(super) struct Named {
@@ -27,11 +38,10 @@ pub(super) struct Named {
     /// The shape of an interpolated string handed to `constantize` or
     /// `const_get` (`Jobs::*` for `"Jobs::#{type.camelize}"`).
     pub(super) shapes: Vec<(String, At)>,
-    /// A `const_get("Kind#{n}")` sent to a class or module the tree can
-    /// name: the nesting it is written in, the constant it is sent to (none
-    /// for `self`), and the shape. The tree places it in `shapes`, in that
-    /// class and its ancestors, since `const_get` looks there.
-    pub(super) scoped_shapes: Vec<(Vec<String>, Option<String>, String, At)>,
+    /// A `const_get("Kind#{n}")` sent to `self` or a constant, which the
+    /// tree places in `shapes`, in each class it may be sent to and its
+    /// ancestors, since `const_get` looks there.
+    pub(super) scoped_shapes: Vec<Get>,
     /// This file's `const_get` shapes with no `::`, by line, until the parse
     /// says what each is sent to.
     unplaced_gets: Vec<(String, At)>,
@@ -133,8 +143,11 @@ impl Named {
                     }
                 } else {
                     part.read_ruby(path, text);
-                    part.read_self_listings(path, text);
-                    part.place_gets(text);
+                    // Parsed once, for whichever of these needs it.
+                    let facts =
+                        LazyCell::new(|| Arc::new(crate::extract::extract(text.as_bytes())));
+                    part.read_self_listings(path, text, &facts);
+                    part.place_gets(&facts);
                     if let Some(line) = part.computed.take() {
                         part.computed_in.insert(path.clone(), line);
                     }
@@ -271,29 +284,29 @@ impl Named {
     /// What each `const_get` shape of this file is sent to: `self` or a
     /// constant goes to `scoped_shapes`; any other receiver may be any
     /// class, which `*::` says.
-    fn place_gets(&mut self, text: &str) {
+    fn place_gets(&mut self, facts: &LazyCell<Arc<Facts>, impl FnOnce() -> Arc<Facts>>) {
         if self.unplaced_gets.is_empty() {
             return;
         }
-        let calls = crate::extract::extract(text.as_bytes()).calls;
+        let facts: &Arc<Facts> = facts;
         for (shape, at) in std::mem::take(&mut self.unplaced_gets) {
-            let sent = calls
+            let sent = facts
+                .calls
                 .iter()
-                .find(|call| call.name == "const_get" && call.pos.line == at.1);
-            match sent.map(|call| (call.recv, call)) {
-                Some((RecvShape::Implicit | RecvShape::SelfRecv, call)) => {
-                    self.scoped_shapes
-                        .push((call.nesting.to_vec(), None, shape, at));
-                }
-                Some((RecvShape::Const, call)) if call.recv_text.is_some() => {
-                    self.scoped_shapes.push((
-                        call.nesting.to_vec(),
-                        call.recv_text.clone(),
-                        shape,
-                        at,
-                    ));
-                }
-                _ => self.unplaced_gets.push((format!("*::{shape}"), at)),
+                .position(|call| call.name == "const_get" && call.pos.line == at.1);
+            let placed = |call: &usize| match facts.calls[*call].recv {
+                RecvShape::Implicit | RecvShape::SelfRecv => true,
+                RecvShape::Const => facts.calls[*call].recv_text.is_some(),
+                _ => false,
+            };
+            match sent.filter(placed) {
+                Some(call) => self.scoped_shapes.push(Get {
+                    facts: facts.clone(),
+                    call,
+                    shape,
+                    at,
+                }),
+                None => self.unplaced_gets.push((format!("*::{shape}"), at)),
             }
         }
     }
@@ -302,7 +315,12 @@ impl Named {
     /// through `T.unsafe(self)`, an identity Sorbet does not check, or to
     /// `self.class` in an instance method. A parse, as the text cannot say
     /// which side a line is written on.
-    fn read_self_listings(&mut self, path: &str, text: &str) {
+    fn read_self_listings(
+        &mut self,
+        path: &str,
+        text: &str,
+        facts: &LazyCell<Arc<Facts>, impl FnOnce() -> Arc<Facts>>,
+    ) {
         const LISTINGS: [&str; 2] = ["descendants", "subclasses"];
         if !LISTINGS.iter().any(|call| text.contains(call)) {
             return;
@@ -315,8 +333,8 @@ impl Named {
                 .and_then(|line| line.get(pos.col as usize - 1..))
                 .unwrap_or("")
         };
-        let calls = crate::extract::extract(text.as_bytes()).calls;
-        for call in &calls {
+        let calls = &facts.calls;
+        for call in calls {
             if !LISTINGS.contains(&call.name.as_str()) {
                 continue;
             }
@@ -1026,13 +1044,12 @@ mod tests {
     #[test]
     fn a_class_side_listing_its_own_subclasses_is_read_by_its_nesting() {
         let mut named = Named::default();
-        named.read_self_listings(
-            "a.rb",
-            "class A\n  ALL = descendants\n  def self.all = T.unsafe(self).subclasses\n  \
+        let text = "class A\n  ALL = descendants\n  def self.all = T.unsafe(self).subclasses\n  \
              def mine = descendants\n  def theirs = T.unsafe(self).subclasses\n  \
              def self.split = T.unsafe(self)\n    .subclasses\n  \
-             def kinds = self.class.descendants\n  def self.meta = self.class.subclasses\nend\n",
-        );
+             def kinds = self.class.descendants\n  def self.meta = self.class.subclasses\nend\n";
+        let facts = LazyCell::new(|| Arc::new(crate::extract::extract(text.as_bytes())));
+        named.read_self_listings("a.rb", text, &facts);
         let lines: Vec<(&[String], u32)> = named
             .self_listed
             .iter()

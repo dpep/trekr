@@ -6,6 +6,7 @@
 //! segment are told apart. A reference to `A::B` is a use of `A`, which holds
 //! it; a reference written inside the constant's own body is not a use of it.
 
+use crate::core::RecvShape;
 use crate::core::paths::{in_db, in_tests, set_apart};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -455,13 +456,19 @@ pub(super) fn dead_constants(
     let mut named = Named::read(texts);
     // `const_get` looks in the class it is sent to and its ancestors; the
     // top level, where it looks last, is already a shape of its own.
-    for (nesting, sent, shape, at) in std::mem::take(&mut named.scoped_shapes) {
-        let class = match &sent {
+    for get in std::mem::take(&mut named.scoped_shapes) {
+        let call = &get.facts.calls[get.call];
+        let (shape, at) = (get.shape.as_str(), &get.at);
+        let class = match call
+            .recv_text
+            .as_ref()
+            .filter(|_| call.recv == RecvShape::Const)
+        {
             // At the top of a file, `self` is `main`, an Object.
-            None if nesting.is_empty() => continue,
-            None => tree.scope_fqn(&nesting),
+            None if call.nesting.is_empty() => continue,
+            None => tree.scope_fqn(&call.nesting),
             Some(written) => tree
-                .resolve(written, &nesting)
+                .resolve(written, &call.nesting)
                 .fqn
                 .and_then(|fqn| tree.namespace_named(&fqn)),
         };
