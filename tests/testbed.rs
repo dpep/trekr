@@ -1749,22 +1749,27 @@ fn caret_sweep(db: &Path, dir: &Path, label: &str, checks: &mut usize, failures:
                     (lsp, uri)
                 });
                 let uri = uri.clone();
-                let highlight = lsp.at(
+                // A variable's hover spans the variable it reads; a method's
+                // highlight would end at the caret too, so hover asks.
+                let hover = lsp.at(
                     &uri,
                     line,
                     caret + 1,
-                    "textDocument/documentHighlight",
+                    "textDocument/hover",
                     serde_json::json!({}),
                 );
-                let past_variable = highlight.as_array().into_iter().flatten().any(|h| {
-                    let (start, end) = (&h["range"]["start"], &h["range"]["end"]);
-                    end["line"] == line - 1
-                        && end["character"] == caret
-                        && start["line"] == line - 1
-                        && start["character"]
-                            .as_u64()
-                            .is_some_and(|s| s < u64::from(caret))
-                });
+                let said = hover["contents"]["value"].as_str().unwrap_or_default();
+                let variable = ["local `", "ivar `", "class variable `"]
+                    .iter()
+                    .any(|what| said.starts_with(what));
+                let (start, end) = (&hover["range"]["start"], &hover["range"]["end"]);
+                let past_variable = variable
+                    && end["line"] == line - 1
+                    && end["character"] == caret
+                    && start["line"] == line - 1
+                    && start["character"]
+                        .as_u64()
+                        .is_some_and(|s| s < u64::from(caret));
                 let col = if past_variable { caret } else { caret + 1 };
                 let at = format!("{file}:{line}:{col}");
                 let answer = asked
