@@ -14,6 +14,9 @@
   `ClassMethods`, where the scope's own method is filed, so a class that
   extends `ClassMethods` without including the concern made the call
   ambiguous.
+- **A call on `self` in a module that its holders disagree about names the
+  method most of them run**, not the first holder's by name, and lists
+  each method the others run once.
 - **A class method is looked up through the superclass the class's
   ancestors have**: `class Pool < Pool` inside `class Child < Parent`
   inherits `Parent::Pool`, and `Child::Pool.cx` now resolves there as

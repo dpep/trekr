@@ -20198,3 +20198,20 @@ longer; the binary grows about 0.3 MB.
 **Reverses if** a Linux measurement shows the footprint or instructions
 going the other way, or a platform the binary ships to cannot build
 jemalloc.
+
+## DEC-936 — Holders that disagree answer with what most of them run
+
+**Decided.** When the classes `self` may be in a module disagree on which
+method a call runs, the answer names the one most of them run; among
+equals, the first holder's. The status stays `ambiguous`, the confidence
+the share that agrees, and each definition the others run is listed once.
+
+**Why.** The pick was the first holder's, and holders come in name order,
+so which definition led depended on how the classes sort. `set_callback`
+in `ActiveModel::Callbacks` named `ActiveSupport::Callbacks` for 11 of 33
+classes, with `ActiveRecord::Transactions`, which 22 run, listed three
+times as a candidate.
+
+**Measured**, widget_shop gold against 0.12.0: five gem sites
+ambiguous-wrong → correct (`set_callback` ×4, `time_value.rb:14`), none
+moved the other way.

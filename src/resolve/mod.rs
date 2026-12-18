@@ -1514,18 +1514,30 @@ fn via_includers(
             found.push(method);
         }
     }
-    let winner = found.first()?;
-    let same_place = |method: &crate::tree::MethodDef| {
-        method.site.line == winner.site.line && method.site.path == winner.site.path
-    };
-    let agreeing = found.iter().filter(|m| same_place(m)).count();
+    fn place(method: &crate::tree::MethodDef) -> (u32, &str) {
+        (method.site.line, &method.site.path)
+    }
+    // The method most of them run; among equals, the first holder's.
+    let mut tally: Vec<(&crate::tree::MethodDef, usize)> = Vec::new();
+    for method in &found {
+        match tally
+            .iter_mut()
+            .find(|(seen, _)| place(seen) == place(method))
+        {
+            Some((_, n)) => *n += 1,
+            None => tally.push((method, 1)),
+        }
+    }
+    let (winner, agreeing) = tally.iter().rev().max_by_key(|(_, n)| *n).copied()?;
+    let same_place = |method: &crate::tree::MethodDef| place(method) == place(winner);
     // DEC-027: a pick among competitors is `ambiguous`, not `resolved`. The
     // includers disagreeing about where the name is defined *is* a competitor,
     // and this rung reported `resolved` at confidence 0.2 regardless — the one
     // regression the `class_methods` change produced, because widening a
     // module's includer set is exactly what it does.
-    let beaten: Vec<&crate::tree::MethodDef> = found
+    let beaten: Vec<&crate::tree::MethodDef> = tally
         .iter()
+        .map(|(method, _)| *method)
         .filter(|m| !same_place(m))
         .take(MAX_CANDIDATES)
         .collect();
