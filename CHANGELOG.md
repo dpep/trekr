@@ -2,8 +2,31 @@
 
 ## Unreleased
 
+### Added
+
+- **Highlight on a method marks its calls in the file that go to it**:
+  with the cursor on a call or a `def`, the language server marks the
+  method's `def` there as a write and each call Find References confirms as
+  a read; a same-named method of another receiver stays dark. Where it has
+  no confirmed answer, the editor's own word highlight shows, as before.
+- **Highlight on a class, module or constant marks what resolves to it**:
+  its definitions in the file and each mention Ruby's lookup places as the
+  same constant; a same-named constant of another scope stays dark.
+
 ### Fixed
 
+- **A module's call on `self` that its includers override is not the
+  module's method**: `--refs Greets#name` confirmed `greet`'s bare `name`
+  though the one class including `Greets` defines its own, which is what
+  runs. Every holder overriding it now excludes the call, and some doing so
+  makes it possible.
+- **A method a macro makes is under the caret only where its name is
+  written**: on `has_many :items, dependent: :destroy`, Go to Definition and
+  hover at `dependent` answered `item_ids=`, and at an enum's second member
+  the first's predicate. A def now reads only where its name, `:name` or
+  `"name"` stands as a whole token; a generated name (`item_ids`,
+  `bronze?`) has no characters of its own. `define_method(:x)` is `x` at
+  its symbol and `define_method` at the keyword.
 - **A query that loses the checkout to another trekr's index says it is
   waiting for that index**, where it said it was indexing the checkout
   itself, after an upgrade or for the first time.
@@ -29,14 +52,6 @@
   checkout's tree carries `files`, a decade of that checkout's file count
   (`<100` … `100k+`), never its path; the summary adds a `checkout files`
   line. An older trekr counting into the same file keeps counting.
-- **Highlight on a method marks its calls in the file that go to it**:
-  with the cursor on a call or a `def`, the language server marks the
-  method's `def` there as a write and each call Find References confirms as
-  a read; a same-named method of another receiver stays dark. Where it has
-  no confirmed answer, the editor's own word highlight shows, as before.
-- **Highlight on a class, module or constant marks what resolves to it**:
-  its definitions in the file and each mention Ruby's lookup places as the
-  same constant; a same-named constant of another scope stays dark.
 
 ### Fixed
 
@@ -49,18 +64,6 @@
   which was read as a Concern dependency, so `scope_attributes?` answered
   `Scoping::ClassMethods`, confidently, where Ruby runs
   `Scoping::Default::ClassMethods`. The index is rebuilt on the first run.
-- **A module's call on `self` that its includers override is not the
-  module's method**: `--refs Greets#name` confirmed `greet`'s bare `name`
-  though the one class including `Greets` defines its own, which is what
-  runs. Every holder overriding it now excludes the call, and some doing so
-  makes it possible.
-- **A method a macro makes is under the caret only where its name is
-  written**: on `has_many :items, dependent: :destroy`, Go to Definition and
-  hover at `dependent` answered `item_ids=`, and at an enum's second member
-  the first's predicate. A def now reads only where its name, `:name` or
-  `"name"` stands as a whole token; a generated name (`item_ids`,
-  `bronze?`) has no characters of its own. `define_method(:x)` is `x` at
-  its symbol and `define_method` at the keyword.
 - **The language server rebuilds its tree when a class macro is swapped
   for another in place**: `acts_as_tracked` saved as `acts_as_audited` on
   the same line changes what the class mixes in, where it kept answering
