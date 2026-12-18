@@ -31,6 +31,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.environ.get("TREKR_BIN") or os.path.join(ROOT, "target/release/trekr")
+# A measurement is not a use of trekr: keep it out of the usage counts (DEC-931).
+os.environ["TREKR_USAGE"] = "off"
 SAMPLE = int(os.environ.get("SAMPLE", "0"))
 SEED = int(os.environ.get("SEED", "12"))
 WORKERS = int(os.environ.get("WORKERS", "6"))

@@ -31,6 +31,8 @@ import collections, json, os, random, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.environ.get("TREKR_BIN") or os.path.join(ROOT, "target/release/trekr")
+# A measurement is not a use of trekr: keep it out of the usage counts (DEC-931).
+os.environ["TREKR_USAGE"] = "off"
 SAMPLE = int(os.environ.get("SAMPLE", "300"))
 # Which checkout answers a position inside a gem. Unpinned, trekr picks the app
 # that most recently indexed the gem — deterministic given a store, but it moves

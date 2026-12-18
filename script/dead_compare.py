@@ -36,6 +36,8 @@ from collections import Counter, defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
+# A measurement is not a use of trekr: keep it out of the usage counts (DEC-931).
+os.environ["TREKR_USAGE"] = "off"
 
 
 def run_once(path, argv, cwd, env=None):

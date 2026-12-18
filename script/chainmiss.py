@@ -24,6 +24,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.environ.get("TREKR_BIN") or os.path.join(ROOT, "target/release/trekr")
+# A measurement is not a use of trekr: keep it out of the usage counts (DEC-931).
+os.environ["TREKR_USAGE"] = "off"
 CONTEXT = os.environ.get("CONTEXT", "/Users/dpepper/code/lib/ruby/discourse")
 
 SINGLETON = re.compile(r"\A#<Class:([^ (>]+)")

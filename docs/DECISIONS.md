@@ -20215,3 +20215,18 @@ times as a candidate.
 **Measured**, widget_shop gold against 0.12.0: five gem sites
 ambiguous-wrong → correct (`set_callback` ×4, `time_value.rb:14`), none
 moved the other way.
+
+## DEC-931 — A measurement script keeps out of the usage counts
+
+**Decided.** Every `script/*.py` that runs trekr sets `TREKR_USAGE=off`
+for the processes it starts, as `fuzz_*.py`, `clicks.py` and `gold_gem.sh`
+already did; `tests/scripts.rs` refuses one that does not.
+
+**Why.** On 2026-12-17 `--def` counted 12,244 `error:not_a_repo` rows from
+`claude-code`, all `--json`, against about 555 real `--def` calls in 90
+days. They were `script/gold.py` scoring widget_shop's gold set four times
+(`SAMPLE=0`, 3,061 gem sites each, 4 × 3,061 = 12,244): its gem sites are
+files under `~/.rbenv`, in no git checkout, and the script, run without
+`TREKR_DB`, counted every refusal into the real usage file. The binaries
+were copies out of `target/`, so the rows even say a release made them. A
+count is a use; a measurement is not one.

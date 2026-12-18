@@ -65,6 +65,8 @@ def gem_env(home):
 # the ones whose `initialize` does real work (bundle composition), so the report
 # says so rather than leaving a 90-second number unexplained.
 TREKR = os.path.expanduser(os.environ.get("TREKR_BIN", os.path.join(ROOT, "target/release/trekr")))
+# A measurement is not a use of trekr: keep it out of the usage counts (DEC-931).
+os.environ["TREKR_USAGE"] = "off"
 
 ENGINES = {
     "trekr": {

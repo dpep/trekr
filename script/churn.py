@@ -26,6 +26,8 @@ import collections, json, os, re, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ROOT, "target/release/trekr")
+# A measurement is not a use of trekr: keep it out of the usage counts (DEC-931).
+os.environ["TREKR_USAGE"] = "off"
 COMMITS = int(os.environ.get("COMMITS", "500"))
 
 # Single-line constructs that move a class or module in the ancestor chain.

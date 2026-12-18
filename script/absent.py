@@ -27,6 +27,8 @@ import collections, json, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.environ.get("TREKR_BIN") or os.path.join(ROOT, "target/release/trekr")
+# A measurement is not a use of trekr: keep it out of the usage counts (DEC-931).
+os.environ["TREKR_USAGE"] = "off"
 SAMPLE = int(os.environ.get("SAMPLE", "0"))
 CORE_STUB = re.compile(r"\.core/rbs-[^/]+/")
 

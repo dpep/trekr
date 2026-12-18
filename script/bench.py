@@ -34,6 +34,8 @@ except AttributeError:
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ROOT, "target/release/trekr")
+# A measurement is not a use of trekr: keep it out of the usage counts (DEC-931).
+os.environ["TREKR_USAGE"] = "off"
 DB = "/tmp/trekr-bench.db"
 # Names spanning three orders of magnitude of match count. `new` is the one
 # that took 90 s before the store learned to keep statistics.
