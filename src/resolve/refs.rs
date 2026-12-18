@@ -213,6 +213,7 @@ impl Counts {
                 match reference.ruling {
                     Some(Ruling::DifferentOwner) => self.excluded_different_owner += 1,
                     Some(Ruling::NoSuchMethod) => self.excluded_no_such_method += 1,
+                    Some(Ruling::Private) => self.excluded_private += 1,
                     Some(Ruling::Arity) | None => self.excluded_arity += 1,
                 }
             }
@@ -229,6 +230,7 @@ impl Counts {
         self.excluded_different_owner -= one.excluded_different_owner;
         self.excluded_no_such_method -= one.excluded_no_such_method;
         self.excluded_arity -= one.excluded_arity;
+        self.excluded_private -= one.excluded_private;
     }
 
     /// Another run's counts, added to these.
@@ -239,6 +241,7 @@ impl Counts {
         self.excluded_different_owner += other.excluded_different_owner;
         self.excluded_no_such_method += other.excluded_no_such_method;
         self.excluded_arity += other.excluded_arity;
+        self.excluded_private += other.excluded_private;
     }
 }
 
@@ -259,6 +262,10 @@ pub(crate) enum Ruling {
     /// The argument count does not fit the definition we have. Sound against
     /// *that* definition, which is all a syntactic check can claim.
     Arity,
+    /// Ruby refuses the call for the method's visibility: a private method
+    /// on an explicit receiver, a protected one where `self` is no kind of
+    /// its owner (DEC-914). As sound as the visibility the source states.
+    Private,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -271,6 +278,7 @@ pub(crate) struct Counts {
     pub(crate) excluded_different_owner: usize,
     pub(crate) excluded_no_such_method: usize,
     pub(crate) excluded_arity: usize,
+    pub(crate) excluded_private: usize,
 }
 
 /// `Widget.new` asked by name: the `initialize` it runs, when the class's
@@ -387,6 +395,18 @@ pub(crate) fn tier_call_with(
             tier_construct(tree, &made, call, path, query, target)
         }
     };
+    // A method Ruby refuses every explicit receiver it runs on, whatever
+    // the receiver's type (DEC-914).
+    if reference.tier != Tier::Excluded
+        && call.name == query.name
+        && let Some(owner) = target
+        && let Some(refusal) = refused_everywhere(tree, facts, call, owner, query)
+    {
+        reference.tier = Tier::Excluded;
+        reference.why = refusal.why();
+        reference.ruling = Some(Ruling::Private);
+        reference.proximity = 0;
+    }
     // A split name's variant is reported as the name (DEC-072).
     let public = |name: &mut String| *name = crate::tree::public_name(name).to_string();
     reference.receiver_type.as_mut().map(public);
@@ -395,6 +415,25 @@ pub(crate) fn tier_call_with(
         reference.called_as = Some(call.name.clone());
     }
     reference
+}
+
+/// Why Ruby refuses `call` to `owner`'s method on every receiver that runs
+/// it, if it does: the method is private (or protected, and `self` here is
+/// no kind of its owner) and no class below `owner` makes it callable. A
+/// top-level def keeps its own rule (DEC-311, DEC-891).
+fn refused_everywhere(
+    tree: &Tree,
+    facts: &Facts,
+    call: &Call,
+    owner: &str,
+    query: &Query,
+) -> Option<super::visibility::Refusal> {
+    if owner.is_empty() || !super::visibility::explicit(call) {
+        return None;
+    }
+    let (visibility, holder) = tree.visibility_at(owner, query.singleton, &query.name)?;
+    let refusal = super::visibility::refused(tree, facts, call, visibility, &holder)?;
+    (!tree.made_callable_below(owner, query.singleton, &query.name)).then_some(refusal)
 }
 
 /// A predicate matcher, tiered as the predicate it sends the expectation's
@@ -523,7 +562,7 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
                 None,
                 "a top-level method is private: an explicit receiver cannot call it",
                 0,
-                Some(Ruling::DifferentOwner),
+                Some(Ruling::Private),
             ),
             // `main`'s lookup answers with the top-level `def` itself, as
             // Object's (DEC-445).
@@ -820,6 +859,26 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
                 None,
             );
         }
+    }
+    // Ruby refuses the call for the method's visibility, on a type the
+    // evidence gives, not a guess; one a bound types may be a subclass that
+    // makes it public (DEC-914).
+    if matches
+        && !receiver.ambiguous
+        && let Some(found) = &found
+        && let Some(refusal) =
+            super::visibility::refusal(tree, facts, call, &receiver.fqn, receiver.singleton)
+        && !(receiver.bound
+            && tree.made_callable_below(&receiver.fqn, receiver.singleton, &call.name))
+    {
+        return here(
+            Tier::Excluded,
+            Some(receiver.fqn.clone()),
+            Some(found.owner.clone()),
+            refusal.why(),
+            0,
+            Some(Ruling::Private),
+        );
     }
     match found {
         Some(found) => {
@@ -1171,6 +1230,24 @@ pub(crate) fn tier_construct(
     let matches = found.as_ref().is_some_and(|found| {
         target.is_none_or(|target| runs_asked(tree, query, target, (class, false), found))
     });
+    // `private_class_method :new`, or a Singleton's: Ruby refuses the call
+    // (DEC-914).
+    if matches
+        && !guess
+        && super::visibility::explicit(call)
+        && tree
+            .visibility_at(class, true, &call.name)
+            .is_some_and(|(visibility, _)| visibility == Visibility::Private)
+    {
+        return here(
+            Tier::Excluded,
+            Some(class.clone()),
+            owner,
+            super::visibility::Refusal::Private.why(),
+            0,
+            Some(Ruling::Private),
+        );
+    }
     if matches {
         let (tier, why, proximity) = match made {
             _ if guess => (

@@ -1187,6 +1187,15 @@ fn dead_in(
                 ));
             } else if let Some(caveat) = mixed_in_at_runtime(&tree, &owner, &all) {
                 unplaced = Some(caveat);
+            } else if let Some(caller) =
+                all.iter().find(|r| r.ruling == Some(refs::Ruling::Private))
+            {
+                // A caller Ruby refuses is a call someone meant: the
+                // visibility trekr read is what rules it out (DEC-914).
+                unplaced = Some(format!(
+                    "called at {}:{} on a receiver Ruby refuses it for its visibility",
+                    caller.path, caller.line
+                ));
             }
         }
         if let Some(unplaced) = &unplaced {

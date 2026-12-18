@@ -19800,3 +19800,30 @@ are answered as a `send`'s symbol is; `respond_to?` and `method` never
 call it.
 
 Testbed 1120–1125.
+
+## DEC-914 — `--refs` excludes a call Ruby refuses, on any receiver it cannot run
+
+**Decided.** A site DEC-913 would answer `refused` is excluded, with its own
+ruling, `private`, and count, `excluded_private`: positive evidence, as
+sound as the visibility the source states. Two ways in:
+
+- **On the receiver's type**, when the evidence gives one (not a
+  `chain:name` or other guess): the entry the lookup finds there refuses
+  the call. A receiver a bound types (a `sig`, `self`'s subclass) may be a
+  subclass that re-declares the method callable, and stays as it was.
+- **On the method, whatever the receiver**: it is private (or protected,
+  and `self` where the call is written is no kind of its owner), and no
+  class below its owner asserts it `public` or `protected`. Ruby refuses
+  every explicit receiver it runs on, so an untyped `widget.tally` cannot
+  be a caller of a private `Widget#tally`. This is what moves `--dead`.
+
+`X.new` is excluded against `X#initialize` when `new` is private on `X`.
+DEC-311's top-level exclusion is counted here now, where DEC-891 left it
+under `different_owner`.
+
+**`--dead`** grades a method it finds unreferenced `lower` when a refused
+call names it, and names the first: a call someone wrote is evidence the
+method is wanted, and the visibility trekr read is the only thing ruling it
+out.
+
+Testbed 1120–1125, and 311's top-level def, now `lower`.

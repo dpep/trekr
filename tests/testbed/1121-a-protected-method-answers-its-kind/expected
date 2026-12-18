@@ -9,5 +9,5 @@ def app.rb:37:16 status=resolved owner=Ranked
 def app.rb:7:17 status=refused owner=Account reason=protected
 def app.rb:23:17 status=refused owner=Account
 def app.rb:45:13 status=refused owner=Account
-refs Account#balance confirmed=5 excluded=0
+refs Account#balance confirmed=2 excluded=3 excluded_private=3
 refs Ranked#rank confirmed=1 excluded=0

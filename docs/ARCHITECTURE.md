@@ -758,7 +758,7 @@ already knows.
 |---|---|---|
 | **confirmed** | the receiver's type resolves and Ruby's lookup from it lands on the queried method | yes |
 | **possible** | the receiver is untyped and nothing rules the site out — ranked by proximity | yes |
-| **excluded** | the receiver resolves elsewhere, or the arity does not fit | **counted**, and listable with `--include-excluded` |
+| **excluded** | the receiver resolves elsewhere, the arity does not fit, or Ruby refuses the call for the method's visibility | **counted**, and listable with `--include-excluded` |
 
 A receiver typed as `self` or by a bound (a `sig`, a finder, a name) may be
 any subclass, so a site whose lookup lands elsewhere is still possible for a
@@ -791,7 +791,16 @@ and its `hint` names the bare-name query that lists every same-name site.
 nothing, so it keeps the whole-mention view with each call site naming the owner
 it reaches.
 
-**The exclusion count is broken down, because its three reasons are not equally
+**A call Ruby refuses for the method's visibility is excluded**
+(`private`, DEC-914): on a receiver the evidence types, when the entry its
+lookup finds refuses it; and on any receiver, typed or not, when the method
+is private (or protected, and `self` there is no kind of its owner) and no
+class below its owner re-declares it callable. A receiver a bound types may
+be such a subclass. A top-level def keeps DEC-311's rule, now counted here.
+`--dead` names the first refused caller of a method it finds unreferenced,
+graded `lower`.
+
+**The exclusion count is broken down, because its reasons are not equally
 strong** (DEC-021). Only `different_owner` is positive evidence. `no_such_method`
 is the largest and the weakest: Rails writes `delegate :where, to: :all`, so a
 DSL-defined method is absent from the index without being absent from the

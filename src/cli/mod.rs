@@ -1749,8 +1749,12 @@ fn cmd_refs(
     if counts.excluded > 0 {
         // The three reasons are not equally strong, so they are not one number.
         println!(
-            "  excluded: {} resolve to a different owner, {} define no such name, {} wrong arity",
-            counts.excluded_different_owner, counts.excluded_no_such_method, counts.excluded_arity,
+            "  excluded: {} resolve to a different owner, {} define no such name, {} wrong arity, \
+             {} refused for visibility",
+            counts.excluded_different_owner,
+            counts.excluded_no_such_method,
+            counts.excluded_arity,
+            counts.excluded_private,
         );
     }
     Ok(exit_on(!found.is_empty()))

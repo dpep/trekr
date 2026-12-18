@@ -14,6 +14,20 @@ pub(crate) enum Refusal {
     Protected,
 }
 
+impl Refusal {
+    /// The reason a reference is ruled out, in words.
+    pub(crate) fn why(self) -> &'static str {
+        match self {
+            Refusal::Private => {
+                "Ruby refuses the call: the method is private, and the receiver is written"
+            }
+            Refusal::Protected => {
+                "Ruby refuses the call: the method is protected, and `self` here is no kind of its owner"
+            }
+        }
+    }
+}
+
 /// Is the receiver one Ruby checks visibility against: written, and not
 /// `self`? A `send` is no call of the name, so its symbol is not either.
 pub(crate) fn explicit(call: &Call) -> bool {

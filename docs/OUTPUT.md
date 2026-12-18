@@ -259,7 +259,7 @@ indexed.
   "resolves_to": "ActiveRecord::ConnectionHandling#lease_connection", "inherited": false,
   "counts": {"confirmed": 1024, "possible": 84, "excluded": 87,
              "excluded_different_owner": 56, "excluded_no_such_method": 31,
-             "excluded_arity": 0},
+             "excluded_arity": 0, "excluded_private": 0},
   "references": [{"path": "actioncable/test/subscription_adapter/postgresql_test.rb",
                   "root": "/…/rails", "line": 26, "col": 26, "tier": "confirmed",
                   "receiver": "const", "receiver_type": "ActiveRecord::Base",
@@ -275,7 +275,12 @@ indexed.
   ancestor (`self`, a `sig`'s type) that may be the subclass defining this.
   Ranked, never dropped.
 - **excluded** — counted, not listed. `--include-excluded` shows them with
-  the reason.
+  the reason. The count is split by reason: `excluded_different_owner` (the
+  lookup lands elsewhere), `excluded_no_such_method` (the receiver's type has
+  no such name, as far as the index sees), `excluded_arity`, and
+  `excluded_private` (Ruby refuses the call for the method's visibility: a
+  private method on an explicit receiver, a top-level def's among them, or a
+  protected one where `self` is no kind of its owner; DEC-914).
 
 `Owner.method` asks about a class method. A bare `--refs name` keeps the
 whole-mention view. A position (`FILE:LINE[:COL]`) asks about what is there:

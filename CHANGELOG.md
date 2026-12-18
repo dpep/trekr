@@ -13,6 +13,13 @@
   `new`, `include Singleton`'s `new` and `allocate`, a `module_function`'s
   instance copy. A receiver guessed from its name is not refused; it is no
   longer guessed. The index is rebuilt on the first run.
+- **`--refs` excludes a call Ruby refuses for the method's visibility**,
+  counted in `--json` as `counts.excluded_private` and in text as "refused
+  for visibility": `w.secret` against a private `Widget#secret`, typed or
+  not, unless a subclass makes it public. A top-level def's explicit-receiver
+  calls, which were counted under `excluded_different_owner`, are counted
+  here. `--dead` follows, and names a refused caller of a method it finds
+  unreferenced, graded `lower`.
 - **`--lsp` answers `textDocument/signatureHelp`**: inside a call's
   arguments, the signature and doc of the method it runs (`initialize` for
   `X.new`), with the parameter Ruby would bind the argument to highlighted.

@@ -6,5 +6,6 @@
 def app.rb:3:12 status=ambiguous owner=Gadget via=receiver_name
 def app.rb:17:12 status=residue
 def app.rb:35:11 status=refused owner=Ghost reason=method_missing
-refs Widget#tally confirmed=0 possible=1 excluded=1
+# Untyped, `widget.tally` still cannot run the private method.
+refs Widget#tally confirmed=0 possible=0 excluded=2 excluded_private=1
 refs Gadget#tally confirmed=1 possible=1 excluded=0

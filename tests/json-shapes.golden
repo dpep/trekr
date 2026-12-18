@@ -259,6 +259,7 @@
 --refs $.counts.excluded_arity: int
 --refs $.counts.excluded_different_owner: int
 --refs $.counts.excluded_no_such_method: int
+--refs $.counts.excluded_private: int
 --refs $.counts.possible: int
 --refs $.definition: array
 --refs $.definition[]: object
@@ -412,6 +413,7 @@ QUERY $.counts.excluded: int
 QUERY $.counts.excluded_arity: int
 QUERY $.counts.excluded_different_owner: int
 QUERY $.counts.excluded_no_such_method: int
+QUERY $.counts.excluded_private: int
 QUERY $.counts.possible: int
 QUERY $.definition: array
 QUERY $.definition[]: object

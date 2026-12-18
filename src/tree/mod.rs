@@ -4334,6 +4334,18 @@ impl Tree {
         None
     }
 
+    /// Does a class below `fqn` assert `name` public or protected, making
+    /// callable there the method it inherits (`public :x`)?
+    pub(crate) fn made_callable_below(&self, fqn: &str, singleton: bool, name: &str) -> bool {
+        let defs = self.ensure(name);
+        defs.methods.iter().any(|m| {
+            !m.is_definition()
+                && m.singleton == singleton
+                && m.visibility != Visibility::Private
+                && self.inherits(&m.owner, fqn)
+        })
+    }
+
     /// What `super` in `owner`'s `name` runs, for a receiver of type `fqn`:
     /// the first definition *after* `owner` in `fqn`'s lookup chain.
     ///
