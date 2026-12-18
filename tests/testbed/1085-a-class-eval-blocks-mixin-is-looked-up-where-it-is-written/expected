@@ -6,3 +6,6 @@
 def app/use.rb:5:13 status=resolved owner=Article::Meta
 def app/use.rb:6:20 status=resolved owner=Outer::Tracking
 def app/use.rb:8:14 status=resolved owner=Post::Tracking
+def app/use.rb:3:15 status=resolved owner=Tracking
+def app/use.rb:4:11 status=resolved owner=Meta
+def app/use.rb:7:14 status=resolved owner=Tracking

@@ -47,6 +47,9 @@
 
 ### Fixed
 
+- **A mixin in a `class_eval` block is the module named where the block is
+  written**: `Post.class_eval do prepend Tracking end` mixes in the top
+  level's `Tracking`, as Ruby does, where trekr took a `Post::Tracking`.
 - **`include A, B`, `prepend A, B` and `extend A, B` put A first**, as Ruby
   does: trekr had them reversed, and answered B's method where both define it.
   A module the class already has keeps its place, and an `extend` of what the

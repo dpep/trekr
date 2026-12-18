@@ -15117,6 +15117,13 @@ body, except that a `def` or `alias` in it makes a singleton method of
 `Target`, as Ruby's does; `self` is still the class, so `define_method`,
 `attr_*` and other macros there stay instance-side.
 
+*Amended:* a mixin's module written in such a block is looked up where the
+block is written, whatever names the receiver, since a block keeps the
+constants around it: `Post.class_eval do prepend Tracking end` mixes in
+`::Tracking`, not a `Post::Tracking`, at the top level and at boot alike. A
+string `class_eval`, a class body and a `class << self` in one look inside
+the class.
+
 **Before.** The `def` was recorded on the scope around the block:
 `Target.class_eval { def m }` in `Probe#run` was `Probe#m`, `Target.new.m`
 was residue, `--refs 'Target#m'` said `no_such_method`, and `--dead`

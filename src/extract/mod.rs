@@ -3183,8 +3183,10 @@ impl<'pr> Extractor<'_> {
             return None;
         }
         // Sent where the block is written, as `Target.include(M)` is
-        // (DEC-097): placed there, a name nothing declares would be made.
-        if self.evaluated_frame().is_some_and(|frame| frame.looked_up) {
+        // (DEC-097): a block keeps the constants around it, so the module is
+        // looked up there, and so is a bare receiver (a name nothing
+        // declares would be made).
+        if self.evaluated_frame().is_some() {
             let mut owner = vec![self.sent_segment(&self.nesting[0])];
             owner.extend(self.nesting[1..].iter().cloned());
             return Some(owner);
