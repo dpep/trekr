@@ -22,11 +22,8 @@ refs Record.k_nested confirmed=0 possible=1
 refs Record.k_plain confirmed=0 possible=1
 refs Record.k_block confirmed=0 possible=1
 refs Record#i_inst confirmed=0 possible=1
+refs Record.k_ext confirmed=0 possible=1
+refs Record#i_direct confirmed=0 possible=1
 refs Record.k_cls confirmed=0 possible=0
 refs Record.k_none confirmed=0 possible=0
-# KNOWN-WRONG: an extended module's self, and a ClassMethods included directly.
-refs Record.k_ext confirmed=0 possible=0
-refs Record#i_direct confirmed=0 possible=0
-dead app Record.k_inc=single-caller Record.k_cm=single-caller Record.k_nested=single-caller Record.k_plain=single-caller Record.k_block=single-caller Record#i_inst=single-caller Record.k_cls=unreferenced Record.k_none=unreferenced
-# KNOWN-WRONG
-dead app Record.k_ext=unreferenced Record#i_direct=unreferenced
+dead app Record.k_inc=single-caller Record.k_cm=single-caller Record.k_nested=single-caller Record.k_plain=single-caller Record.k_block=single-caller Record#i_inst=single-caller Record.k_ext=single-caller Record#i_direct=single-caller Record.k_cls=unreferenced Record.k_none=unreferenced

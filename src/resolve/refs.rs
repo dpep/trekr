@@ -674,10 +674,10 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
         && !matches
         && tree.kind_of(&receiver.fqn) == Some("module")
         && let Some(target) = target
-        && let Some(holders) = includer_side(tree, facts, call, &receiver, query.singleton)
+        && let Some(holders) = includer_side(tree, facts, call)
         && tree.reaches_ahead(
             &holders,
-            target,
+            (target, query.singleton),
             found
                 .as_ref()
                 .map(|found| (found.owner.as_str(), found.singleton)),
@@ -1096,48 +1096,14 @@ pub(crate) fn may_run(made: &Construct, own: &crate::tree::MethodDef) -> bool {
     }
 }
 
-/// The classes `self` in a module's body stands for, on side `asked`: a
-/// module's instance methods run on its includers' instances, its
-/// `included` block on their class, and a concern's `ClassMethods` on their
-/// class when the include extends it. The module's own `def self.x` runs on
-/// the module, which nothing includes.
-fn includer_side(
-    tree: &Tree,
-    facts: &Facts,
-    call: &Call,
-    receiver: &super::Receiver,
-    asked: bool,
-) -> Option<Vec<(String, bool)>> {
-    if super::in_class_methods(call)
-        && !receiver.singleton
-        && tree.scope_fqn(&call.nesting).as_deref() == Some(receiver.fqn.as_str())
-    {
-        let concern = tree.scope_fqn(&call.nesting[1..])?;
-        let extended = tree.holders_of(&receiver.fqn);
-        return Some(
-            tree.includers_of(&concern)
-                .into_iter()
-                .filter(|class| extended.contains(&(class.clone(), true)))
-                .map(|class| (class, true))
-                .filter(|(_, side)| *side == asked)
-                .collect(),
-        );
-    }
-    let holders = match super::self_is::self_is(tree, facts, call)? {
-        SelfIs::Holders { .. } => SelfIs::Holders {
-            module: receiver.fqn.clone(),
-            held: Some(false),
-            runs: Some(receiver.singleton),
-        },
-        _ => return None,
+/// The classes `self` in a module's body stands for, each on the side it
+/// runs on (DEC-903). The module's own `def self.x` runs on the module,
+/// which nothing includes.
+fn includer_side(tree: &Tree, facts: &Facts, call: &Call) -> Option<Vec<(String, bool)>> {
+    let holders @ SelfIs::Holders { .. } = super::self_is::self_is(tree, facts, call)? else {
+        return None;
     };
-    Some(
-        holders
-            .classes(tree)
-            .into_iter()
-            .filter(|(_, side)| *side == asked)
-            .collect(),
-    )
+    Some(holders.classes(tree))
 }
 
 /// An `X.new` site, tiered against an `initialize` (DEC-541): a call of the

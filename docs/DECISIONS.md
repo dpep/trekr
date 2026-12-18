@@ -19697,3 +19697,16 @@ which classes that reaches. Callers ask it rather than the name or nesting.
 
 The halves are indexed apart and built on first need, so a caller asking
 only for includers builds no class side.
+
+**`self` in a module's method is each holder, on the side it holds it.** An
+`extend`, a concern's `ClassMethods` (nested, `class_methods do`, or a hook's
+`base.extend`) and a `ClassMethods` some concern reaches through a plain
+mixin are the class; a `ClassMethods` a class includes directly is its
+instances. No name decides it, so `module ClassMethods` included as a plain
+module is no longer read as a class side. The module's `included` block, and
+a block a macro there makes a method of, still run on an includer. A method
+the call may reach is matched on its own side: `A#q` is reached from a class
+side that extends `A`.
+
+**Checked** by `fuzz_mixins.py`'s self probes, seed 1 × 200 programs: `--refs`
+missed the call in 145 of the questions, now 0.

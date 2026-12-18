@@ -46,10 +46,15 @@ impl SelfIs {
 /// The scope a call on `self` is read in, and its side: where it is
 /// written, unless a block around it runs elsewhere (DEC-260, DEC-390).
 pub(super) fn written(tree: &Tree, facts: &Facts, call: &Call) -> Option<(String, bool)> {
+    read_in(tree, facts, call).map(|(fqn, singleton, _)| (fqn, singleton))
+}
+
+/// `written`, and whether a block around the call set its side.
+fn read_in(tree: &Tree, facts: &Facts, call: &Call) -> Option<(String, bool, bool)> {
     Some(match made_side(tree, facts, call) {
-        Some(Made::Side(side)) if call.singleton => (tree.scope_fqn(&call.nesting)?, side),
-        Some(Made::IncludersInstance) => (tree.scope_fqn(&call.nesting[1..])?, false),
-        _ => (tree.scope_fqn(&call.nesting)?, call.singleton),
+        Some(Made::Side(side)) if call.singleton => (tree.scope_fqn(&call.nesting)?, side, true),
+        Some(Made::IncludersInstance) => (tree.scope_fqn(&call.nesting[1..])?, false, true),
+        _ => (tree.scope_fqn(&call.nesting)?, call.singleton, false),
     })
 }
 
@@ -59,17 +64,25 @@ pub(crate) fn self_is(tree: &Tree, facts: &Facts, call: &Call) -> Option<SelfIs>
     if call.nesting.is_empty() && call.block_owner.is_none() {
         return Some(SelfIs::Main);
     }
-    let (fqn, singleton) = written(tree, facts, call)?;
+    let (fqn, singleton, made) = read_in(tree, facts, call)?;
     if tree.kind_of(&fqn) != Some("module") {
         return Some(SelfIs::Class { fqn, singleton });
     }
     if singleton && in_own_singleton_def(facts, call) {
         return Some(SelfIs::Module { fqn });
     }
+    // A method of the module runs on whatever holds it, on the side it is
+    // held: an `extend`, or a `ClassMethods` a concern's include extends,
+    // is the class itself. Its `included` block, and a block a macro there
+    // makes a method of, run on an includer.
+    let (held, runs) = match singleton || made {
+        true => (Some(false), Some(singleton)),
+        false => (None, None),
+    };
     Some(SelfIs::Holders {
         module: fqn,
-        held: Some(false),
-        runs: Some(singleton),
+        held,
+        runs,
     })
 }
 

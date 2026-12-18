@@ -80,15 +80,15 @@ impl Tree {
             .of(module)
     }
 
-    /// Does one of these classes have `other` ahead of `landing`, the owner
-    /// a lookup from `self` found (or anywhere, when it found none), on the
-    /// side given? A call on `self` in a module then runs on an object where
-    /// Ruby finds `other`'s method first, though the module's own chain never
-    /// names it. Behind the landing, it is shadowed.
+    /// Does one of these classes, on its side, have `other` — an owner and
+    /// its side — ahead of `landing`, the owner a lookup from `self` found
+    /// (or anywhere, when it found none)? A call on `self` in a module then
+    /// runs on an object where Ruby finds `other`'s method first, though the
+    /// module's own chain never names it. Behind the landing, it is shadowed.
     pub(crate) fn reaches_ahead(
         &self,
         holders: &[(String, bool)],
-        other: &str,
+        other: (&str, bool),
         landing: Option<(&str, bool)>,
     ) -> bool {
         holders.iter().any(|(class, singleton)| {
@@ -98,7 +98,7 @@ impl Tree {
                     .iter()
                     .position(|(a, s)| s == side && public_name(a) == public_name(name))
             };
-            match (at((other, *singleton)), landing.map(at)) {
+            match (at(other), landing.map(at)) {
                 (Some(other), Some(Some(landing))) => other < landing,
                 (Some(_), _) => true,
                 (None, _) => false,

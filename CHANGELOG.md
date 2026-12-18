@@ -90,6 +90,11 @@
   inherits there (`before_save_hook { … }` on the app's base class): it was
   `unreferenced`, clear, and `--refs` excluded the call. A call in the
   module's own `def self.x` is not one.
+- **A call on `self` in a module a class `extend`s is a possible call of that
+  class's class methods**, in `--refs` and `--dead`: `def z; k_a; end` in
+  `Finders`, with `extend Finders` in `Order < Record`, reaches `Record.k_a`.
+  `--refs` excluded it as no such method, and `--dead` called `k_a`
+  unreferenced.
 - **`--dead` lowers a constant a computed name may reach**: the namespace a
   `"Handlers::#{n}".constantize` goes through, and a constant of the class
   that sends `const_get("Kind#{n}")`, or of its ancestors. Both were
