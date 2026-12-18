@@ -19708,5 +19708,12 @@ a block a macro there makes a method of, still run on an includer. A method
 the call may reach is matched on its own side: `A#q` is reached from a class
 side that extends `A`.
 
-**Checked** by `fuzz_mixins.py`'s self probes, seed 1 × 200 programs: `--refs`
-missed the call in 145 of the questions, now 0.
+`--def` asks the same classes: each holder is looked up on the side it runs
+on, so a callback block in an `included` block is read on the includer's
+instances, not its class side.
+
+**Checked** by `fuzz_mixins.py`'s self probes, seed 1 × 200 programs, 2,481
+questions: `--refs` missed the call in 145, now 0; `--def` named other owners
+than Ruby ran in 246, now 41. **Left:** those 41 are `--def` looking in the
+module's own chain before its holders', which a holder's prepend or an
+extend of a module that defines nothing ahead of it gets wrong.

@@ -4,18 +4,17 @@
 # side; a ClassMethods the class includes directly is its instances. The
 # `included do` block runs on an includer's class, `class << self` in
 # ClassMethods on the module itself, and a ClassMethods nothing extends on
-# nothing. Rows marked KNOWN-WRONG pin today's answer until it is fixed.
+# nothing.
 def app/models/order.rb:27:5 status=resolved owner=Record via=includer
 def app/models/order.rb:45:5 status=resolved owner=Record via=includer
 def app/models/order.rb:71:7 status=resolved owner=Record via=includer
+def app/models/order.rb:18:7 status=resolved owner=Record via=includer
+def app/models/order.rb:31:7 status=resolved owner=Record via=includer
+def app/models/order.rb:36:7 status=resolved owner=Record via=includer
+def app/models/order.rb:55:7 status=resolved owner=Record via=includer
+def app/models/order.rb:79:7 status=resolved owner=Record via=includer
 def app/models/order.rb:40:9 status=residue
 def app/models/order.rb:63:7 status=residue reason=mixes
-# KNOWN-WRONG: --refs finds Order for these, --def says nothing mixes them in.
-def app/models/order.rb:18:7 status=residue reason=mixes
-def app/models/order.rb:31:7 status=residue reason=mixes
-def app/models/order.rb:36:7 status=residue reason=mixes
-def app/models/order.rb:55:7 status=residue reason=mixes
-def app/models/order.rb:79:7 status=residue reason=mixes
 refs Record.k_inc confirmed=0 possible=1
 refs Record.k_cm confirmed=0 possible=1
 refs Record.k_nested confirmed=0 possible=1
@@ -27,3 +26,9 @@ refs Record#i_direct confirmed=0 possible=1
 refs Record.k_cls confirmed=0 possible=0
 refs Record.k_none confirmed=0 possible=0
 dead app Record.k_inc=single-caller Record.k_cm=single-caller Record.k_nested=single-caller Record.k_plain=single-caller Record.k_block=single-caller Record#i_inst=single-caller Record.k_ext=single-caller Record#i_direct=single-caller Record.k_cls=unreferenced Record.k_none=unreferenced
+# A callback block in an `included` block runs on an includer's instance:
+# --def looked on its class side.
+def app/models/order.rb:109:7 status=resolved owner=Record site=app/models/order.rb:101
+refs Record#i_cb confirmed=0 possible=1
+refs Record.i_cb confirmed=0 possible=0
+dead app Record#i_cb=single-caller Record.i_cb=unreferenced

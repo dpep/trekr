@@ -90,6 +90,12 @@
   inherits there (`before_save_hook { … }` on the app's base class): it was
   `unreferenced`, clear, and `--refs` excluded the call. A call in the
   module's own `def self.x` is not one.
+- **`--def` on a call in a concern's `ClassMethods`, its `class_methods do`,
+  a `ClassMethods` a hook's `base.extend` brings, or a module a class
+  `extend`s answers through the classes that hold it**, as `--refs` does: it
+  said no class mixes the module in. A callback block in an `included do`
+  block is read on the includer's instances, where `--def` looked on its
+  class side.
 - **A call on `self` in a module a class `extend`s is a possible call of that
   class's class methods**, in `--refs` and `--dead`: `def z; k_a; end` in
   `Finders`, with `extend Finders` in `Order < Record`, reaches `Record.k_a`.

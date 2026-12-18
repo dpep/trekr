@@ -403,11 +403,18 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
                 None if tree.kind_of(&receiver.fqn) == Some("module")
                     && !self_is::in_own_singleton_def(facts, call) =>
                 {
-                    let includers: Vec<(String, bool)> = tree
-                        .includers_of(&receiver.fqn)
-                        .into_iter()
-                        .map(|class| (class, call.singleton))
-                        .collect();
+                    // On `self`, the classes it may be (DEC-903).
+                    let includers: Vec<(String, bool)> =
+                        match (receiver.via, self_is::self_is(tree, facts, call)) {
+                            ("self", Some(holders @ self_is::SelfIs::Holders { .. })) => {
+                                holders.classes(tree)
+                            }
+                            _ => tree
+                                .includers_of(&receiver.fqn)
+                                .into_iter()
+                                .map(|class| (class, call.singleton))
+                                .collect(),
+                        };
                     match via_includers(tree, call, &receiver, &includers, loaded) {
                         Some(answer) => answer,
                         None if let Some(found) = on_any_object(tree, &call.name, &receiver) => {
@@ -418,7 +425,7 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
                             residue(tree, call, path, Some(receiver), &reason)
                         }
                         None => {
-                            let reason = unmixed_reason(tree, call, &receiver.fqn);
+                            let reason = unmixed_reason(&receiver.fqn, &includers);
                             residue(tree, call, path, Some(receiver), &reason)
                         }
                     }
@@ -619,16 +626,16 @@ fn local_answer(call: &Call, local: views::PartialLocal) -> MethodAnswer {
 /// Why a call in a module found nothing through the classes that mix it in:
 /// none does, or those that do lack the name — on the side the call runs
 /// on, which in an `included do` block is the class's own.
-fn unmixed_reason(tree: &Tree, call: &Call, module: &str) -> String {
+fn unmixed_reason(module: &str, includers: &[(String, bool)]) -> String {
     let module = crate::tree::public_name(module);
-    if tree.includers_of(module).is_empty() {
+    if includers.is_empty() {
         return format!(
             "the call is inside module {module}, and no class the index knows of mixes it in"
         );
     }
-    if call.singleton {
+    if includers.iter().all(|(_, singleton)| *singleton) {
         return format!(
-            "the call runs on the classes that include {module}, as a class method, \
+            "the call runs on the classes that mix in {module}, as a class method, \
              and none of them has a class method of this name"
         );
     }

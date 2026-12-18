@@ -95,3 +95,22 @@ Order.new.inst
 Order.cm_block
 Order.new.y
 Order.z
+
+class Record
+  def self.before_save(&block); end
+  def i_cb; end
+  def self.i_cb; end
+end
+
+module Hooked
+  extend ActiveSupport::Concern
+  included do
+    before_save do
+      i_cb
+    end
+  end
+end
+
+class Order
+  include Hooked
+end
