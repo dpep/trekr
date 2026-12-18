@@ -165,6 +165,8 @@ pub(super) struct Ways<'a> {
     pub(super) routes: &'a Routes,
     pub(super) views: &'a Views,
     pub(super) named: Named,
+    /// `named.shapes`, indexed.
+    pub(super) shapes: named::ShapeIndex,
     pub(super) routed: HashMap<String, routes::At>,
     /// The checkout's root, with a trailing `/`.
     pub(super) prefix: String,
@@ -303,7 +305,12 @@ impl Ways<'_> {
         }
         // A name built from a symbol the checkout writes: `"Jobs::#{type
         // .camelize}".constantize` and `Jobs.enqueue(:purge_widgets)`.
-        for (shape, at) in &named.shapes {
+        for (shape, at) in self
+            .shapes
+            .spelling(fqn)
+            .into_iter()
+            .map(|i| &named.shapes[i])
+        {
             if !crate::core::shape_matches(shape, fqn) {
                 continue;
             }
@@ -685,10 +692,16 @@ impl Ways<'_> {
                 "a subclass of {parent}, which Active Record instantiates by a `type` column"
             ));
         }
-        if let Some((shape, at)) = self.named.shapes.iter().find(|(shape, _)| {
-            // A namespace the lookup goes through is reached too.
-            crate::core::shape_matches(shape, fqn) || shape.starts_with(&format!("{fqn}::"))
-        }) {
+        if let Some((shape, at)) = self
+            .shapes
+            .reaching(fqn)
+            .into_iter()
+            .map(|i| &self.named.shapes[i])
+            .find(|(shape, _)| {
+                // A namespace the lookup goes through is reached too.
+                crate::core::shape_matches(shape, fqn) || shape.starts_with(&format!("{fqn}::"))
+            })
+        {
             caveats.push(format!(
                 "a name of its shape is built at runtime (`{shape}` at {}:{})",
                 at.0, at.1

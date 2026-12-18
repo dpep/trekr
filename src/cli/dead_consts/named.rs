@@ -30,6 +30,67 @@ pub(super) struct Get {
     pub(super) at: At,
 }
 
+/// `Named::shapes` by the namespace the written head of each lies in (up to
+/// its first `*`), so a constant is matched only against the shapes whose
+/// head it can start with: a `const_get` on `self` adds one per namespace it
+/// looks in.
+pub(super) struct ShapeIndex {
+    /// By the namespace the head is in: `""` for none.
+    within: HashMap<String, Vec<usize>>,
+    /// By that namespace and each above it.
+    under: HashMap<String, Vec<usize>>,
+}
+
+impl ShapeIndex {
+    pub(super) fn new(shapes: &[(String, At)]) -> ShapeIndex {
+        let mut index = ShapeIndex {
+            within: HashMap::new(),
+            under: HashMap::new(),
+        };
+        for (at, (shape, _)) in shapes.iter().enumerate() {
+            let head = shape.split('*').next().unwrap_or_default();
+            let namespace = head
+                .rsplit_once("::")
+                .map_or("", |(namespace, _)| namespace);
+            index
+                .within
+                .entry(namespace.to_string())
+                .or_default()
+                .push(at);
+            let mut above = namespace;
+            while !above.is_empty() {
+                index.under.entry(above.to_string()).or_default().push(at);
+                above = above.rsplit_once("::").map_or("", |(above, _)| above);
+            }
+        }
+        index
+    }
+
+    /// The shapes that may spell `fqn`, as indices in order.
+    pub(super) fn spelling(&self, fqn: &str) -> Vec<usize> {
+        self.gather(fqn, false)
+    }
+
+    /// `spelling`, and the shapes whose head goes through `fqn`.
+    pub(super) fn reaching(&self, fqn: &str) -> Vec<usize> {
+        self.gather(fqn, true)
+    }
+
+    fn gather(&self, fqn: &str, through: bool) -> Vec<usize> {
+        let namespaces = fqn.match_indices("::").filter_map(|(at, _)| fqn.get(..at));
+        let mut found: Vec<usize> = std::iter::once("")
+            .chain(namespaces)
+            .filter_map(|ns| self.within.get(ns))
+            .chain(self.under.get(fqn).filter(|_| through))
+            .flatten()
+            .copied()
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Named {
     /// A whole string literal spelled as a constant path (`"Admin::Widget"`),

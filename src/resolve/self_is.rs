@@ -7,7 +7,7 @@ use crate::core::{Call, Facts};
 use crate::tree::Tree;
 
 /// What `self` is where a call on it is written.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum SelfIs {
     /// A class, as itself (`singleton`) or an instance of it.
     Class { fqn: String, singleton: bool },
