@@ -725,11 +725,15 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
                 .map(|found| (found.owner.as_str(), found.singleton)),
         )
     {
+        let itself = holders.iter().all(|(class, _)| *class == receiver.fqn);
         return here(
             Tier::Possible,
             Some(receiver.fqn.clone()),
             found.map(|found| found.owner),
-            "`self` is what includes this module, and one that does has this",
+            match itself {
+                true => "`self` is the module itself, whose singleton has this",
+                false => "`self` is what includes this module, and one that does has this",
+            },
             1,
             None,
         );

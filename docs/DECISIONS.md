@@ -19765,7 +19765,9 @@ A block the module's `def self.included(base)` (or `prepended`) hands to
 on the includer's class, as an `included` block does. The extractor reads
 a `base.class_eval` body as the mixer's own, not a block, so a call there
 names that `class_eval` as the call it is written in the block of; the
-field is not stored, so no store version moves.
+field is not stored, so no store version moves. Where the module itself
+is the only holder, `--def` answers `resolved_via: self`, with no includer
+count, and `--refs` says `self` is the module itself.
 
 ## DEC-913 — A call Ruby refuses for its visibility says so
 

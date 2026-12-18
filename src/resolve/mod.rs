@@ -1529,6 +1529,8 @@ fn via_includers(
         .filter(|m| !same_place(m))
         .take(MAX_CANDIDATES)
         .collect();
+    // A module its own singleton holds, and nothing else does: `self` is it.
+    let itself = includers.iter().all(|(class, _)| *class == receiver.fqn);
     Some(MethodAnswer {
         status: if beaten.is_empty() {
             Status::Resolved
@@ -1536,7 +1538,7 @@ fn via_includers(
             Status::Ambiguous
         },
         confidence: share(agreeing, includers.len()),
-        resolved_via: Some("includer".to_string()),
+        resolved_via: Some(if itself { "self" } else { "includer" }.to_string()),
         receiver: call.recv.as_str(),
         receiver_kind: Some("module".to_string()),
         receiver_type: Some(receiver.fqn.clone()),
@@ -1546,7 +1548,7 @@ fn via_includers(
         sites: vec![MethodSite::of(winner)],
         // The fraction counts classes that mix the module in, not assignments —
         // `resolved_via` is what says which.
-        agreement: Some(format!("{agreeing}/{} includers", includers.len())),
+        agreement: (!itself).then(|| format!("{agreeing}/{} includers", includers.len())),
         signatures: Vec::new(),
         unresolved_ancestors: Vec::new(),
         // What the pick beat — the definitions the other includers offered, not

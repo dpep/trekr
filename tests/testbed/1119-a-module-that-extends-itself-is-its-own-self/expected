@@ -1,0 +1,3 @@
+# In an `extend self` module nothing includes, `self` in its methods is
+# the module itself: the answer said it came through an includer.
+def app/models/reg.rb:7:5 status=resolved owner=Reg via=self

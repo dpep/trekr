@@ -444,6 +444,7 @@ ruby tests/testbed/1118-a-mailer-has-path-helpers-an-ancestor-includes/app/maile
 ruby tests/testbed/1118-a-mailer-has-path-helpers-an-ancestor-includes/app/mailers/concerns/linky.rb 5716c1f0201b94ed
 ruby tests/testbed/1118-a-mailer-has-path-helpers-an-ancestor-includes/app/mailers/plain_mailer.rb a3c18b17d2e15ada
 ruby tests/testbed/1118-a-mailer-has-path-helpers-an-ancestor-includes/config/routes.rb 0d401872f247e3d6
+ruby tests/testbed/1119-a-module-that-extends-itself-is-its-own-self/app/models/reg.rb 3b303ee4e76977f9
 ruby tests/testbed/1120-a-private-method-refuses-an-explicit-receiver/app.rb 068b9f84419a5144
 ruby tests/testbed/1121-a-protected-method-answers-its-kind/app.rb 17c1d60c4e8525ea
 ruby tests/testbed/1122-a-class-side-private-new/app.rb 58deffb25ebcdf13
