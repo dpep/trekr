@@ -17,6 +17,7 @@
 //!   between this and a grep, so it is reported rather than quietly enjoyed.
 
 use super::DefinedOn;
+use super::self_is::SelfIs;
 use crate::core::{Call, Facts};
 use crate::tree::{Loaded, MethodDef, Site, Tree};
 use serde::Serialize;
@@ -673,12 +674,9 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
         && !matches
         && tree.kind_of(&receiver.fqn) == Some("module")
         && let Some(target) = target
-        && let Some((module, singleton, through)) = includer_side(tree, facts, call, &receiver)
-        && singleton == query.singleton
-        && tree.includer_reaches(
-            &module,
-            singleton,
-            through,
+        && let Some(holders) = includer_side(tree, facts, call, &receiver, query.singleton)
+        && tree.reaches_ahead(
+            &holders,
             target,
             found
                 .as_ref()
@@ -1098,28 +1096,48 @@ pub(crate) fn may_run(made: &Construct, own: &crate::tree::MethodDef) -> bool {
     }
 }
 
-/// Whose includers `self` in a module's body stands for, which side of them,
-/// and what that side must hold: a module's instance methods run on its
-/// includers' instances, its `included` block on their class, and a
-/// concern's `ClassMethods` on their class when the include extends it. The
-/// module's own `def self.x` runs on the module, which nothing includes.
-fn includer_side<'a>(
+/// The classes `self` in a module's body stands for, on side `asked`: a
+/// module's instance methods run on its includers' instances, its
+/// `included` block on their class, and a concern's `ClassMethods` on their
+/// class when the include extends it. The module's own `def self.x` runs on
+/// the module, which nothing includes.
+fn includer_side(
     tree: &Tree,
     facts: &Facts,
     call: &Call,
-    receiver: &'a super::Receiver,
-) -> Option<(String, bool, Option<&'a str>)> {
+    receiver: &super::Receiver,
+    asked: bool,
+) -> Option<Vec<(String, bool)>> {
     if super::in_class_methods(call)
         && !receiver.singleton
         && tree.scope_fqn(&call.nesting).as_deref() == Some(receiver.fqn.as_str())
     {
         let concern = tree.scope_fqn(&call.nesting[1..])?;
-        return Some((concern, true, Some(receiver.fqn.as_str())));
+        let extended = tree.holders_of(&receiver.fqn);
+        return Some(
+            tree.includers_of(&concern)
+                .into_iter()
+                .filter(|class| extended.contains(&(class.clone(), true)))
+                .map(|class| (class, true))
+                .filter(|(_, side)| *side == asked)
+                .collect(),
+        );
     }
-    if receiver.singleton && super::in_own_singleton_def(facts, call) {
-        return None;
-    }
-    Some((receiver.fqn.clone(), receiver.singleton, None))
+    let holders = match super::self_is::self_is(tree, facts, call)? {
+        SelfIs::Holders { .. } => SelfIs::Holders {
+            module: receiver.fqn.clone(),
+            held: Some(false),
+            runs: Some(receiver.singleton),
+        },
+        _ => return None,
+    };
+    Some(
+        holders
+            .classes(tree)
+            .into_iter()
+            .filter(|(_, side)| *side == asked)
+            .collect(),
+    )
 }
 
 /// An `X.new` site, tiered against an `initialize` (DEC-541): a call of the

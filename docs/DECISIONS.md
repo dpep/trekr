@@ -16,7 +16,7 @@ belongs to:
 | Store and schema | 001, 002, 003, 004, 005, 006, 009, 012, 013, 026, 042, 051, 057, 058, 061, 079, 190, 191, 193, 234, 300, 622, 650, 651, 873, 878, 882 |
 | Indexing and freshness | 014, 035, 041, 043, 046, 047, 048, 049, 055, 066, 139, 171, 195, 232, 320, 400, 500, 501, 512, 884 |
 | Extraction: macros, made methods, schema | 022, 033, 069, 070, 085, 086, 094, 110, 111, 130, 131, 132, 160, 161, 162, 163, 164, 212, 310, 312, 480, 561, 643, 645, 710, 711, 712, 740, 741, 883 |
-| Tree: namespace, ancestry, snapshots | 007, 025, 054, 060, 065, 072, 075, 097, 098, 099, 100, 101, 102, 103, 104, 105, 138, 192, 194, 200, 201, 202, 203, 210, 231, 235, 241, 251, 252, 313, 560, 647, 648, 653, 761, 790, 840, 841, 871, 885, 886, 899, 901 |
+| Tree: namespace, ancestry, snapshots | 007, 025, 054, 060, 065, 072, 075, 097, 098, 099, 100, 101, 102, 103, 104, 105, 138, 192, 194, 200, 201, 202, 203, 210, 231, 235, 241, 251, 252, 313, 560, 647, 648, 653, 761, 790, 840, 841, 871, 885, 886, 899, 901, 903 |
 | Resolve: the receiver ladder, confidence, residue | 008, 010, 011, 019, 020, 027, 028, 031, 068, 071, 077, 081, 082, 089, 093, 112, 116, 126, 127, 133, 136, 137, 140, 165, 166, 172, 211, 213, 214, 260, 261, 280, 311, 314, 340, 341, 342, 350, 351, 380, 390, 391, 392, 401, 440, 441, 442, 444, 445, 541, 795, 796, 797, 798, 825, 826, 827, 828, 837, 868, 869, 872, 891, 892, 900, 902 |
 | Core, stdlib, gems, the checkout's Ruby | 015, 016, 017, 018, 023, 029, 078, 134, 150, 151, 152, 153, 180, 181, 182, 220, 240, 242, 262, 263, 265, 270, 271, 272, 273, 274, 276, 291, 292, 293, 610, 847, 876, 879 |
 | RSpec | 084, 087, 088, 090, 091, 092, 095, 096, 113, 114, 115, 120, 123, 124, 490, 491, 495, 497, 498, 499, 659 |
@@ -19680,3 +19680,20 @@ points at the name's listing.
 
 **The gold set counts each as wrong**: what Ruby ran is Rails' own
 `route_set.rb`, for every route alike.
+
+## DEC-903 — What `self` is has one owner
+
+**Decided.** Which classes a call on `self` reaches was decided in a dozen
+places that disagreed: `--def` asked a module's includers, `--refs` mapped a
+module named `ClassMethods` to its concern's class side by the name, and
+`--dead`'s `const_get` placed `self` where the code is written. Two hunts in a
+row found a regression born of a fix to one of them. Now the tree answers
+`holders_of(module)`: each class whose chain holds the module, with the side
+it holds it on — its ancestors for the instance side, its class side's walk
+for the class side. `includers_of` is the instance half. `resolve::self_is`
+says what `self` is where a call is written — a class or an instance of it, a
+module itself, whatever holds a module, or `main` — and `SelfIs::classes`
+which classes that reaches. Callers ask it rather than the name or nesting.
+
+The halves are indexed apart and built on first need, so a caller asking
+only for includers builds no class side.

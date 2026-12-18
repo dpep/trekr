@@ -16,6 +16,7 @@
 pub(crate) mod members;
 mod rabl;
 pub(crate) mod refs;
+pub(crate) mod self_is;
 pub(crate) mod views;
 
 /// The class a RABL template's `self` is (DEC-526).
@@ -400,9 +401,14 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
                 // knows which class that is, the call is determinate after all.
                 // Not in the module's own `def self.x`, which runs on the module.
                 None if tree.kind_of(&receiver.fqn) == Some("module")
-                    && !in_own_singleton_def(facts, call) =>
+                    && !self_is::in_own_singleton_def(facts, call) =>
                 {
-                    match via_includers(tree, call, &receiver, loaded) {
+                    let includers: Vec<(String, bool)> = tree
+                        .includers_of(&receiver.fqn)
+                        .into_iter()
+                        .map(|class| (class, call.singleton))
+                        .collect();
+                    match via_includers(tree, call, &receiver, &includers, loaded) {
                         Some(answer) => answer,
                         None if let Some(found) = on_any_object(tree, &call.name, &receiver) => {
                             object_answer(tree, call, &receiver, found)
@@ -1450,19 +1456,20 @@ fn object_answer(
     }
 }
 
+/// The call's answer over the classes `self` may be, each on its side.
 fn via_includers(
     tree: &Tree,
     call: &Call,
     receiver: &Receiver,
+    includers: &[(String, bool)],
     loaded: Loaded,
 ) -> Option<MethodAnswer> {
-    let includers = tree.includers_of(&receiver.fqn);
     if includers.is_empty() {
         return None;
     }
     let mut found: Vec<crate::tree::MethodDef> = Vec::new();
-    for class in &includers {
-        if let Some(method) = tree.lookup_loaded(class, call.singleton, &call.name, false, loaded) {
+    for (class, singleton) in includers {
+        if let Some(method) = tree.lookup_loaded(class, *singleton, &call.name, false, loaded) {
             found.push(method);
         }
     }
@@ -1981,11 +1988,7 @@ fn ladder(tree: &Tree, facts: &Facts, call: &Call, path: &str, depth: usize) -> 
             if call.nesting.is_empty() && call.block_owner.is_none() && tree.is_known("Object") {
                 return on_main(tree, facts, call, path);
             }
-            let (fqn, singleton) = match made_side(tree, facts, call) {
-                Some(Made::Side(side)) if call.singleton => (tree.scope_fqn(&call.nesting)?, side),
-                Some(Made::IncludersInstance) => (tree.scope_fqn(&call.nesting[1..])?, false),
-                _ => (tree.scope_fqn(&call.nesting)?, call.singleton),
-            };
+            let (fqn, singleton) = self_is::written(tree, facts, call)?;
             tree.is_known(&fqn).then_some(Receiver {
                 fqn,
                 singleton,
@@ -3458,19 +3461,6 @@ pub(crate) fn top_level_defs(tree: &Tree, name: &str) -> Vec<crate::tree::Method
         .filter(|method| method.via.as_deref() != Some(crate::core::TOP_LEVEL_BLOCK))
         .cloned()
         .collect()
-}
-
-/// Is the call in a `def self.x` (or `class << self`) of its own scope,
-/// where `self` is the scope? A concern's `included do` block is recorded on
-/// the class side too, and runs on each includer (DEC-127).
-fn in_own_singleton_def(facts: &Facts, call: &Call) -> bool {
-    call.singleton
-        && facts.defs.iter().any(|def| {
-            def.kind == crate::core::Kind::Method
-                && def.singleton
-                && def.nesting == call.nesting
-                && (def.pos.line..=def.end_line).contains(&call.pos.line)
-        })
 }
 
 /// Is `owner` behind Object's place in a lookup — Kernel, BasicObject, a

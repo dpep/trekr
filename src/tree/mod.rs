@@ -21,6 +21,7 @@ mod corelib;
 #[cfg(test)]
 mod dump;
 mod files;
+mod holders;
 mod memo;
 mod snapshot;
 mod variants;
@@ -437,10 +438,12 @@ pub(crate) struct Tree {
     table_names: HashMap<String, String>,
     /// Classes whose body declares them abstract, read on first need.
     abstract_models: OnceLock<HashSet<String>>,
-    /// Classes that have each module in their ancestor chain. Built lazily,
-    /// because the common path never asks: it costs a pass over every name and
-    /// only a call inside a module needs it.
-    includers: OnceLock<Includers>,
+    /// Classes that have each module in their ancestor chain, and in their
+    /// class side's: `holders_of`. Each built lazily, because the common path
+    /// never asks: it costs a pass over every name and only a call inside a
+    /// module needs it.
+    includers: OnceLock<holders::Held>,
+    extenders: OnceLock<holders::Held>,
     /// Module → the names that `include` or `prepend` it by name. Resolving
     /// every mixin edge once is far cheaper than linearizing every class,
     /// which is what `includers` pays.
@@ -711,13 +714,6 @@ pub(crate) struct AgreedReturn {
     pub(crate) agreeing: usize,
     /// How many owners define the name as an instance method.
     pub(crate) total: usize,
-}
-
-/// Every class with an ancestor, by that ancestor: `classes` sorted by
-/// name, and each ancestor's includers as indices into it, ascending.
-struct Includers {
-    classes: Vec<String>,
-    by_ancestor: HashMap<Fqn, Vec<u32>>,
 }
 
 /// `(owner, singleton)` pairs, in the order a lookup walks them.
@@ -1215,6 +1211,7 @@ impl Tree {
         self.class_methods = Memo::new();
         self.lookups = Memo::new();
         self.includers = OnceLock::new();
+        self.extenders = OnceLock::new();
         self.mixers = OnceLock::new();
         self.agreed_returns = Memo::new();
     }
@@ -1360,6 +1357,7 @@ impl Tree {
             table_names: HashMap::new(),
             abstract_models: OnceLock::new(),
             includers: OnceLock::new(),
+            extenders: OnceLock::new(),
             mixers: OnceLock::new(),
             ancestors: Memo::new(),
             agreed_returns: Memo::new(),
@@ -1966,39 +1964,6 @@ impl Tree {
                 .chain
                 .iter()
                 .any(|a| public_name(a) == ancestor)
-    }
-
-    /// Does some class that has `module` in its chain have `other` ahead of
-    /// `landing`, the owner a lookup from `self` found (or anywhere, when
-    /// it found none), on the side `self` stands for? A call on `self` in the
-    /// module then runs on an object where Ruby finds `other`'s method first,
-    /// though the module's own chain never names it. Behind the landing, it
-    /// is shadowed. `through`, when given, must be on that side's chain too:
-    /// a concern's `ClassMethods`, which only a concern's include extends.
-    pub(crate) fn includer_reaches(
-        &self,
-        module: &str,
-        singleton: bool,
-        through: Option<&str>,
-        other: &str,
-        landing: Option<(&str, bool)>,
-    ) -> bool {
-        self.includers_of(module).iter().any(|class| {
-            let chain = self.chain_for(class, singleton, false);
-            let at = |(name, side): (&str, bool)| {
-                chain
-                    .iter()
-                    .position(|(a, s)| s == side && public_name(a) == public_name(name))
-            };
-            if through.is_some_and(|through| at((through, false)).is_none()) {
-                return false;
-            }
-            match (at((other, singleton)), landing.map(at)) {
-                (Some(other), Some(Some(landing))) => other < landing,
-                (Some(_), _) => true,
-                (None, _) => false,
-            }
-        })
     }
 
     /// The ancestor chain of a name, in Ruby's linearization order:
@@ -4964,57 +4929,6 @@ impl Tree {
             .chain([name.to_string()])
             .find(|candidate| declared(candidate))
             .map(|fqn| self.namespace_of(&fqn))
-    }
-
-    /// The classes that mix in this module, directly or through another module.
-    ///
-    /// A module is never the receiver of a call written inside it — whatever
-    /// includes it is. When the index knows exactly which class that is, the
-    /// call has a determinate receiver after all, and this is how to find it.
-    pub(crate) fn includers_of(&self, module: &str) -> Vec<String> {
-        let includers = self.includers.get_or_init(|| {
-            // Only classes: resolving a module receiver to another module
-            // would just move the problem.
-            let mut classes: Vec<String> = Vec::new();
-            self.names.for_each(|fqn, entry| {
-                if entry.kind() == "class" {
-                    classes.push(fqn.to_string());
-                }
-            });
-            classes.sort();
-            let mut by_ancestor: HashMap<Fqn, Vec<u32>> = HashMap::new();
-            for (at, class) in classes.iter().enumerate() {
-                for ancestor in &self.ancestors(class).chain {
-                    if ancestor == class {
-                        continue;
-                    }
-                    match by_ancestor.get_mut(ancestor) {
-                        Some(includers) => includers.push(at as u32),
-                        None => {
-                            by_ancestor.insert(ancestor.clone(), vec![at as u32]);
-                        }
-                    }
-                }
-            }
-            // In class order already; a module both included and prepended
-            // is in a chain twice.
-            for includers in by_ancestor.values_mut() {
-                includers.dedup();
-            }
-            Includers {
-                classes,
-                by_ancestor,
-            }
-        });
-        includers
-            .by_ancestor
-            .get(module)
-            .map(|ids| {
-                ids.iter()
-                    .map(|&at| includers.classes[at as usize].clone())
-                    .collect()
-            })
-            .unwrap_or_default()
     }
 
     /// The classes that `include` or `prepend` this module themselves, or
