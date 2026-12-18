@@ -1,0 +1,11 @@
+# An `@ivar` was looked for in the file at hand alone, though a class is opened
+# in many and its superclass sets some: `--def` now answers as the editor does,
+# `initialize` first. Another class's ivar of the name, or the class object's
+# own, is not it.
+def app/widget.rb:3:6 variable=ivar status=resolved sites=app/widget_setup.rb:6,app/widget.rb:7
+def app/widget.rb:3:13 variable=ivar status=resolved sites=app/base.rb:3
+def app/widget.rb:3:21 variable=ivar status=resolved sites=app/widget_setup.rb:2
+def app/widget.rb:3:28 variable=cvar status=resolved sites=app/widget_setup.rb:3
+def app/widget.rb:3:37 variable=ivar status=residue reason=ancestor sites=
+# Its own `initialize` before its superclass's, whichever file sorts first.
+def app/store.rb:8:5 variable=ivar status=resolved sites=app/store.rb:4,app/shelf.rb:3

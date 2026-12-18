@@ -156,11 +156,7 @@ pub(crate) fn target<'a>(
         Some("Object") if refs::top_level_key(tree, query) => Some(""),
         owner => owner,
     };
-    Target {
-        query,
-        owner,
-        on: defined_on(tree, query, owner, facts),
-    }
+    Target::new(tree, query, owner, defined_on(tree, query, owner, facts))
 }
 
 /// Empty for a method every `def` of which is its owner's own.

@@ -4,7 +4,7 @@
 //! far as the tree resolves them (DEC-064). Each front reads those files its
 //! own way — the editor's open buffers, the CLI's disk.
 
-use crate::resolve::vars::{Occurrence, Owner, Sigil, Vars};
+use crate::extract::vars::{Occurrence, Owner, Sigil, Vars};
 use crate::tree::Tree;
 use std::collections::HashSet;
 
@@ -74,9 +74,22 @@ impl ClassScope {
         want: &Occurrence,
         inside: impl Fn(&[String]) -> bool,
     ) -> Vec<&'a Occurrence> {
+        self.members(vars, want.sigil, inside)
+            .into_iter()
+            .filter(|o| o.name == want.name)
+            .collect()
+    }
+
+    /// Every mention of any of the class's variables of that sigil.
+    pub(crate) fn members<'a>(
+        &self,
+        vars: &'a Vars,
+        sigil: Sigil,
+        inside: impl Fn(&[String]) -> bool,
+    ) -> Vec<&'a Occurrence> {
         vars.occurrences
             .iter()
-            .filter(|o| o.sigil == want.sigil && o.name == want.name)
+            .filter(|o| o.sigil == sigil)
             .filter(|o| {
                 vars.owner(o).is_some_and(|theirs| {
                     theirs.singleton == self.singleton && inside(&theirs.nesting)

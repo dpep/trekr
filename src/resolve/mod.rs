@@ -16,14 +16,13 @@
 pub(crate) mod members;
 mod rabl;
 pub(crate) mod refs;
-pub(crate) mod vars;
 pub(crate) mod views;
 
 /// The class a RABL template's `self` is (DEC-526).
 pub(crate) const RABL_ENGINE: &str = rabl::ENGINE;
 
 use crate::core::{Assign, Call, Def, Facts, Pos, RecvShape, RecvValue, ValueShape, rspec, ruby};
-use crate::tree::{Kind, Site, Status, Tree};
+use crate::tree::{Kind, Loaded, Site, Status, Tree};
 use serde::Serialize;
 
 /// How the receiver's type was established, and how strongly.
@@ -50,13 +49,26 @@ pub(super) struct Receiver {
 }
 
 impl Receiver {
+    /// Is this the `self` of a method of its class, so perhaps a subclass's?
+    /// A component's template is compiled into one (DEC-644).
+    pub(super) fn on_self(&self) -> bool {
+        matches!(self.via, "self" | "sidecar")
+    }
+
     /// The method this receiver runs: through `self`'s chain when the
     /// receiver is the scope the call is written in (DEC-105).
-    pub(super) fn lookup(&self, tree: &Tree, name: &str) -> Option<crate::tree::MethodDef> {
+    pub(super) fn lookup(
+        &self,
+        tree: &Tree,
+        name: &str,
+        loaded: Loaded,
+    ) -> Option<crate::tree::MethodDef> {
+        let on_self = self.on_self();
+        if loaded == Loaded::Tests && !matches!(self.via, "view" | "rabl" | "main") {
+            return tree.lookup_loaded(&self.fqn, self.singleton, name, on_self, loaded);
+        }
         match self.via {
-            // A component's template is compiled into a method of it, so it
-            // calls as its body does: private methods too (DEC-644).
-            "self" | "sidecar" => tree.lookup_self(&self.fqn, self.singleton, name),
+            _ if on_self => tree.lookup_self(&self.fqn, self.singleton, name),
             // A view's `self`: the app's helpers, then ActionView's — or the
             // controller a `helper_method` sends the name to (DEC-521).
             "view" if self.fqn == crate::tree::views::ACTION_VIEW => tree.lookup_in_view(name),
@@ -80,7 +92,7 @@ impl Receiver {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub(crate) struct Candidate {
     pub(crate) owner: String,
     pub(crate) singleton: bool,
@@ -91,7 +103,7 @@ pub(crate) struct Candidate {
     pub(crate) site: Site,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub(crate) struct MethodAnswer {
     pub(crate) status: Status,
     /// 1 when the receiver's type is settled and Ruby's lookup finds the method
@@ -271,19 +283,21 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
         return symbol_answer(tree, facts, call, target, path);
     }
     let shape = call.recv.as_str();
-    match receiver_of(tree, facts, call, path).map(|r| rival_with(tree, call, r)) {
+    let loaded = tree.loaded_for(path);
+    match receiver_of(tree, facts, call, path).map(|r| rival_with(tree, call, r, loaded)) {
         Some(receiver) => {
             if let Some(predicate) = &call.stands_for
                 && answered_by_matchers(tree, &receiver, &call.name)
             {
                 return predicate_answer(tree, facts, call, predicate, path);
             }
-            match lookup_on(tree, call, &receiver)
+            match lookup_on(tree, call, &receiver, loaded)
                 .map(|found| initialize_for(tree, call, &receiver, &found).unwrap_or(found))
                 .or_else(|| constructed_without_core(tree, call, &receiver))
             {
                 Some(found)
-                    if let Some(answer) = through_delegate(tree, call, &receiver, &found) =>
+                    if let Some(answer) =
+                        through_delegate(tree, call, &receiver, &found, loaded) =>
                 {
                     answer
                 }
@@ -326,9 +340,9 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
                     {
                         sites.push(MethodSite::bare(at));
                     }
-                    let overrides = match receiver.via {
-                        "self" => self_overrides(tree, &receiver, &call.name, &found),
-                        _ => Vec::new(),
+                    let overrides = match receiver.on_self() {
+                        true => self_overrides(tree, &receiver, &found, loaded),
+                        false => Vec::new(),
                     };
                     MethodAnswer {
                         status: if receiver.ambiguous || !overrides.is_empty() {
@@ -367,7 +381,7 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
                         candidates: if !overrides.is_empty() {
                             overrides.into_iter().take(MAX_CANDIDATES).collect()
                         } else if !receiver.rivals.is_empty() {
-                            rival_landings(tree, &receiver, &call.name)
+                            rival_landings(tree, &receiver, &call.name, loaded)
                         } else if receiver.ambiguous {
                             competitors(tree, &call.name, &found.owner, receiver.via)
                         } else {
@@ -388,7 +402,7 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
                 None if tree.kind_of(&receiver.fqn) == Some("module")
                     && !in_own_singleton_def(facts, call) =>
                 {
-                    match via_includers(tree, call, &receiver) {
+                    match via_includers(tree, call, &receiver, loaded) {
                         Some(answer) => answer,
                         None if let Some(found) = on_any_object(tree, &call.name, &receiver) => {
                             object_answer(tree, call, &receiver, found)
@@ -489,13 +503,17 @@ fn call_at(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> MethodAnswer 
             let reason = nowhere(tree, call, path);
             residue(tree, call, path, None, &reason)
         }
-        None => residue(
-            tree,
-            call,
-            path,
-            None,
-            "the receiver's type is not determined by this file",
-        ),
+        None => {
+            let mut answer = residue(
+                tree,
+                call,
+                path,
+                None,
+                "the receiver's type is not determined by this file",
+            );
+            sink_what_hands_on(facts, call, &mut answer.candidates);
+            answer
+        }
     }
 }
 
@@ -669,8 +687,9 @@ pub(super) fn lookup_on(
     tree: &Tree,
     call: &Call,
     receiver: &Receiver,
+    loaded: Loaded,
 ) -> Option<crate::tree::MethodDef> {
-    let found = receiver.lookup(tree, &call.name)?;
+    let found = receiver.lookup(tree, &call.name, loaded)?;
     if receiver.via != "scope" || !crate::tree::is_core(&found.site.path) {
         return Some(found);
     }
@@ -776,9 +795,9 @@ pub(super) fn relation_model(
     if let Some(model) = relation_model(tree, facts, previous, path, &before, depth + 1) {
         return Some(model);
     }
-    let reader = before.lookup(tree, &previous.name)?;
+    let reader = before.lookup(tree, &previous.name, tree.loaded_for(path))?;
     let records = reader.records.as_deref()?;
-    tree.returned_class(&reader, records)
+    tree.written_class(&reader, records)
 }
 
 /// A call that lands on a `delegate … to: :x`: the method `x`'s type runs,
@@ -792,6 +811,7 @@ fn through_delegate(
     call: &Call,
     receiver: &Receiver,
     landed: &crate::tree::MethodDef,
+    loaded: Loaded,
 ) -> Option<MethodAnswer> {
     let refs::Delegated::To { fqn, bound } = refs::delegated(tree, receiver, landed)? else {
         return None;
@@ -811,8 +831,8 @@ fn through_delegate(
         overrides_of(
             tree,
             &target,
-            &call.name,
             &found,
+            loaded,
             "a subclass overrides it, and the delegate's target may be one",
         )
     } else {
@@ -865,7 +885,8 @@ pub(super) fn forwarded(
         .lookup(&receiver.fqn, receiver.singleton, target)
         .and_then(|reader| {
             let returns = reader.returns_for(Some(0), false)?.to_string();
-            tree.returned_class(&reader, &returns)
+            let on = (receiver.fqn.as_str(), receiver.singleton);
+            tree.returned_on(on, &reader, &returns)
         });
     let Some(fqn) = typed else {
         return Some(residue(
@@ -1310,35 +1331,37 @@ fn member_answer(tree: &Tree, call: &Call, member: Member<'_>, path: &str) -> Me
 fn self_overrides(
     tree: &Tree,
     receiver: &Receiver,
-    name: &str,
     found: &crate::tree::MethodDef,
+    loaded: Loaded,
 ) -> Vec<Candidate> {
     overrides_of(
         tree,
         receiver,
-        name,
         found,
+        loaded,
         "a subclass overrides it, and `self` may be one",
     )
 }
 
-/// The definitions of `name` a receiver of `receiver`'s type may run in
-/// place of `found`: a subclass's, or a module's a subclass mixes in.
+/// The definitions a receiver of `receiver`'s type may run in place of
+/// `found`: a subclass's, or a module's a subclass mixes in. A subclass only
+/// the tests have is never what the app's `self` is (DEC-896).
 fn overrides_of(
     tree: &Tree,
     receiver: &Receiver,
-    name: &str,
     found: &crate::tree::MethodDef,
+    loaded: Loaded,
     why: &'static str,
 ) -> Vec<Candidate> {
     // Every definition of the name, not every subclass: the name's list is
     // short, and a class with thousands of descendants is not.
-    tree.named(name)
+    tree.named(&found.name)
         .iter()
         .filter(|method| {
             method.singleton == receiver.singleton
                 && method.owner != found.owner
-                && overrides_for_self(tree, receiver, method)
+                && (loaded == Loaded::Tests || !tree.is_test(&method.site))
+                && overrides_for_self(tree, receiver, method, loaded)
         })
         .map(|method| Candidate {
             owner: method.owner.clone(),
@@ -1354,12 +1377,20 @@ fn overrides_of(
 /// defines it, or a class inheriting the receiver that mixes in the module
 /// defining it ahead of the method found (`ActiveRecord::Callbacks`'
 /// `create_or_update` in front of `Persistence`'s, on every model).
-fn overrides_for_self(tree: &Tree, receiver: &Receiver, method: &crate::tree::MethodDef) -> bool {
+fn overrides_for_self(
+    tree: &Tree,
+    receiver: &Receiver,
+    method: &crate::tree::MethodDef,
+    loaded: Loaded,
+) -> bool {
     if tree.kind_of(&method.owner) != Some("module") {
         return tree.inherits(&method.owner, &receiver.fqn);
     }
+    let runs = |class: &str| {
+        loaded == Loaded::Tests || !tree.sites(class).iter().all(|site| tree.is_test(site))
+    };
     tree.mixers_of(&method.owner).iter().any(|class| {
-        (class == &receiver.fqn || tree.inherits(class, &receiver.fqn))
+        (class == &receiver.fqn || tree.inherits(class, &receiver.fqn) && runs(class))
             && tree
                 .lookup(class, receiver.singleton, &method.name)
                 .is_some_and(|landed| {
@@ -1419,14 +1450,19 @@ fn object_answer(
     }
 }
 
-fn via_includers(tree: &Tree, call: &Call, receiver: &Receiver) -> Option<MethodAnswer> {
+fn via_includers(
+    tree: &Tree,
+    call: &Call,
+    receiver: &Receiver,
+    loaded: Loaded,
+) -> Option<MethodAnswer> {
     let includers = tree.includers_of(&receiver.fqn);
     if includers.is_empty() {
         return None;
     }
     let mut found: Vec<crate::tree::MethodDef> = Vec::new();
     for class in &includers {
-        if let Some(method) = tree.lookup(class, call.singleton, &call.name) {
+        if let Some(method) = tree.lookup_loaded(class, call.singleton, &call.name, false, loaded) {
             found.push(method);
         }
     }
@@ -2147,7 +2183,8 @@ fn keeps_self(tree: &Tree, facts: &Facts, owner: &Call, path: &str) -> bool {
     let rubys =
         |site: &crate::tree::Site| crate::tree::is_core(&site.path) || tree.in_stdlib(&site.path);
     match receiver_of(tree, facts, owner, path) {
-        Some(receiver) => lookup_on(tree, owner, &receiver).is_some_and(|found| rubys(&found.site)),
+        Some(receiver) => lookup_on(tree, owner, &receiver, tree.loaded_for(path))
+            .is_some_and(|found| rubys(&found.site)),
         // An untyped value's method: an iterator, when Ruby has one by the name.
         None => tree
             .named(&owner.name)
@@ -2253,18 +2290,7 @@ fn let_typed(
         None if call.name == "subject" => return implicit_subject(tree, facts, call, path),
         _ => return None,
     };
-    let typed = |def: &Def| {
-        type_of(
-            tree,
-            facts,
-            def.value.as_ref()?,
-            &def.nesting,
-            def.pos,
-            path,
-            depth,
-            0,
-        )
-    };
+    let typed = |def: &Def| type_of(tree, facts, Written::by_let(def)?, path, depth, 0);
     let (fqn, singleton, via) = typed(def)?;
     // A hook or a `let` runs in the groups nested in this one too, each with
     // its own `let`s; an example's block runs only here.
@@ -2308,57 +2334,6 @@ fn let_typed(
     })
 }
 
-/// What `X.new` makes (DEC-133): an instance of `X`, unless the class side
-/// of `X` has a `new` of its own that says it returns something else — by a
-/// `sig`, or by what it returns. `None` when that is nothing the index can
-/// place, or when its paths disagree (DEC-165): `made_by_new_all` has each.
-pub(super) fn made_by_new(tree: &Tree, class: &str) -> Option<String> {
-    match made_by_new_all(tree, class).as_slice() {
-        [only] => Some(only.clone()),
-        _ => None,
-    }
-}
-
-/// Every class `X.new` can make: a `new` that returns `super` makes what the
-/// next `new` up the class side makes, down to `Class#new`'s `X` (DEC-165).
-/// Empty when a path names a class the index cannot place.
-pub(super) fn made_by_new_all(tree: &Tree, class: &str) -> Vec<String> {
-    let mut made: Vec<String> = Vec::new();
-    let mut new = tree.lookup(class, true, "new");
-    // A chain of `super`s ends at core; the bound only guards a cycle.
-    for _ in 0..8 {
-        let Some(found) = new.take() else {
-            break;
-        };
-        if crate::tree::is_core(&found.site.path) {
-            break;
-        }
-        let Some(written) = found.returns_for(None, false) else {
-            break;
-        };
-        let mut follows = false;
-        for part in written.split('|') {
-            if part == "super" {
-                follows = true;
-                continue;
-            }
-            match tree.returned_class(&found, part) {
-                Some(other) if !made.contains(&other) => made.push(other),
-                Some(_) => {}
-                None => return Vec::new(),
-            }
-        }
-        if !follows {
-            return made;
-        }
-        new = tree.after_on_class_side(class, &found, "new");
-    }
-    if !made.iter().any(|m| m == class) {
-        made.insert(0, class.to_string());
-    }
-    made
-}
-
 /// RSpec's implicit `subject`, when no group in reach writes one: an instance
 /// of the class the innermost group describes, or the module itself, as
 /// `MemoizedHelpers#subject` makes it (DEC-114).
@@ -2367,7 +2342,7 @@ fn implicit_subject(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> Opti
     let singleton = tree.kind_of(&described) != Some("class");
     let fqn = match singleton {
         true => described,
-        false => made_by_new(tree, &described)?,
+        false => tree.made_by_new(&described)?,
     };
     Some(Receiver {
         singleton,
@@ -2467,10 +2442,9 @@ fn returned_by(
     {
         return Some(Receiver {
             singleton: true,
-            via: if receiver.via == "self" {
-                "self"
-            } else {
-                "chain"
+            via: match receiver.on_self() {
+                true => receiver.via,
+                false => "chain",
             },
             ..receiver
         });
@@ -2479,7 +2453,7 @@ fn returned_by(
     // subclass, so whether the type is a bound carries over.
     if previous.name == "new" && receiver.singleton {
         return Some(Receiver {
-            fqn: made_by_new(tree, &receiver.fqn)?,
+            fqn: tree.made_by_new(&receiver.fqn)?,
             singleton: false,
             via: "chain",
             ..receiver
@@ -2495,9 +2469,10 @@ fn returned_from(tree: &Tree, receiver: Receiver, previous: &Call) -> Option<Rec
         Some(returns) => (method.clone(), returns.to_string()),
         None => tree.declared_returns(&method, previous.argc, previous.block)?,
     };
-    let fqn = tree.returned_class(&declarer, &returns)?;
+    let on = (receiver.fqn.as_str(), receiver.singleton);
+    let fqn = tree.returned_on(on, &declarer, &returns)?;
     // `self` may be a subclass, whose own reader is the one that runs.
-    if receiver.via == "self" && overridden_apart(tree, &receiver, &method, &fqn, previous) {
+    if receiver.on_self() && overridden_apart(tree, &receiver, &method, &fqn, previous) {
         return None;
     }
     Some(Receiver {
@@ -2527,7 +2502,9 @@ fn overridden_apart(
             && tree.inherits(&other.owner, &receiver.fqn)
             && other
                 .returns_for(previous.argc, previous.block)
-                .and_then(|returns| tree.returned_class(other, returns))
+                .and_then(|returns| {
+                    tree.returned_on((&other.owner, other.singleton), other, returns)
+                })
                 .is_none_or(|class| class != returned && !tree.inherits(&class, returned))
     })
 }
@@ -2556,9 +2533,9 @@ fn by_return_types(tree: &Tree, previous: &Call) -> Option<Receiver> {
 /// What the receiver is *called*, when nothing else typed it.
 ///
 /// `@widget.supplier_region` — no assignment to chase, no signature, and the
-/// answer sitting in the name. Session 14 shipped this as a ranking signal;
-/// this promotes it to a typing rung, but only with all three corroborations,
-/// because a naming habit is weaker evidence than anything else on the ladder:
+/// answer sitting in the name. A typing rung only with all three
+/// corroborations, because a naming habit is weaker evidence than anything
+/// else on the ladder:
 ///
 /// 1. the name resolves to a constant the tree actually knows, and not one
 ///    every object already is — `object` is `Object`, `Kernel` or
@@ -2651,7 +2628,7 @@ fn from_sig_params(tree: &Tree, facts: &Facts, call: &Call, path: &str) -> Optio
 ///
 /// Cheap because `--def` has already reparsed the file: the enclosing method of
 /// a call is always in it, which is why parameter types never needed storing.
-fn enclosing_method(facts: &Facts, line: u32) -> Option<&crate::core::Def> {
+pub(crate) fn enclosing_method(facts: &Facts, line: u32) -> Option<&crate::core::Def> {
     facts
         .defs
         .iter()
@@ -2712,22 +2689,13 @@ fn from_assignments(
         if let ValueShape::New(name) = &assign.value
             && let Some(class) = class_named(tree, name, &assign.nesting)
         {
-            let made = made_by_new_all(tree, &class);
+            let made = tree.made_by_new_all(&class);
             if made.len() > 1 {
                 votes.extend(made.into_iter().map(|fqn| (fqn, false, "local:new")));
                 continue;
             }
         }
-        if let Some(vote) = type_of(
-            tree,
-            facts,
-            &assign.value,
-            &assign.nesting,
-            assign.pos,
-            path,
-            depth,
-            0,
-        ) {
+        if let Some(vote) = type_of(tree, facts, Written::by(assign), path, depth, 0) {
             votes.push(vote);
         }
     }
@@ -2777,12 +2745,12 @@ fn declares_a_bound(via: &str) -> bool {
 
 /// Every local read in a source → the writes that may have set it.
 fn reaching_writes(source: &[u8]) -> std::collections::HashMap<Pos, Vec<Pos>> {
-    let vars = crate::resolve::vars::analyze(source);
+    let vars = crate::extract::vars::analyze(source);
     let lines = crate::extract::LineIndex::new(source);
-    let at = |occurrence: &crate::resolve::vars::Occurrence| lines.pos(occurrence.span.start);
+    let at = |occurrence: &crate::extract::vars::Occurrence| lines.pos(occurrence.span.start);
     vars.occurrences
         .iter()
-        .filter(|o| o.sigil == crate::resolve::vars::Sigil::Local && o.read)
+        .filter(|o| o.sigil == crate::extract::vars::Sigil::Local && o.read)
         .map(|read| {
             let writes = read
                 .reaches
@@ -2794,19 +2762,52 @@ fn reaching_writes(source: &[u8]) -> std::collections::HashMap<Pos, Vec<Pos>> {
         .collect()
 }
 
+/// A value, and where it is written.
+struct Written<'a> {
+    value: &'a ValueShape,
+    nesting: &'a [String],
+    /// Is `self` there the class?
+    singleton: bool,
+    /// A local it names was last set before here.
+    at: Pos,
+}
+
+impl Written<'_> {
+    fn by(assign: &Assign) -> Written<'_> {
+        Written {
+            value: &assign.value,
+            nesting: &assign.nesting,
+            singleton: assign.singleton,
+            at: assign.pos,
+        }
+    }
+
+    /// What a `let`'s block returns.
+    fn by_let(def: &Def) -> Option<Written<'_>> {
+        Some(Written {
+            value: def.value.as_ref()?,
+            nesting: &def.nesting,
+            singleton: false,
+            at: def.pos,
+        })
+    }
+}
+
 /// The class a value expression produces, if syntax or a `sig` names one.
-#[allow(clippy::too_many_arguments)]
 fn type_of(
     tree: &Tree,
     facts: &Facts,
-    value: &ValueShape,
-    nesting: &[String],
-    // Where the value is written: a local it names was last set before here.
-    at: Pos,
+    written: Written<'_>,
     path: &str,
     depth: usize,
     steps: usize,
 ) -> Option<(String, bool, &'static str)> {
+    let Written {
+        value,
+        nesting,
+        singleton,
+        at,
+    } = written;
     // `x = y; y = x` is legal Ruby and would otherwise spin.
     if depth > 4 {
         return None;
@@ -2814,7 +2815,7 @@ fn type_of(
     match value {
         ValueShape::New(name) => {
             let class = class_named(tree, name, nesting)?;
-            Some((made_by_new(tree, &class)?, false, "local:new"))
+            Some((tree.made_by_new(&class)?, false, "local:new"))
         }
         ValueShape::Rescued(name) => {
             Some((class_named(tree, name, nesting)?, false, "local:rescue"))
@@ -2823,16 +2824,7 @@ fn type_of(
         ValueShape::Const(name) => Some((class_named(tree, name, nesting)?, true, "local:const")),
         ValueShape::Same(other) => {
             let next = last_write_before(facts, other, at)?;
-            type_of(
-                tree,
-                facts,
-                &next.value,
-                &next.nesting,
-                next.pos,
-                path,
-                depth + 1,
-                steps,
-            )
+            type_of(tree, facts, Written::by(next), path, depth + 1, steps)
         }
         // Core knows what an Array is now, so `out = []` types `out`.
         ValueShape::Literal(class) => Some((tree.resolve(class, &[]).fqn?, false, "literal")),
@@ -2849,19 +2841,12 @@ fn type_of(
             }
             let stepped = || {
                 let assign = last_write_before(facts, recv, at)?;
-                let (owner, singleton, _) = type_of(
-                    tree,
-                    facts,
-                    &assign.value,
-                    &assign.nesting,
-                    assign.pos,
-                    path,
-                    depth + 1,
-                    steps + 1,
-                )?;
+                let (owner, singleton, _) =
+                    type_of(tree, facts, Written::by(assign), path, depth + 1, steps + 1)?;
                 let method = tree.lookup(&owner, singleton, name)?;
-                let returns = method.sig_returns.as_deref()?;
-                Some((tree.returned_class(&method, returns)?, false, "sig:step"))
+                let returns = method.declares()?;
+                let class = tree.returned_on((&owner, singleton), &method, returns)?;
+                Some((class, false, "sig:step"))
             };
             stepped().or_else(|| assigned_chain(tree, facts, (*called)?, path, depth))
         }
@@ -2870,33 +2855,29 @@ fn type_of(
         ValueShape::SelfCall(name) => {
             // `widget = thing`, where `thing` is a `let` (DEC-096).
             if let Some(member) = visible_member(facts, nesting, name)
-                && let Some(value) = &member.value
+                && let Some(value) = Written::by_let(member)
             {
-                return type_of(
-                    tree,
-                    facts,
-                    value,
-                    &member.nesting,
-                    member.pos,
-                    path,
-                    depth + 1,
-                    steps,
-                )
-                .map(|(fqn, singleton, _)| (fqn, singleton, "let"));
+                return type_of(tree, facts, value, path, depth + 1, steps)
+                    .map(|(fqn, singleton, _)| (fqn, singleton, "let"));
             }
             let scope = tree.scope_fqn(nesting)?;
-            let method = tree.lookup(&scope, false, name)?;
-            let returns = method.sig_returns.as_deref()?;
-            Some((tree.returned_class(&method, returns)?, false, "sig"))
+            if name == "new" && singleton {
+                return Some((tree.made_by_new(&scope)?, false, "local:new"));
+            }
+            let method = tree.lookup(&scope, singleton, name)?;
+            let returns = method.declares()?;
+            let class = tree.returned_on((&scope, singleton), &method, returns)?;
+            Some((class, false, "sig"))
         }
         ValueShape::ConstCall { recv, name, at } => {
             let owner = tree.resolve(recv, nesting).fqn?;
             // A declared return type is better evidence than a convention, so
             // it is tried first.
             if let Some(method) = tree.lookup(&owner, true, name)
-                && let Some(returns) = method.sig_returns.as_deref()
+                && let Some(returns) = method.declares()
             {
-                return Some((tree.returned_class(&method, returns)?, false, "sig"));
+                let class = tree.returned_on((&owner, true), &method, returns)?;
+                return Some((class, false, "sig"));
             }
             // ActiveRecord's finders return an instance of the class they are
             // called on. This is a convention, not a signature — `find` given
@@ -3147,15 +3128,14 @@ impl MethodAnswer {
 /// A receiver whose writes disagree, when the type they most agree on lacks
 /// the name and another has it: that one, still ambiguous, since the value
 /// may be either (DEC-165).
-pub(super) fn rival_with(tree: &Tree, call: &Call, receiver: Receiver) -> Receiver {
-    if receiver.rivals.is_empty() || lookup_on(tree, call, &receiver).is_some() {
+pub(super) fn rival_with(tree: &Tree, call: &Call, receiver: Receiver, loaded: Loaded) -> Receiver {
+    if receiver.rivals.is_empty() || lookup_on(tree, call, &receiver, loaded).is_some() {
         return receiver;
     }
-    let Some(at) = receiver
-        .rivals
-        .iter()
-        .position(|(fqn, singleton)| tree.lookup(fqn, *singleton, &call.name).is_some())
-    else {
+    let Some(at) = receiver.rivals.iter().position(|(fqn, singleton)| {
+        tree.lookup_loaded(fqn, *singleton, &call.name, false, loaded)
+            .is_some()
+    }) else {
         return receiver;
     };
     let mut rivals = receiver.rivals.clone();
@@ -3171,11 +3151,11 @@ pub(super) fn rival_with(tree: &Tree, call: &Call, receiver: Receiver) -> Receiv
     }
 }
 
-fn rival_landings(tree: &Tree, receiver: &Receiver, name: &str) -> Vec<Candidate> {
+fn rival_landings(tree: &Tree, receiver: &Receiver, name: &str, loaded: Loaded) -> Vec<Candidate> {
     receiver
         .rivals
         .iter()
-        .filter_map(|(fqn, singleton)| tree.lookup(fqn, *singleton, name))
+        .filter_map(|(fqn, singleton)| tree.lookup_loaded(fqn, *singleton, name, false, loaded))
         .take(MAX_CANDIDATES)
         .map(|method| Candidate {
             owner: method.owner.clone(),
@@ -3326,8 +3306,7 @@ fn residue(
         reason.to_string()
     };
 
-    let typed = receiver.as_ref().is_some_and(|r| r.via != "self");
-    let (confidence, agreement) = residue_confidence(call, total, typed);
+    let (confidence, agreement) = residue_confidence(call, total, receiver.as_ref());
     MethodAnswer {
         status: Status::Residue,
         confidence,
@@ -3520,6 +3499,31 @@ pub(crate) fn object_defs(tree: &Tree, name: &str) -> Vec<crate::tree::MethodDef
     defs
 }
 
+/// `delegate :x, to: :object` is the line that hands `x` to `object`, so it is
+/// not what `object.x` runs, though the call is written in its class: last.
+fn sink_what_hands_on(facts: &Facts, call: &Call, candidates: &mut [Candidate]) {
+    let receiver = match &call.recv_value {
+        Some(RecvValue::Call(at)) => facts
+            .calls
+            .iter()
+            .find(|c| c.pos == *at && matches!(c.recv, RecvShape::Implicit | RecvShape::SelfRecv))
+            .map(|c| c.name.as_str()),
+        _ => call.recv_text.as_deref(),
+    };
+    let hands_on = |candidate: &Candidate| {
+        facts.defs.iter().any(|def| {
+            def.via.as_deref() == Some("delegate")
+                && def.name == call.name
+                && def.target.as_deref() == receiver
+                && def.nesting == call.nesting
+                && (def.pos.line, def.pos.col) == (candidate.site.line, candidate.site.col)
+        })
+    };
+    if receiver.is_some() {
+        candidates.sort_by_key(hands_on);
+    }
+}
+
 /// At most this many definitions of a name is "few" (DEC-442).
 const FEW_DEFINITIONS: usize = 3;
 
@@ -3528,20 +3532,27 @@ const FEW_DEFINITIONS: usize = 3;
 /// `self` is ranked by its own class's ancestors and namespace, and a name
 /// with few definitions leaves little to choose between; either is right
 /// about seven times in ten. A name many classes define, called on a
-/// receiver nothing typed, about once in six.
+/// receiver nothing typed, about once in six; and on a `self` no class here
+/// names (a routes file, an example), about once in five (DEC-900).
 ///
 /// A receiver whose type is known and lacks the name leaves a guess among
 /// other classes: 3 of 13 such residues ran the first candidate (DEC-442
 /// addendum).
-fn residue_confidence(call: &Call, definitions: usize, typed: bool) -> (f64, Option<String>) {
-    let on_self = matches!(call.recv, RecvShape::Implicit | RecvShape::SelfRecv);
+fn residue_confidence(
+    call: &Call,
+    definitions: usize,
+    receiver: Option<&Receiver>,
+) -> (f64, Option<String>) {
+    let implicit = matches!(call.recv, RecvShape::Implicit | RecvShape::SelfRecv);
+    let typed = !implicit && receiver.is_some_and(|r| r.via != "self");
+    let on_self = implicit && receiver.is_some_and(|r| r.fqn != rspec::EXAMPLE_GROUP);
     let shared = match definitions {
         1 => "1 definition has the name".to_string(),
         n => format!("{n} definitions share the name"),
     };
     match definitions {
         0 => (0.0, None),
-        _ if typed && !on_self => (
+        _ if typed => (
             0.2,
             Some(format!(
                 "the receiver's type is known and lacks the name; {shared}; 0.2 of such \
@@ -3565,8 +3576,8 @@ fn residue_confidence(call: &Call, definitions: usize, typed: bool) -> (f64, Opt
         _ => (
             0.2,
             Some(format!(
-                "{shared}; 0.2 of residues with more than {FEW_DEFINITIONS}, on an untyped \
-                 receiver, ran the first candidate, on the gold sets"
+                "{shared}; 0.2 of residues with more than {FEW_DEFINITIONS}, on a receiver \
+                 nothing here types, ran the first candidate, on the gold sets"
             )),
         ),
     }
@@ -3603,6 +3614,56 @@ mod tests {
 
     fn owner(source: &str, name: &str) -> Option<String> {
         answer(source, name).owner
+    }
+
+    /// `self` is decided twice, for a call from stored facts and for a
+    /// variable from one file's parse. DEC-898 lists where they part: test
+    /// macros, an unnamed `Module.new`, `base.class_eval`.
+    #[test]
+    fn a_call_and_an_instance_variable_agree_on_self() {
+        let bodies = [
+            "probe(@probe)",
+            "def go = probe(@probe)",
+            "def self.go = probe(@probe)",
+            "class << self\n def go = probe(@probe)\n end",
+            "before_save { probe(@probe) }",
+            "before_save -> { probe(@probe) }",
+            "before_save { [1].each { probe(@probe) } }",
+            "validates :a, presence: true, if: -> { probe(@probe) }",
+            "validates :a, unless: [:b, -> { probe(@probe) }]",
+            "validates :a, with: -> { probe(@probe) }",
+            "def self.track\n before_save { probe(@probe) }\n end",
+            "def self.track\n validates :a, if: -> { probe(@probe) }\n end",
+            "def go\n before_save { probe(@probe) }\n end",
+            "define_method(:go) { probe(@probe) }",
+            "Line = Struct.new(:a) do\n def go = probe(@probe)\n end",
+            "Line = Class.new do\n before_save { probe(@probe) }\n end",
+            "module ClassMethods\n def track = before_save { probe(@probe) }\n end",
+            "module ClassMethods\n def go = probe(@probe)\n end",
+            "class_methods do\n def go = probe(@probe)\n end",
+        ];
+        let mut apart = Vec::new();
+        for body in bodies {
+            let source = format!("module Post\n extend ActiveSupport::Concern\n {body}\nend\n");
+            let tree = crate::tree::for_test(&[("a.rb", &source)]);
+            let facts = crate::extract::extract(source.as_bytes());
+            let call = facts.calls.iter().find(|c| c.name == "probe").unwrap();
+            let on_call = receiver_type(&tree, &facts, call, "a.rb").map(|r| (r.fqn, r.singleton));
+            let vars = crate::extract::vars::analyze(source.as_bytes());
+            let ivar = vars
+                .occurrences
+                .iter()
+                .find(|o| o.name == "@probe")
+                .unwrap();
+            let owner = &vars.owners[ivar.owner.unwrap() as usize];
+            let on_ivar = tree
+                .scope_fqn(&owner.nesting)
+                .map(|fqn| (fqn, owner.singleton));
+            if on_call != on_ivar {
+                apart.push(format!("{body}\n  call {on_call:?}, variable {on_ivar:?}"));
+            }
+        }
+        assert!(apart.is_empty(), "{}", apart.join("\n"));
     }
 
     #[test]
@@ -3649,9 +3710,7 @@ mod tests {
 
     #[test]
     fn kernel_methods_resolve_from_an_ordinary_class() {
-        // The largest single bucket in session 3's diagnosis: `puts` and
-        // `raise` were "defined nowhere in the index" because core was not in
-        // it. They reach an ordinary class through its implicit `< Object`.
+        // They reach an ordinary class through its implicit `< Object`.
         let source = "class W\n  def go\n    puts 1\n    raise \"x\"\n  end\nend\n";
         for name in ["puts", "raise"] {
             let found = answer(source, name);
@@ -4271,6 +4330,8 @@ mod tests {
             &format!("{}class W\n  def go\n    save\n  end\nend\n", defs(4)),
             "save",
         );
+        let nowhere = answer(&format!("{}draw do\n  save\nend\n", defs(4)), "save");
+        assert_eq!(nowhere.confidence, 0.2, "no class says what `self` is");
         let none = answer("class W\n  def go\n    thing.save\n  end\nend\n", "save");
         assert_eq!(
             [

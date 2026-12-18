@@ -1,8 +1,8 @@
 //! Who invoked trekr — the caller label recorded alongside each count.
 //!
-//! Copied from rq's `src/origin.rs` (`detect_from` and `label` verbatim), so
-//! the two tools' usage tables bucket callers the same way. Deliberately
-//! coarse: a small fixed vocabulary, not a fingerprint.
+//! Copied from rq's `src/origin.rs`, so the two tools' usage tables bucket
+//! callers the same way. Deliberately coarse: a small fixed vocabulary, not a
+//! fingerprint, plus whatever a tool calling trekr names itself.
 
 use std::io::IsTerminal;
 
@@ -27,11 +27,17 @@ pub(crate) fn detect_lsp(client: Option<&str>) -> String {
 }
 
 /// The pure half, so the taxonomy is testable without touching the real
-/// environment. Ordered most-specific first: a known agent beats the terminal
-/// check, because an agent's shell is not a terminal but a script's may be.
+/// environment. Ordered most-specific first: a caller's own name beats any
+/// guess, and a known agent beats the terminal check, because an agent's
+/// shell is not a terminal but a script's may be.
 pub(crate) fn detect_from(env: impl Fn(&str) -> Option<String>, tty: bool) -> String {
     let get = |k: &str| env(k).filter(|v| !v.is_empty() && v != "0");
 
+    // A script an agent runs is still that script. `RQ_CALLER` is what one
+    // that calls both tools sets.
+    if let Some(name) = get("TREKR_CALLER").or_else(|| get("RQ_CALLER")) {
+        return label(&name);
+    }
     if get("CLAUDECODE").is_some() {
         // The entrypoint distinguishes a shell call from an MCP or SDK one.
         // `cli` is the overwhelming case and stays unadorned so the common
@@ -115,6 +121,16 @@ mod tests {
             ),
             "claude-code:mcp"
         );
+    }
+
+    #[test]
+    fn a_caller_that_names_itself_is_counted_by_that_name() {
+        let agent = ("CLAUDECODE", "1");
+        let rq = ("RQ_CALLER", "pr_links");
+        let ours = ("TREKR_CALLER", "Audit");
+        assert_eq!(detect_from(env(&[rq, agent]), false), "prlinks");
+        assert_eq!(detect_from(env(&[ours, rq, agent]), true), "audit");
+        assert_eq!(detect_from(env(&[("TREKR_CALLER", "")]), true), "human");
     }
 
     #[test]

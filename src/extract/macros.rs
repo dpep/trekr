@@ -1,11 +1,8 @@
 //! What Rails' class macros bring into being.
 //!
 //! `delegate :where, to: :all` defines a real method that no `def` declares.
-//! Session 6's audit found this is 82 % of every reference this engine rules
-//! out — a method a DSL defines is absent from the index without being absent
-//! from the program, so "nothing defines this name" was the weakest thing we
-//! could say (DEC-021). Teaching the index what these macros define is what
-//! makes that claim sound.
+//! Unread, such a method is absent from the index without being absent from
+//! the program, and "nothing defines this name" is unsound (DEC-021).
 //!
 //! The table below is the seam: a macro name and one literal argument in, the
 //! methods it creates out. Nothing here is Rails-specific machinery — any DSL

@@ -11,8 +11,8 @@ use std::collections::{HashMap, HashSet};
 use super::named::{self, Named, plain};
 use super::spellings;
 use crate::cli::conventions::Convention;
-use crate::cli::routes::{self, Routes};
 use crate::cli::views::Views;
+use crate::query::routes::{self, Routes};
 use crate::tree::Tree;
 
 /// Each controller a route reaches, with the first route that does: the class

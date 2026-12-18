@@ -16,8 +16,8 @@ belongs to:
 | Store and schema | 001, 002, 003, 004, 005, 006, 009, 012, 013, 026, 042, 051, 057, 058, 061, 079, 190, 191, 193, 234, 300, 622, 650, 651, 873, 878, 882 |
 | Indexing and freshness | 014, 035, 041, 043, 046, 047, 048, 049, 055, 066, 139, 171, 195, 232, 320, 400, 500, 501, 512, 884 |
 | Extraction: macros, made methods, schema | 022, 033, 069, 070, 085, 086, 094, 110, 111, 130, 131, 132, 160, 161, 162, 163, 164, 212, 310, 312, 480, 561, 643, 645, 710, 711, 712, 740, 741, 883 |
-| Tree: namespace, ancestry, snapshots | 007, 025, 054, 060, 065, 072, 075, 097, 098, 099, 100, 101, 102, 103, 104, 105, 138, 192, 194, 200, 201, 202, 203, 210, 231, 235, 241, 251, 252, 313, 560, 647, 648, 653, 761, 790, 840, 841, 871, 885, 886 |
-| Resolve: the receiver ladder, confidence, residue | 008, 010, 011, 019, 020, 027, 028, 031, 068, 071, 077, 081, 082, 089, 093, 112, 116, 126, 127, 133, 136, 137, 140, 165, 166, 172, 211, 213, 214, 260, 261, 280, 311, 314, 340, 341, 342, 350, 351, 380, 390, 391, 392, 401, 440, 441, 442, 444, 445, 541, 795, 796, 797, 798, 825, 826, 827, 828, 837, 868, 869, 872, 891, 892 |
+| Tree: namespace, ancestry, snapshots | 007, 025, 054, 060, 065, 072, 075, 097, 098, 099, 100, 101, 102, 103, 104, 105, 138, 192, 194, 200, 201, 202, 203, 210, 231, 235, 241, 251, 252, 313, 560, 647, 648, 653, 761, 790, 840, 841, 871, 885, 886, 899, 901 |
+| Resolve: the receiver ladder, confidence, residue | 008, 010, 011, 019, 020, 027, 028, 031, 068, 071, 077, 081, 082, 089, 093, 112, 116, 126, 127, 133, 136, 137, 140, 165, 166, 172, 211, 213, 214, 260, 261, 280, 311, 314, 340, 341, 342, 350, 351, 380, 390, 391, 392, 401, 440, 441, 442, 444, 445, 541, 795, 796, 797, 798, 825, 826, 827, 828, 837, 868, 869, 872, 891, 892, 900, 902 |
 | Core, stdlib, gems, the checkout's Ruby | 015, 016, 017, 018, 023, 029, 078, 134, 150, 151, 152, 153, 180, 181, 182, 220, 240, 242, 262, 263, 265, 270, 271, 272, 273, 274, 276, 291, 292, 293, 610, 847, 876, 879 |
 | RSpec | 084, 087, 088, 090, 091, 092, 095, 096, 113, 114, 115, 120, 123, 124, 490, 491, 495, 497, 498, 499, 659 |
 | Views and templates | 360, 520, 521, 522, 523, 524, 525, 526, 630, 644, 658 |
@@ -5304,7 +5304,8 @@ runs only when rspec-core loaded first, and in accord's suite it had not, so
 two to activerecord's encryption `install_support`, a method that includes its
 query overrides into every model only when deterministic encryption is
 configured. A block runs when its receiver decides, after whatever ran
-first; a Railtie's `initializer do` runs at boot, but widget_shop's trace
+first (amended by DEC-901 for the ones Rails runs at boot); a Railtie's
+`initializer do` runs at boot, but widget_shop's trace
 had a mailer call `action_methods` before the initializer's `on_load` included
 `AbstractController::UrlFor` (DEC-098). Only a block that says what it runs
 as and when — a class body's `class_eval`, an `on_load` hook as its class
@@ -10123,7 +10124,10 @@ answer either way.
 
 **What it keeps.** Everything that moved the stamp still does: every
 commit by another process moves `data_version`, and a refresh the server
-writes itself clears what it keeps. DEC-323's partial trees are rebuilt as
+writes itself clears what it keeps. A file opened as the store already holds
+it is not a write (`Store::mapped` is asked first): the first definition after
+an open on discourse, 1.45 → 0.73 ms, the median over 80 files in each of four
+interleaved runs. DEC-323's partial trees are rebuilt as
 before; the check that a finished index stops a tree calling itself partial
 reads `meta` on its own.
 
@@ -10290,7 +10294,7 @@ controller's public instance method a route reaches is tiered
 `convention-only`, "named only by a route, at config/routes.rb:N", with
 `route: {path, line}` in JSON. It is evidence of a way in, as a symbol
 handed to a macro is, not a call: a routed action with one written caller
-is still `single-caller`. `cli::routes` reads, without running:
+is still `single-caller`. `query::routes` reads, without running:
 
 - a verb's target: `get 'x', to: 'c#a'`, `'x' => 'c#a'` (any path key, an
   interpolated one too), `controller:`/`action:`, `root 'c#a'`, a bare
@@ -14302,7 +14306,8 @@ The first is a path rule plus one lookup: a class whose last segment
 folds to the stem and that the index places in that file
 (`tree::views::sidecars`, `Tree::sidecar_class`). A bare call there is a
 call on `self` in a method of the class (`resolved_via: sidecar`): it
-finds private methods, and `--refs`/`--dead` tier it as typed. It needs
+finds private methods, is `ambiguous` where a subclass overrides the one it
+finds, and `--refs`/`--dead` tier it as typed. It needs
 no ViewComponent indexed and covers any sidecar convention; with
 ViewComponent's own chain missing, a call of one of its helpers says
 what was checked, as any call on a class with an unindexed ancestor.
@@ -19367,3 +19372,257 @@ free still recurse on it.
 rather than vanishes: in a release build a chain of 80,000 outlines and
 90,000 still aborts (about 3 KB of stack per level); a debug build manages
 15,000.
+
+## DEC-895 — An argument list being written: signature help, keywords, `@ivars`
+
+**Decided (at Daniel's direction).** `--lsp` answers
+`textDocument/signatureHelp`, and completion offers keyword arguments and
+instance and class variables. Same ground as DEC-040: they are what an editor
+asks for, and the facts behind them were already here.
+
+**One way to find the call.** Both argument features ask which call's list
+holds the cursor (`serve/arguments.rs`). The list does not parse yet, so an
+argument is put where one is missing and Prism's recovery does the rest. For a
+keyword the stand-in is `name: nil`, so the tree itself says whether a keyword
+may go there: not in a value, a hash, an array or a block's body.
+
+**Only a definition trekr would hover.** Both use hover's resolution
+(`handlers::landed`). A residue shows nothing: a wrong signature is followed
+while typing, where a peek list is read. An ambiguous one carries hover's
+caveat, and its keywords mark the list incomplete.
+
+**A variable is offered when something sets it.** A read alone is as likely a
+typo. The files read are Go to Definition's (DEC-064), and a template's are
+its controllers' (DEC-522), what its action runs ranked first.
+
+**Which object a variable is on** is `vars::Owner`'s answer, shared with Go to
+Definition (DEC-898).
+
+**The highlighted parameter is the one Ruby binds** in the list as it stands:
+required ones at both ends first, then optional, then the splat. So with
+`(a = 1, b)` the first argument is `b` until a second is written.
+
+**Found by** replaying rails and discourse calls cut off mid-argument, and an
+adversarial hunt; every case is in `arguments.rs`'s tests.
+
+**Not offered:** the attributes an Active Record `new(` takes, which arrive as
+one Hash no parameter names.
+
+## DEC-896 — The app runs without its tests: a spec's mixin does not win the app's calls
+
+**Decided.** A method a test directory defines is passed over when the app's
+code is asked about, if anything else in the chain defines the name.
+Discourse's specs extend `MessageBus` and prepend to `DiscourseEvent`, so
+every `MessageBus.publish` in `app/` answered `spec/support/`, at confidence
+1, and `--refs` ruled the app's calls out of the real method's.
+
+**Three views, one rule.** `Tree::lookup` is the app's view (`Loaded::App`),
+so a query by name and every step inside an answer take it. A call written in
+a test sees what the tests load (`Tree::loaded_for`), and so does each row of
+a bare name's `--refs`. `--refs Owner#name` takes the view of the method asked about: the
+real `save` counts a spec's calls too, and a spec's stand-in counts the app's,
+since the app runs it while the specs do. So neither is reported dead for the
+other's sake.
+
+**A subclass the tests define** does not make the app's call on `self`
+ambiguous either: what the app makes is never one.
+
+**Kept as it was.** A class only the tests define has only their methods.
+`--ancestors` lists what the specs mix in, as the file that mixes it says. A
+`super` follows the chain as written.
+
+**What is a test** is `--dead`'s rule (`core::paths::in_tests`): a `spec`,
+`test` or `tests` directory not under `lib/` or `app/`.
+
+## DEC-897 — `include Singleton`, and the one instance a class keeps by hand
+
+**Decided.** A class that includes the stdlib's `Singleton` extends
+`Singleton::SingletonClassMethods`, and that module's `instance` returns the
+class it is called on. Ten of mastodon's 90 unanswered gold sites were
+`.instance` or a call on it.
+
+**Written down, not read.** The hook is
+`klass.extend module_with_class_methods`, a method's return, and `instance`
+makes its object inside a `Mutex#synchronize`. The hook reader (DEC-102) takes
+a constant, and teaching it method returns would serve this one file, so the
+stdlib's two pairs are a table (`tree::SINGLETONS`), read only when the stdlib
+indexed has them. An app's own module of that name is untouched.
+
+**By hand.** A class method of one expression that is `new`, or a variable
+memoized with it (`@instance ||= new`), returns `instance`, RBS's word for the
+class it is called on, so a subclass's is the subclass. A variable another
+method gives something else stays untyped, as a reader does (DEC-392). A class
+variable is read from its memo alone, its other writes not being recorded.
+The method takes no parameters: DEC-392's rule, unchanged.
+
+**A value knows its side.** `x = instance`, or `x = new`, in a class method
+asked the instance side for the name. The assignment already recorded which
+side it was written on; the typing now reads it.
+
+## DEC-898 — An instance variable is on the object its block runs on
+
+**Decided.** `vars` gave every instance variable to the class its line is
+written in. It now asks what the block around it runs on, from the same table
+calls use (`ruby::block_self`, DEC-645):
+
+- `Point = Struct.new(:x) do`, `Data.define`, `Class.new`: the class made, by
+  the constant it is assigned to, so `class Point` in another file is the same
+  object. Assigned to no constant, it is an object of its own.
+- `Widget.class_eval do`: Widget. `x.instance_eval do`: an object nothing here
+  names, never the one around it.
+- `class_methods do`: the concern's `ClassMethods`, as the module written out is.
+- A Rails callback's block, its lambda, or an `if:`'s or `unless:`'s: an
+  instance, in a class body or a `def self.`; in a concern's `ClassMethods`,
+  an instance of its includers.
+
+A **class variable** is not moved: Ruby looks one up where it is written.
+
+**Tests by name.** `setup`, `test`, `it`, `before`, `let` and their kin run on
+an instance too, through an `instance_exec` in minitest, ActiveSupport or
+shoulda. `vars` reads one file and no tree, so they are a list
+(`ruby::runs_in_a_test`), taken only in a class body or an RSpec group. It
+moves variables alone: a *call* in such a block is still placed by what its
+macro does with the block (DEC-260).
+
+**Two readers, one table.** A call's `self` comes from stored facts and the
+tree, a variable's from one file's parse, so the two cannot share code.
+`a_call_and_an_instance_variable_agree_on_self` holds them together, over a
+table of bodies.
+
+**Left where they were.** An unnamed `Module.new do` is mostly mixed into the
+class around it, and `base.class_eval do` in a hook reopens the module's
+includer, so both stay with the class they are written in.
+
+## DEC-899 — Mixins go in by Ruby's own rule, in the order it applies them
+
+**Found** by generating mixin programs, running each in Ruby 3.4, and comparing
+every chain, method and `super`. Of 1,500 small programs 419 disagreed, for
+three reasons:
+
+- **`include A, B` was reversed.** Ruby applies B, then A. The extractor
+  recorded that order and the store read the edges back by line and column.
+  Every unit test passed, since a tree built in memory never asks the store.
+  Edges are now read in the order they were recorded.
+- **A module already in the chain** stays where it is, and what comes with it
+  goes in behind it. trekr pulled a prepended one to the front, and put an
+  included one's company ahead of it. Both now follow `include_modules_at`.
+- **A class side** was flattened nearest-first, so a subclass that extends what
+  its superclass has already ran the module's method over the superclass's own.
+  It is built by the same rule now, and reaches `Object`'s own class methods.
+
+**A concern is not one chain.** `ActiveSupport::Concern` holds back the
+concerns a concern includes, mixes each into the base by its own `include`, and
+then mixes in the module with only its plain mixins behind it; and it skips a
+concern the base has already. Taken as one chain, a plain module the class
+already had pulled the others behind it. `concern_steps` gives the includes as
+they run. Against ActiveSupport, 800 generated classes: 316 wrong before this
+decision, 0 now.
+
+**Left:** a module given a mixin after it was itself mixed in. Ruby 3 adds the
+new one to the classes that have it, sometimes a second time, which depends on
+load order, and no file says that. It is every one of the 399 small programs
+still apart, of 3,000. Also left: a hook run by a mixin into a singleton class,
+from another hook: 19 of 10,600 calls, in programs far denser with hooks than
+real ones.
+
+## DEC-900 — A residue on a `self` no class names is graded as an untyped one
+
+**Decided.** DEC-442 gave any residue on `self` 0.7, on the ground that the
+call's own class ranks the candidates. Where no class says what `self` is there
+is none to rank by: a routes file's `get`, an RSpec example's `redirect_to`.
+Those are now graded by how many definitions share the name, as a call on an
+untyped receiver is: 0.7 for at most three, else 0.2.
+
+**Counted** on 15,000 gold sites of discourse, mastodon and widget_shop, the
+first candidate being what Ruby ran:
+
+| on `self`, more than three definitions | discourse | mastodon |
+| --- | ---: | ---: |
+| the class is named | 388 of 433 | 36 of 52 |
+| an example group, or nothing | 2 of 14 | 19 of 89 |
+
+With at most three definitions both kinds hold 0.7 or better, so nothing moves
+there. The LSP, which shows a residue's guesses at 0.5 and up, stops offering
+`ActivityTracker#get` for a route's `get`.
+
+**Left:** a block whose `self` is a class the block makes (discourse's `params
+do` contract) is still graded by the class around it. Its sites are in the
+first row, and most of them are right.
+
+## DEC-901 — A mixin sent in a block Rails runs at boot is an edge
+
+**Decided.** DEC-097 records a mixin sent to a constant only where it runs as
+its file loads, and a block handed to a call is not that. Three blocks are, in
+effect: `after_initialize`, `to_prepare`, and `reloadable_patch`, the wrapper
+Discourse's plugin API gives the second. Rails runs each whenever the app
+boots, before it serves anything, and it is where an app or a plugin patches
+classes it does not own. A condition around one still leaves it out, and so
+does any other block inside (`on(:event) { … }`).
+
+`initializer do` stays out: DEC-098 measured one whose mixin landed after the
+class had been used.
+
+Its mixin goes in after every one sent as the files load, whichever file sorts
+first. Two blocks by those names are not at boot: a model's `after_initialize`
+(written in a class, or sent to one), which runs for each record, and what
+follows a `next unless …`, whose mixins may never go in.
+
+**Counted** on the gold sets. discourse: 5,123 sites right to 5,139, and 909
+whose method was nowhere in the answer to 905; mastodon 3,766 to 3,768. One
+right guess became a miss (`topic_answers.any?`, whose receiver is now typed).
+Two discourse and two mastodon answers now name the macro that declares the
+method (`has_many`, `scope`) where Ruby ran Rails' own code for it, which the
+scorer counts as wrong. `--dead app lib plugins` drops 19 rows net, plugin
+methods the app does call.
+
+## DEC-902 — A route helper is answered by its route
+
+**Decided.** `posts_path` and `posts_url` are methods Rails generates, so no
+source defines them and each was a residue. One whose name is a route's is now
+answered by the line that draws the route, then the action a request to it
+runs. Of several verbs on one name it is the one a GET reaches, where there is
+one.
+
+**Where the source defines nothing instead.** A shared group's includers are
+asked first, so a `let` by the name wins. On `self`, the answer is `resolved`
+where Rails gives `self` the helpers: a controller, a view or its helper, a
+mailer, a test that makes requests, or a file that includes `url_helpers`. A
+helper's `self` is a view with every other helper in it, so one of those by the
+name leaves a residue. Anywhere else a method of the name in the source leaves the residue as it is,
+and with none the route is `ambiguous` at 0.96. On mastodon's gold set all 84
+such calls ran the route, as did all 187 called `resolved`; 0.96 is the 95%
+bound on 84 of 84.
+
+**In the route set it is asked of.** `main_app` is the app's, an engine's proxy
+goes by the name it is mounted as, and `Billing::Engine.routes.url_helpers` is
+that engine's, called or included. A bare name is the set drawn nearest the
+calling file; an engine's is not offered to code outside the engine, nor one
+app's to another in the same repository.
+
+**Read, not stored.** The routes files are read when a helper is asked about,
+from the editor's buffers where it has them: 10 ms, on mastodon and on
+discourse's 2,000-line file. A name depends on every `draw` and `concern`
+around it, which no one file's facts hold.
+
+**Names by Rails' own rule.** `Naming` follows the mapper's scope: its
+`scope_level`, `as`, `shallow_prefix` and parent resource. Checked by drawing
+the same files with ActionDispatch 8.1 and Devise 5.0:
+
+| | names Rails draws | found | of those, wrong action or line |
+| --- | ---: | ---: | ---: |
+| mastodon, but `devise_for` | 565 | 565 | 0 |
+| discourse and its plugins | 832 | 826 | 0 |
+| 4,335 generated files | 80,175 | 80,175 | 0 |
+| 331 generated files of `devise_for` | 6,952 | 6,952 | 0 |
+
+Discourse's six are written `get({ path => to }.merge(…))`, which Rails 8.2
+drops. The Devise row compares actions, not lines.
+
+**Left:** routes a gem draws (`use_doorkeeper`), OmniAuth's, `devise_for`
+inside a `resources` block, `polymorphic_path`, and a name built at runtime,
+which is left unnamed. Devise draws a route only where the model has its
+module, which is not read. `--refs` at a helper says which route makes it and
+points at the name's listing.
+
+**The gold set counts each as wrong**: what Ruby ran is Rails' own
+`route_set.rb`, for every route alike.

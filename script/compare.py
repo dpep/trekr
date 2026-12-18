@@ -3,6 +3,7 @@
 
     script/compare.py --engine trekr --gold /tmp/trekr-gold-discourse.ndjson
     script/compare.py --all --gold /tmp/trekr-gold-discourse.ndjson
+    script/compare.py --all --features --root ~/some/app
 
 Session 9's head-to-head hand-picked 45 positions and adjudicated the
 disagreements by eye. It answered "who is better today" and could not answer
@@ -30,7 +31,7 @@ it can answer and hiding that in the first-query number would flatter it as
 badly as counting it as latency would condemn it.
 """
 
-import argparse, collections, json, os, random, re, select, shutil, statistics, subprocess, sys, threading, time
+import argparse, collections, json, os, queue, random, re, shutil, statistics, subprocess, sys, threading, time
 from urllib.parse import quote, unquote, urlparse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -160,7 +161,11 @@ class Lsp:
         self.timeout = timeout
         self.settled_on = None
         self.peak_kb = 0
+        self.registered = []
+        self.pushed = False
         self.sampling = True
+        self.inbox = queue.Queue()
+        threading.Thread(target=self._receive, daemon=True).start()
         threading.Thread(target=self._sample_rss, daemon=True).start()
 
     def _sample_rss(self):
@@ -200,8 +205,25 @@ class Lsp:
         self.proc.stdin.flush()
         return None if notify else self.id
 
-    def read(self):
-        """One message off the wire, or None at EOF."""
+    def _receive(self):
+        """Queue every message, then None at EOF.
+
+        A thread, because `select` on the pipe cannot see a message already
+        sitting in the read buffer: two sent in one write looked like one.
+        """
+        message = True
+        while message is not None:
+            try:
+                message = self._frame()
+            except (OSError, ValueError):
+                message = None
+            self.inbox.put(message)
+
+    def read(self, timeout):
+        """The next message, or None at EOF. Raises queue.Empty on a timeout."""
+        return self.inbox.get(timeout=max(timeout, 0))
+
+    def _frame(self):
         length = None
         while True:
             line = self.proc.stdout.readline()
@@ -223,6 +245,8 @@ class Lsp:
         never answered can block; ruby-lsp asks for both. Ignoring them looked
         fine until it did not.
         """
+        if message["method"] == "client/registerCapability":
+            self.registered += [r["method"] for r in message["params"]["registrations"]]
         body = json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": None}).encode()
         self.proc.stdin.write(f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
         self.proc.stdin.flush()
@@ -231,15 +255,17 @@ class Lsp:
         """Send and wait for *this* id, dropping the server's own chatter."""
         want = self.send(method, params)
         deadline = time.monotonic() + self.timeout
-        while time.monotonic() < deadline:
-            message = self.read()
+        while True:
+            try:
+                message = self.read(deadline - time.monotonic())
+            except queue.Empty:
+                return None
             if message is None:
                 return None
             if message.get("id") == want:
                 return message.get("result")
             if "id" in message and "method" in message:
                 self.answer(message)
-        return None
 
     def settle(self, budget, quiet_for):
         """Wait until the server has finished preparing to answer.
@@ -248,25 +274,29 @@ class Lsp:
         in the background; Sorbet does the same. Asking before that finishes
         gets an honest empty answer to a question the engine had not been given
         a chance to answer, and publishing it would be the harness's fault
-        rather than the engine's. Ends on the first `$/progress` `end`, or on
-        silence.
+        rather than the engine's. Ends on the first `$/progress` `end`, or, if
+        no progress was ever begun, on silence.
         """
         started = last = time.monotonic()
-        heard = False
+        heard = working = False
         while time.monotonic() - started < budget:
-            ready, _, _ = select.select([self.proc.stdout], [], [], 1.0)
-            if not ready:
-                if time.monotonic() - last > quiet_for:
+            try:
+                message = self.read(1.0)
+            except queue.Empty:
+                # Quiet with a progress open is an index on a busy machine.
+                if not working and time.monotonic() - last > quiet_for:
                     break
                 continue
-            message = self.read()
             last = time.monotonic()
             heard = True
             if message is None:
                 break
             if "id" in message and "method" in message:
                 self.answer(message)
+            elif message.get("method") == "textDocument/publishDiagnostics":
+                self.pushed |= bool(message["params"]["diagnostics"])
             elif message.get("method") == "$/progress":
+                working = True
                 if message.get("params", {}).get("value", {}).get("kind") == "end":
                     self.settled_on = "progress"
                     break
@@ -319,9 +349,10 @@ def locations(result):
     return out
 
 
-# A file inside one gem version (the last `/gems/<name-version>/`), or inside
-# one Ruby ABI's stdlib (`/lib/ruby/3.4.0/`), named apart from where it lives.
-SHARED_FILE = [re.compile(r".*/gems/([^/]+)/(.+)$"), re.compile(r".*/lib/ruby/(\d+\.\d+\.\d+)/(.+)$")]
+# A file inside one gem version (the last `/gems/<name-version>/`, whichever
+# platform it was built for), or inside one Ruby ABI's stdlib
+# (`/lib/ruby/3.4.0/`), named apart from where it lives.
+SHARED_FILE = [re.compile(r".*/gems/([^/]+?)(?:-(?:arm64|x86_64|universal)-darwin[^/]*)?/(.+)$"), re.compile(r".*/lib/ruby/(\d+\.\d+\.\d+)/(.+)$")]
 
 
 def same_file(a, b):
@@ -353,6 +384,15 @@ def hits(place, site):
 LANGUAGE = "ruby"
 
 
+def workspace(root):
+    return {
+        "processId": os.getpid(),
+        "rootUri": uri(root),
+        "rootPath": root,
+        "workspaceFolders": [{"uri": uri(root), "name": os.path.basename(root)}],
+    }
+
+
 def score(engine, sites, root, timeout, warmup, args_budget=900, args_quiet=25, dump=None):
     spec = ENGINES[engine]
     started = time.monotonic()
@@ -360,10 +400,7 @@ def score(engine, sites, root, timeout, warmup, args_budget=900, args_quiet=25, 
     result = client.request(
         "initialize",
         {
-            "processId": os.getpid(),
-            "rootUri": uri(root),
-            "rootPath": root,
-            "workspaceFolders": [{"uri": uri(root), "name": os.path.basename(root)}],
+            **workspace(root),
             "capabilities": {
                 # Without it trekr reports no `$/progress`, so a cold index
                 # cannot be waited for and is scored mid-index.
@@ -473,6 +510,99 @@ def score(engine, sites, root, timeout, warmup, args_budget=900, args_quiet=25, 
     }
 
 
+# Each LSP feature: its `ServerCapabilities` key, and the method a server names
+# when it registers the feature after `initialize` instead.
+FEATURES = {
+    "definition": ("definitionProvider", "textDocument/definition"),
+    "declaration": ("declarationProvider", "textDocument/declaration"),
+    "type definition": ("typeDefinitionProvider", "textDocument/typeDefinition"),
+    "references": ("referencesProvider", "textDocument/references"),
+    "implementation": ("implementationProvider", "textDocument/implementation"),
+    "call hierarchy": ("callHierarchyProvider", "textDocument/prepareCallHierarchy"),
+    "type hierarchy": ("typeHierarchyProvider", "textDocument/prepareTypeHierarchy"),
+    "hover": ("hoverProvider", "textDocument/hover"),
+    "completion": ("completionProvider", "textDocument/completion"),
+    "signature help": ("signatureHelpProvider", "textDocument/signatureHelp"),
+    "document symbols": ("documentSymbolProvider", "textDocument/documentSymbol"),
+    "workspace symbols": ("workspaceSymbolProvider", "workspace/symbol"),
+    "document highlight": ("documentHighlightProvider", "textDocument/documentHighlight"),
+    "document link": ("documentLinkProvider", "textDocument/documentLink"),
+    "diagnostics": ("diagnosticProvider", "textDocument/diagnostic"),
+    "rename": ("renameProvider", "textDocument/rename"),
+    "formatting": ("documentFormattingProvider", "textDocument/formatting"),
+    "range formatting": ("documentRangeFormattingProvider", "textDocument/rangeFormatting"),
+    "on-type formatting": ("documentOnTypeFormattingProvider", "textDocument/onTypeFormatting"),
+    "code actions": ("codeActionProvider", "textDocument/codeAction"),
+    "code lens": ("codeLensProvider", "textDocument/codeLens"),
+    "semantic tokens": ("semanticTokensProvider", "textDocument/semanticTokens"),
+    "inlay hints": ("inlayHintProvider", "textDocument/inlayHint"),
+    "folding ranges": ("foldingRangeProvider", "textDocument/foldingRange"),
+    "selection ranges": ("selectionRangeProvider", "textDocument/selectionRange"),
+}
+
+
+def editor_capabilities():
+    """A client that supports every feature above, as an editor does."""
+    document = {method.split("/")[1]: {"dynamicRegistration": True}
+                for _, method in FEATURES.values() if method.startswith("textDocument/")}
+    document["callHierarchy"] = document.pop("prepareCallHierarchy")
+    document["typeHierarchy"] = document.pop("prepareTypeHierarchy")
+    document["rename"]["prepareSupport"] = True
+    document["publishDiagnostics"] = {"relatedInformation": True}
+    document["definition"]["linkSupport"] = True
+    document["completion"]["completionItem"] = {"snippetSupport": True}
+    document["codeAction"]["codeActionLiteralSupport"] = {
+        "codeActionKind": {"valueSet": ["quickfix", "refactor", "source"]}}
+    document["semanticTokens"].update(
+        requests={"full": {"delta": True}, "range": True}, formats=["relative"],
+        tokenTypes=["class", "method", "variable"], tokenModifiers=["declaration"])
+    return {"window": {"workDoneProgress": True}, "textDocument": document,
+            "workspace": {"symbol": {"dynamicRegistration": True}, "configuration": True}}
+
+
+def offered(engine, root, timeout, capabilities, probe):
+    """What the server offers this client: {feature: how}, read off the wire."""
+    spec = ENGINES[engine]
+    client = Lsp(spec["argv"], spec["env"](), root, timeout)
+    result = client.request("initialize", {**workspace(root), "capabilities": capabilities})
+    if result is None:
+        client.close()
+        sys.exit(f"{engine}: initialize timed out or the server died")
+    client.send("initialized", {}, notify=True)
+    # A server may push diagnostics and advertise nothing, so open a file that
+    # has one to see.
+    client.send("textDocument/didOpen", {"textDocument": {
+        "uri": uri(probe), "languageId": LANGUAGE, "version": 1, "text": "def broken(\n"}}, notify=True)
+    client.settle(60, 8)
+    has = {}
+    for feature, (key, method) in FEATURES.items():
+        # `{}` is an offer too: options, none of them set.
+        if result["capabilities"].get(key) not in (None, False):
+            has[feature] = "yes"
+        elif any(m.startswith(method) for m in client.registered):
+            has[feature] = "registered"
+    if "diagnostics" not in has and client.pushed:
+        has["diagnostics"] = "pushed"
+    version = (result.get("serverInfo") or {}).get("version") or spec["version"]()
+    client.close()
+    return version, has
+
+
+def print_features(engines, root, timeout):
+    """One column per engine. `editor only`: not offered to a bare client."""
+    probe = os.path.join(root, "app/models/compare_probe.rb")
+    columns = {}
+    for engine in engines:
+        version, full = offered(engine, root, timeout, editor_capabilities(), probe)
+        _, bare = offered(engine, root, timeout, {}, probe)
+        columns[f"{engine} {version}"] = {
+            f: how if f in bare else f"{how}, editor only" for f, how in full.items()}
+    print("| feature | " + " | ".join(columns) + " |")
+    print("| --- |" + " --- |" * len(columns))
+    for feature in FEATURES:
+        print(f"| {feature} | " + " | ".join(has.get(feature, "—") for has in columns.values()) + " |")
+
+
 def checkout_root(files):
     """The checkout the traced files sit in — not their common directory.
 
@@ -562,10 +692,14 @@ def main():
                         help="seconds of silence that count as finished indexing")
     parser.add_argument("--corpus", default=None, help="label for the corpus column")
     parser.add_argument("--out", default=None, help="append one JSON object per engine here")
+    parser.add_argument("--features", action="store_true",
+                        help="print the LSP features each engine offers instead of scoring it")
     parser.add_argument("--dump", default=None, help="append each site's answer here, to audit a verdict")
     args = parser.parse_args()
 
     engines = list(ENGINES) if args.all else (args.engine or ["trekr"])
+    if args.features:
+        return print_features(engines, args.root, args.timeout)
     sites = load(args.gold, args.scope, args.sample, args.seed, args.rewrite_root, args.exclude)
     corpus = args.corpus or os.path.basename(args.root.rstrip("/"))
     print(f"{len(sites)} {args.scope} sites, seed {args.seed}, root {args.root}\n")

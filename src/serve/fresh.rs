@@ -109,10 +109,19 @@ fn refresh(
     let Ok(bytes) = crate::scan::read_source(&located.absolute) else {
         return Refreshed::Done;
     };
-    let known = session
+    let oid = crate::scan::hash_blob(&bytes);
+    // Most files are opened unchanged, and `store_mut` drops every stamp.
+    if session
         .store()
-        .has_blob(&crate::scan::hash_blob(&bytes))
-        .unwrap_or(false);
+        .mapped(&root, &relative)
+        .ok()
+        .flatten()
+        .as_ref()
+        == Some(&oid)
+    {
+        return Refreshed::Done;
+    }
+    let known = session.store().has_blob(&oid).unwrap_or(false);
     match save(session.store_mut(), &root, &relative, &bytes, known) {
         Err(error) if crate::store::is_busy(&error) => Refreshed::Busy,
         Err(error) if crate::store::is_schema_mismatch(&error) => {

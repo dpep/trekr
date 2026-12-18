@@ -1,5 +1,87 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`--lsp` answers `textDocument/signatureHelp`**: inside a call's
+  arguments, the signature and doc of the method it runs (`initialize` for
+  `X.new`), with the parameter Ruby would bind the argument to highlighted.
+  Nothing is shown
+  for a call trekr cannot place. In VS Code, `trekr.features` must list
+  `signatureHelp` if you have set it by hand (extension 0.7.0).
+- **Completion in an argument list offers the keywords the method still
+  takes**, required ones first: `Widget.new(na` offers `name:`, and a
+  `Struct` or `Data` its members.
+- **Completion after `@` or `@@` offers the variables its class sets**: in the
+  open file, the class's other files (64 at most) and its ancestors. In a view
+  template, those of the controllers that render it, its own action's first.
+
+- **`include Singleton` is understood**: `Tags.instance` goes to the stdlib's
+  method, and `Tags.instance.uri_for`, or a variable holding the instance, to
+  `Tags`. So is an instance a class keeps by hand (`@instance ||= new` in a
+  class method), and a class method that returns `new`. The index is rebuilt on
+  the first run.
+
+- `trekr --usage` counts a script under the name it gives in `TREKR_CALLER`, or
+  `RQ_CALLER` if that is unset.
+
+- **`--def` on an `@ivar` or `@@cvar` finds where its class's other files and
+  its ancestors set it**, as Go to Definition does, `initialize` first.
+
+- **A route helper goes to its route.** `posts_path` and `posts_url` answer
+  with the line of `config/routes.rb` that draws the route, then the action a
+  request to it runs, in `--def`, hover and Go to Definition. Names follow
+  Rails' rules (`namespace`, `shallow:`, `as:`, `on:`, `concern`, `devise_for`),
+  and an engine's are found through its proxy (`billing.invoices_path`). A
+  method the source defines by the name comes first, and where nothing says
+  `self` has the route helpers the answer is `ambiguous`. In `--json`:
+  `resolved_via` is `route`, and so is the route's `kind`.
+- `--dead` reads more routes: those a literal list's `each` draws, a bare verb
+  in a `namespace`, each path of `get :a, :b`, a `to:` that names only the
+  action, and the controllers a `devise_for` names.
+- **A patch applied as the app boots is seen**: `Post.prepend(Voting)` in an
+  `after_initialize` or `to_prepare` block, or Discourse's `reloadable_patch`,
+  puts the module in `Post`'s ancestors, so its methods resolve and `--dead`
+  counts their callers.
+
+### Fixed
+
+- **`include A, B`, `prepend A, B` and `extend A, B` put A first**, as Ruby
+  does: trekr had them reversed, and answered B's method where both define it.
+  A module the class already has keeps its place, and an `extend` of what the
+  superclass already extends changes nothing. The concerns a concern includes
+  go in as `ActiveSupport::Concern` sends them, one at a time.
+- **A guess for a call on a `self` trekr cannot name says 0.2, not 0.7**, where
+  more than three definitions share the name: `get` in a routes file, a Rails
+  helper in an RSpec example. Go to Definition no longer offers those guesses.
+- **A call of a method `module_function :x` names goes to its `def`**, not to
+  that line, and hover shows the `def`'s doc. The index is rebuilt on the first
+  run.
+- A guess for `object.name` no longer puts first the `delegate :name, to:
+  :object` of the class it is written in.
+- **An instance variable belongs to the object its block runs on**, for Go to
+  Definition, references, hover and completion. `@total` in a `Struct.new do`,
+  `Class.new do` or `class_methods do` block is not the surrounding class's,
+  and one set in `setup do`, `before do` or `before_action do` is the same
+  variable the class's methods and other tests read.
+- **A helper the specs mix in no longer answers for the app's calls.** Where
+  `spec/support/` extended or prepended a module over a real method, every call
+  in the app went to the helper, at confidence 1, and `--refs` excluded those
+  calls from the real method. A call written in a test still runs the helper.
+- **A subclass only the tests define no longer makes the app's call
+  `ambiguous`**: `perform` in `Job#run` is `Job#perform`, though a spec's
+  `FakeJob` overrides it.
+- **A call in a component's template is `ambiguous` where a subclass overrides
+  the method**, as the same call in the component's own methods is.
+- Completion in a callback's block (`before_action do`) offers the instance's
+  methods, and in a component's template the component's.
+- Completion reads a name with a combining accent or an emoji whole.
+- Completion answers inside a string's `#{…}`, which it took for text, and in a
+  template's tag after a quote or a `#` in the markup (`<a href="<%= x.`).
+- The first `--lsp` request after a file is opened no longer waits on a slow
+  query over the app's gems: 6.6 ms to 0.8 ms, the median on discourse.
+
 ## 0.11.1 — 2026-11-24
 
 ### Fixed

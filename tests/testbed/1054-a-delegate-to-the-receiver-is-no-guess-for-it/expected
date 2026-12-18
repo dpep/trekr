@@ -1,0 +1,4 @@
+# `object.unavailable?` guessed the serializer's own `delegate … to: :object`
+# first, since the call is written in that class: the line that hands the name
+# to `object` is not what `object` runs.
+def app.rb:11:12 status=residue candidates=2 candidate1=Account

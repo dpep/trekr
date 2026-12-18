@@ -1,0 +1,12 @@
+# `include A, B` puts A first. The extractor recorded it so and the index read
+# it back by position, B first; only a tree built in memory was right. A module
+# already in the chain stays put, and what comes with it goes in behind it
+# (DEC-899). Every answer is what Ruby 3.4 ran.
+def app.rb:43:10 status=resolved owner=Loud site=app.rb:2
+def app.rb:44:10 status=resolved owner=Quiet site=app.rb:6
+def app.rb:45:7 status=resolved owner=Loud site=app.rb:2
+def app.rb:46:11 status=resolved owner=Quiet site=app.rb:6
+def app.rb:47:9 status=resolved owner=Base site=app.rb:35
+ancestors Horn Horn,Loud,Quiet
+ancestors Bell Quiet,Loud,Bell
+ancestors Clerk Clerk,Quiet,Polite

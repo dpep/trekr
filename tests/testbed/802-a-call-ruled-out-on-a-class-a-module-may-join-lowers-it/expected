@@ -1,4 +1,4 @@
-# A module prepended in a block (a plugin's `after_initialize`) is no edge
+# A module prepended in a block that a method of the app's runs is no edge
 # the index records (DEC-097), so `TopicQuery.new.list_votes` was ruled
 # out — "nothing indexed defines this name" — and the module's method was
 # `unreferenced`, clear, though that call runs it. A call of a module

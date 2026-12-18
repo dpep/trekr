@@ -1,6 +1,7 @@
 # Each testbed input's stored facts, hashed, at the store version below.
 # Regenerate: UPDATE_GOLDEN=1 cargo test --lib extraction_matches_its_golden
-version 78
+version 83
+erb tests/testbed/1058-a-route-helper-goes-to-its-route/app/views/posts/show.html.erb 5e6f51e250165b3e
 erb tests/testbed/315-dead-says-what-it-cannot-see/app/views/widgets/index.html.erb fb6993b57ce1afc0
 erb tests/testbed/430-a-view-or-a-script-references-a-constant/app/views/widgets/index.html.erb df75e9ccc30b1507
 erb tests/testbed/520-an-erb-templates-calls-are-call-sites/app/views/widgets/show.html.erb 7d61239ea66915a3
@@ -37,6 +38,7 @@ erb tests/testbed/623-a-template-whose-self-is-unnamed-keeps-no-method-alive/lib
 erb tests/testbed/623-a-template-whose-self-is-unnamed-keeps-no-method-alive/lib/generators/templates/other.rb.erb 5ce3acd7ad181627
 erb tests/testbed/641-a-components-template-runs-on-the-component/app/components/badge_component.html.erb 41fdda4cdbdf6ab8
 erb tests/testbed/641-a-components-template-runs-on-the-component/app/components/card_component/card_component.html.erb d1baad536b6dcb39
+erb tests/testbed/641-a-components-template-runs-on-the-component/app/components/chip_component.html.erb f1aa91821e966fe9
 erb tests/testbed/641-a-components-template-runs-on-the-component/app/components/stray.html.erb f1aa91821e966fe9
 erb tests/testbed/687-a-views-constantize-may-reach-any-constant/app/views/widgets/show.html.erb 1c78316ac18f714c
 erb tests/testbed/812-a-send-reaches-past-its-file/app/views/gauges/edit.html.erb 8548ec366813e8c6
@@ -82,7 +84,7 @@ ruby tests/testbed/019-rbi-is-a-declaration/app.rb f137702224cc5886
 ruby tests/testbed/019-rbi-is-a-declaration/widget.rbi 092b61550e9d8ad2
 ruby tests/testbed/020-symbol-argument-invokes/app.rb b5c3b030cb8dec2e
 ruby tests/testbed/021-dead-candidates/app.rb ca42d25651f67dea
-ruby tests/testbed/022-super-follows-the-ancestor-chain/app.rb c3247ad395b320eb
+ruby tests/testbed/022-super-follows-the-ancestor-chain/app.rb 6aaa48d42af501ef
 ruby tests/testbed/022-super-follows-the-ancestor-chain/delegated.rb 2cb943464f2b8e55
 ruby tests/testbed/022-super-follows-the-ancestor-chain/evaluated.rb 45e3866733789a36
 ruby tests/testbed/023-dynamic-class-bodies/app.rb 2eab51b90d996cde
@@ -280,6 +282,66 @@ ruby tests/testbed/1043-rubys-it-is-a-blocks-local/lib/foo.rb 2af672dfc9300653
 ruby tests/testbed/1044-a-directory-of-rake-files-is-walked/lib/tasks/t.rake 9eb247f7eaf4fdd5
 ruby tests/testbed/1045-object-class-eval-is-one-method-with-a-top-level-def/app/models/user.rb 35069407c78da43a
 ruby tests/testbed/1045-object-class-eval-is-one-method-with-a-top-level-def/lib/top.rb c0c803a451d5f6f6
+ruby tests/testbed/1046-a-spec-helper-mixed-in-over-the-method/lib/app.rb 5ea7943d45b664eb
+ruby tests/testbed/1046-a-spec-helper-mixed-in-over-the-method/lib/bus.rb 0364ec591b30a18c
+ruby tests/testbed/1046-a-spec-helper-mixed-in-over-the-method/spec/bus_spec.rb b491d085ca7c199d
+ruby tests/testbed/1046-a-spec-helper-mixed-in-over-the-method/spec/support/helpers.rb 17ecc84259a6e453
+ruby tests/testbed/1047-include-singleton-types-instance/app.rb 6cbbe64609ec10a4
+ruby tests/testbed/1047-include-singleton-types-instance/ruby/arm64-darwin/rbconfig.rb cc463c8566791699
+ruby tests/testbed/1047-include-singleton-types-instance/ruby/singleton.rb 1a06a5ea2d858475
+ruby tests/testbed/1047-include-singleton-types-instance/tags.rb be0cb0a6be696c6d
+ruby tests/testbed/1048-a-class-that-memoizes-its-own-instance/app.rb 461cd9d8fd72d30a
+ruby tests/testbed/1049-an-ivar-is-on-the-object-its-block-runs-on/app.rb cceaa3e15eb51bdf
+ruby tests/testbed/1049-an-ivar-is-on-the-object-its-block-runs-on/line.rb 747fdac6b951bf74
+ruby tests/testbed/1049-an-ivar-is-on-the-object-its-block-runs-on/test/order_test.rb 6c02a28f9972c4b1
+ruby tests/testbed/1050-a-tests-helper-and-a-prepended-module/lib/app.rb 5ca48a20fdc08b8c
+ruby tests/testbed/1050-a-tests-helper-and-a-prepended-module/spec/support/stub.rb 5a5b055aaf5baa26
+ruby tests/testbed/1050-a-tests-helper-and-a-prepended-module/spec/widget_spec.rb 4a8fd405c1c8550e
+ruby tests/testbed/1051-a-class-method-that-makes-its-own-class/app.rb cd3680c032104ece
+ruby tests/testbed/1052-mixins-go-in-where-ruby-puts-them/app.rb 4be8855db325c3b4
+ruby tests/testbed/1053-module-function-named-is-the-def/app.rb 564ea3cbf31108cf
+ruby tests/testbed/1054-a-delegate-to-the-receiver-is-no-guess-for-it/app.rb 83a132a2bd77054d
+ruby tests/testbed/1055-a-tests-subclass-does-not-cast-doubt-on-the-app/app/job.rb bd7eba4d55c12563
+ruby tests/testbed/1055-a-tests-subclass-does-not-cast-doubt-on-the-app/app/mailer_job.rb 27f539e108d8b3ab
+ruby tests/testbed/1055-a-tests-subclass-does-not-cast-doubt-on-the-app/spec/job_spec.rb ba45e6368e2951cd
+ruby tests/testbed/1055-a-tests-subclass-does-not-cast-doubt-on-the-app/spec/mailer_job_spec.rb 3e4e99c7a14da213
+ruby tests/testbed/1056-an-ivar-set-in-another-file-of-its-class/app/base.rb bd6b9a0a652102c3
+ruby tests/testbed/1056-an-ivar-set-in-another-file-of-its-class/app/shelf.rb 2d2cad498f28a7b1
+ruby tests/testbed/1056-an-ivar-set-in-another-file-of-its-class/app/store.rb c5b0eaa5e2b3943c
+ruby tests/testbed/1056-an-ivar-set-in-another-file-of-its-class/app/widget.rb d59e1b9b0c86f460
+ruby tests/testbed/1056-an-ivar-set-in-another-file-of-its-class/app/widget_setup.rb cc571b9cd515c519
+ruby tests/testbed/1057-a-mixin-sent-at-boot-is-an-edge/app/post.rb b32bc59c3950aaa8
+ruby tests/testbed/1057-a-mixin-sent-at-boot-is-an-edge/config/application.rb 694556ffe1ab756d
+ruby tests/testbed/1057-a-mixin-sent-at-boot-is-an-edge/plugins/plugin.rb 861ce71ce02f45a0
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/app/controllers/admin/posts_controller.rb 1f658084760abf01
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/app/controllers/application_controller.rb 3197159e743e7524
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/app/controllers/comments_controller.rb 3675987110dbfc25
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/app/controllers/posts_controller.rb fc23aa55f38b1e41
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/config/routes.rb 1160054a78ddee04
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/config/routes/admin.rb 165113a7ba55f3c9
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/engines/billing/app/controllers/billing/invoices_controller.rb 633fb33198a2ee71
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/engines/billing/config/routes.rb 7b11088653a961f7
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/spec/requests/posts_spec.rb f84d12abf2a7fdb7
+ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/app/account.rb 25ba8b3c1753c651
+ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/app/page.rb d6f2b6ad957e220d
+ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/app/post.rb f5a6a14c1e67c790
+ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/config/a_patch.rb c87c0b413405fb95
+ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/config/guarded.rb 72e0dc77532a64c1
+ruby tests/testbed/1060-a-concerns-concerns-go-in-first/app/post.rb f364fbefdd369663
+ruby tests/testbed/1060-a-concerns-concerns-go-in-first/app/stack.rb 493961f27b0e7fe2
+ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/app/controllers/application_controller.rb 21db6d2a3915567f
+ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/app/controllers/pages_controller.rb a06d6d76960119d8
+ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/app/helpers/application_helper.rb 51b5f1daeba341cc
+ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/app/helpers/links_helper.rb a3ac6f3322a293f9
+ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/app/models/bill.rb c03779ce0fcc7d5c
+ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/app/models/relay.rb c50f745b3c220ff4
+ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/config/routes.rb cd98c5eb91d2e067
+ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/engines/billing/app/controllers/billing/invoices_controller.rb 907d269614790b84
+ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/engines/billing/config/routes.rb 93c1a7f4fd2a21a4
+ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/lib/presenter.rb d3fea3321933421d
+ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/spec/features/page_spec.rb 627cc28e1a0cf094
+ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/spec/support/page.rb 3fcb1a7bb3562569
+ruby tests/testbed/1061-a-route-helper-yields-to-what-the-source-defines/test/integration/login_test.rb 5012556c2a7e2e14
 ruby tests/testbed/120-a-method-made-from-an-unnamed-name-is-not-absent/app.rb b1e220695c537f1f
 ruby tests/testbed/121-define-method-over-a-constant-list-defines-each-name/app.rb e7e8d445dc4ad5f0
 ruby tests/testbed/122-a-class-eval-string-is-read-as-code/app.rb fad3b1c5e17ce63b
@@ -352,7 +414,7 @@ ruby tests/testbed/344-a-route-reaches-a-controller-action/app/controllers/api/v
 ruby tests/testbed/344-a-route-reaches-a-controller-action/app/controllers/widgets_controller.rb 9d63a2b947dcd346
 ruby tests/testbed/344-a-route-reaches-a-controller-action/config/routes.rb cef3cfa9631297ca
 ruby tests/testbed/345-routes-not-all-read-are-said/app/controllers/widgets_controller.rb 42e7b553a7901961
-ruby tests/testbed/345-routes-not-all-read-are-said/config/routes.rb 06318b828ecb0d86
+ruby tests/testbed/345-routes-not-all-read-are-said/config/routes.rb 335b65e48c591ec6
 ruby tests/testbed/350-a-receivers-name-reaches-the-split-class-its-file-does/app/models/widget.rb 4ed48299e032debf
 ruby tests/testbed/350-a-receivers-name-reaches-the-split-class-its-file-does/app/services/remover.rb 28c8ab23eb54c51a
 ruby tests/testbed/350-a-receivers-name-reaches-the-split-class-its-file-does/scripts/bench/data.rb 98712e793aceafce
@@ -657,7 +719,7 @@ ruby tests/testbed/544-dead-initialize-nothing-constructs/lib/widgets.rb edb9f90
 ruby tests/testbed/560-a-superclass-named-like-its-class-is-the-outer-one/lib/adapters/pg/schema_dumper.rb bc91cf0947f8ee8f
 ruby tests/testbed/560-a-superclass-named-like-its-class-is-the-outer-one/lib/adapters/schema_dumper.rb fdae51c8bb26072d
 ruby tests/testbed/560-a-superclass-named-like-its-class-is-the-outer-one/lib/schema_dumper.rb 1ec2ef6b5802a348
-ruby tests/testbed/561-a-private-section-in-class-self-is-private/app.rb 67f432486dcfa071
+ruby tests/testbed/561-a-private-section-in-class-self-is-private/app.rb 8bf171f1d7e948b5
 ruby tests/testbed/562-a-def-in-a-block-that-may-rebind-self-is-not-the-scopes/hooks.rb bde1cdf070253ace
 ruby tests/testbed/562-a-def-in-a-block-that-may-rebind-self-is-not-the-scopes/widget_test.rb 579847479f03fbbe
 ruby tests/testbed/563-a-def-on-an-object-is-that-objects/clock.rb ede3c3b0a718f47a
@@ -707,6 +769,7 @@ ruby tests/testbed/627-an-index-call-covers-only-its-bracket/app.rb 687a5812b3a8
 ruby tests/testbed/640-a-struct-class-is-built-by-its-own-new/app.rb 85e137f021205543
 ruby tests/testbed/641-a-components-template-runs-on-the-component/app/components/badge_component.rb 8fea07d8b224f77c
 ruby tests/testbed/641-a-components-template-runs-on-the-component/app/components/card_component.rb 8e04ac4ba1e60d12
+ruby tests/testbed/641-a-components-template-runs-on-the-component/app/components/chip_component.rb 28bf992ce3c60d14
 ruby tests/testbed/641-a-components-template-runs-on-the-component/app/components/gadget.rb fb97acafb555e91c
 ruby tests/testbed/642-a-blocks-self-is-one-ruby-table/app.rb 1732897d6279a2e6
 ruby tests/testbed/646-an-rbi-signature-is-a-declaration-not-a-definition/app/holder.rb 69f0e0100724b638
@@ -737,7 +800,7 @@ ruby tests/testbed/653-a-checkout-copy-does-not-hide-the-stdlibs/ruby/benchmark.
 ruby tests/testbed/653-a-checkout-copy-does-not-hide-the-stdlibs/ruby/set.rb f94c1225cbeedad8
 ruby tests/testbed/653-a-checkout-copy-does-not-hide-the-stdlibs/test/benchmark.rb 2cba450d8a8db94a
 ruby tests/testbed/654-a-constant-in-class-self-is-the-singleton-classes/app.rb b313a81299f83d9a
-ruby tests/testbed/655-a-class-opened-in-class-self-is-queried-by-its-dead-name/app.rb 06e21a56dab7b4ae
+ruby tests/testbed/655-a-class-opened-in-class-self-is-queried-by-its-dead-name/app.rb 989e666a333a24c1
 ruby tests/testbed/656-a-scoped-lookup-skips-objects-constants/app.rb 93d2ad164c35be82
 ruby tests/testbed/657-a-constant-in-class-object-is-a-top-level-one/app.rb 628a3f203ce7c050
 ruby tests/testbed/658-whole-name-refs-reach-through-ancestors/app.rb 159c4e1746dc2cc7
@@ -874,7 +937,7 @@ ruby tests/testbed/742-a-transitive-mark-reaches-its-own-opening/lib/widget/node
 ruby tests/testbed/742-a-transitive-mark-reaches-its-own-opening/widget.gemspec dea196826b99e33b
 ruby tests/testbed/743-a-doc-tag-counts-only-where-its-tool-reads-one/lib/widget.rb 2dcba77dbc5dbcc8
 ruby tests/testbed/743-a-doc-tag-counts-only-where-its-tool-reads-one/widget.gemspec dea196826b99e33b
-ruby tests/testbed/744-private-after-module-function-makes-no-public-copy/lib/widget.rb 93ef46fb038990e6
+ruby tests/testbed/744-private-after-module-function-makes-no-public-copy/lib/widget.rb 6e75efe72fdad575
 ruby tests/testbed/744-private-after-module-function-makes-no-public-copy/widget.gemspec dea196826b99e33b
 ruby tests/testbed/745-a-constant-naming-a-class-is-api/lib/widget.rb 72819d2b9a10e27d
 ruby tests/testbed/745-a-constant-naming-a-class-is-api/widget.gemspec dea196826b99e33b
@@ -920,7 +983,7 @@ ruby tests/testbed/801-a-test-cases-test-method-is-run-by-its-runner/lib/widget.
 ruby tests/testbed/801-a-test-cases-test-method-is-run-by-its-runner/test/support.rb 292fc34d42aea06c
 ruby tests/testbed/801-a-test-cases-test-method-is-run-by-its-runner/test/widget_test.rb ab2ff94499b13237
 ruby tests/testbed/801-a-test-cases-test-method-is-run-by-its-runner/vendor/minitest/test.rb 55ef1f469f353d3a
-ruby tests/testbed/802-a-call-ruled-out-on-a-class-a-module-may-join-lowers-it/app/models/topic_query.rb c19f05c410e5ebb9
+ruby tests/testbed/802-a-call-ruled-out-on-a-class-a-module-may-join-lowers-it/app/models/topic_query.rb dcdf572ac6240a70
 ruby tests/testbed/802-a-call-ruled-out-on-a-class-a-module-may-join-lowers-it/config/application.rb 20ee429834700754
 ruby tests/testbed/805-a-test-method-runs-only-in-a-test-case/spec/widget_spec.rb 690d3cff349f744b
 ruby tests/testbed/805-a-test-method-runs-only-in-a-test-case/test/client_test.rb 9c89bb80be6e8c58
@@ -1220,7 +1283,7 @@ ruby tests/testbed/913-a-concerns-class-methods-module-is-no-candidate/app/model
 ruby tests/testbed/913-a-concerns-class-methods-module-is-no-candidate/app/models/concerns/taggable.rb 24774377bd7bc65b
 ruby tests/testbed/913-a-concerns-class-methods-module-is-no-candidate/app/models/widget.rb b4624d2b0b3f951e
 ruby tests/testbed/930-a-test-only-methods-tests-name-their-example-and-group/config.ru da690933bdf4b18c
-ruby tests/testbed/930-a-test-only-methods-tests-name-their-example-and-group/lib/widget.rb d7f454e6b09ba148
+ruby tests/testbed/930-a-test-only-methods-tests-name-their-example-and-group/lib/widget.rb cfc90a2eca2cba47
 ruby tests/testbed/930-a-test-only-methods-tests-name-their-example-and-group/spec/gadget_spec.rb e4deed07336e2573
 ruby tests/testbed/930-a-test-only-methods-tests-name-their-example-and-group/spec/gizmo_spec.rb 83e222ffbcdb3ce1
 ruby tests/testbed/930-a-test-only-methods-tests-name-their-example-and-group/spec/widget_spec.rb 5f058f1b6282999e

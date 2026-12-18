@@ -499,6 +499,66 @@ pub(crate) fn signature(def: &Def, qualified: &str, text: &str) -> String {
     }
 }
 
+/// A method's signature for a call being written: every parameter, however
+/// long the list, and where each is in the text — none when the list as
+/// written does not split into the parameters extracted.
+pub(crate) fn call_signature(
+    def: &Def,
+    qualified: &str,
+    text: &str,
+) -> (String, Vec<std::ops::Range<usize>>) {
+    let written = after_name(def, text)
+        .filter(|_| def.via.is_none())
+        .and_then(|after| {
+            let source = format!("{STUB}{after}");
+            let (list, _) = parameters(&source)?;
+            let lines: Vec<&str> = source.get(list)?.split('\n').map(code_part).collect();
+            Some(format!("({})", collapse(&lines.join(" "))))
+        });
+    let params = written.unwrap_or_else(|| match params_of(def) {
+        none if none.is_empty() => "()".to_string(),
+        params => params,
+    });
+    let spans = parameters(&format!("{STUB}{params}; end"))
+        .map(|(_, spans)| spans)
+        .filter(|spans| spans.len() == def.params.len())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|span| {
+            let place = |at: usize| at - STUB.len() + qualified.len();
+            place(span.start)..place(span.end)
+        })
+        .collect();
+    (format!("{qualified}{params}"), spans)
+}
+
+/// A name to read a parameter list behind.
+const STUB: &str = "def x";
+
+/// Where the first `def`'s parameter list is, and each parameter in it, in
+/// the order facts list them.
+fn parameters(source: &str) -> Option<(std::ops::Range<usize>, Vec<std::ops::Range<usize>>)> {
+    let parsed = ruby_prism::parse(source.as_bytes());
+    let def = parsed
+        .node()
+        .as_program_node()?
+        .statements()
+        .body()
+        .iter()
+        .next()?;
+    let list = def.as_def_node()?.parameters()?;
+    let span = |l: ruby_prism::Location<'_>| l.start_offset()..l.end_offset();
+    let mut spans: Vec<std::ops::Range<usize>> = Vec::new();
+    spans.extend(list.requireds().iter().map(|p| span(p.location())));
+    spans.extend(list.optionals().iter().map(|p| span(p.location())));
+    spans.extend(list.rest().map(|p| span(p.location())));
+    spans.extend(list.posts().iter().map(|p| span(p.location())));
+    spans.extend(list.keywords().iter().map(|p| span(p.location())));
+    spans.extend(list.keyword_rest().map(|p| span(p.location())));
+    spans.extend(list.block().map(|p| span(p.location())));
+    Some((span(list.location()), spans))
+}
+
 /// The source following the definition's name, when the name is where the
 /// definition says it is.
 fn after_name<'t>(def: &Def, text: &'t str) -> Option<&'t str> {
@@ -848,6 +908,41 @@ mod tests {
         assert_eq!(sig("build", "Shop::Widget.build"), "Shop::Widget.build");
         assert_eq!(sig("bare", "bare"), "bare(a, b)");
         assert_eq!(sig("size", "Shop::Widget#size"), "Shop::Widget#size");
+    }
+
+    #[test]
+    fn a_call_signature_places_every_parameter() {
+        let each = |source: &str, name: &str| {
+            let (label, spans) = call_signature(&def_at(source, name), "W#x", source);
+            let parts: Vec<String> = spans
+                .iter()
+                .map(|s| label.get(s.clone()).unwrap().into())
+                .collect();
+            (label, parts)
+        };
+        let (label, parts) = each("def x(a, b = [1, 2],\n  sep: ', ', &blk) # why\nend\n", "x");
+        assert_eq!(label, "W#x(a, b = [1, 2], sep: ', ', &blk)");
+        assert_eq!(parts, ["a", "b = [1, 2]", "sep: ', '", "&blk"]);
+        let long = (0..40)
+            .map(|n| format!("keyword_{n}: nil"))
+            .collect::<Vec<_>>();
+        let (_, parts) = each(&format!("def x({})\nend\n", long.join(", ")), "x");
+        assert_eq!(parts, long, "a long list is not cut");
+        assert_eq!(each("def x\nend\n", "x"), ("W#x()".into(), vec![]));
+        assert_eq!(each("def x a, b\nend\n", "x").1, ["a", "b"]);
+        let (label, parts) = each(
+            "def x(a, sep = /,/, b = \")\", c: \"#{d(\",\")}\", &e)\nend\n",
+            "x",
+        );
+        assert_eq!(
+            label,
+            "W#x(a, sep = /,/, b = \")\", c: \"#{d(\",\")}\", &e)"
+        );
+        assert_eq!(
+            parts,
+            ["a", "sep = /,/", "b = \")\"", "c: \"#{d(\",\")}\"", "&e"]
+        );
+        assert_eq!(each("def x(...)\nend\n", "x").1, ["..."]);
     }
 
     #[test]

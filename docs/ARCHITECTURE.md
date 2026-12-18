@@ -181,16 +181,19 @@ one constant has one name and one set of mentions (`tree::qualify`, and
 `tree::whole_name` for a whole name asked).
 
 **Linearization** is `[prepends, self, includes, superclass's whole chain]`,
-and prepend/include are **not** symmetrical:
-
-- an *include* dedups first-wins against prepends, earlier includes, and the
-  parent chain — anything already reachable keeps its deeper position;
-- a *prepend* re-orders last-wins, pulling an existing entry to the front, and
-  does **not** dedup against includes.
+built as Ruby builds it (`tree::mix_in`, DEC-899): each module of a mixed-in
+chain goes in after the one before it, and one already there stays put and
+moves the insertion point past it. Prepend and include are **not**
+symmetrical, for an *include* looks for a module in the whole chain, and a
+*prepend* only among the prepends.
 
 So `prepend A; include A` gives `[A, Foo]` while `include A; prepend A` gives
 `[A, Foo, A]`. A single "seen" set gets that wrong and looks right on every
 simple case; the ported Rubydex torture tests in `src/tree/mod.rs` pin it.
+A class side is built by the same rule, its superclass's side being what an
+`extend` finds already there. Edges reach the tree in the order Ruby applies
+them, which is the order they were recorded and not their positions:
+`include A, B` applies B first.
 
 Every name's chain is memoized, sub-chains included, so a checkout is
 linearized once however many classes share a parent (DEC-200). A cycle —
@@ -230,7 +233,8 @@ Two things the blob layer cannot know, resolved here:
   inside a method, or in a block handed to a call is not recorded, since it
   may not have run. A literal list's `each` is not such a call: its block
   parameter is each constant in turn, and the mixin one edge per constant
-  (DEC-100).
+  (DEC-100). Nor is a block Rails runs at boot: `after_initialize`,
+  `to_prepare` (DEC-901).
 - **A mixin into a singleton class** (DEC-101). `class << self; include M`
   and `singleton_class.include(M)` are `extend` edges; `singleton_class.
   prepend(M)` is a `singleton_prepend` edge, which the class-method chain
@@ -415,7 +419,7 @@ The ladder, tried in order, stopping at the first rung that names a type:
 out to be method *parameters* — they have no assignment to chase, so every rung
 that looks for one is structurally blind to them, and a signature had already
 said what they are. **A local is typed from the writes its read can see** — the flow analysis the
-LSP answers a local with (`resolve/vars.rs`, DEC-064), run on the file's source
+LSP answers a local with (`extract/vars.rs`, DEC-064), run on the file's source
 the first time a query needs it and kept on its facts. An assignment in
 another method, or one a later write replaced, has no vote; a write that
 cannot be typed (a parameter, `x = compute`) counts against the answer; and
@@ -476,6 +480,10 @@ exact rather than ranked (DEC-011). Below the ladder is **residue**: the
 receiver shape as the reason, plus candidates ordered by named tiers a reader
 can check — owner in the enclosing class's ancestors, then shares a namespace,
 then same file, then arity fits, then arity does not. No invented weights.
+
+**The app is looked up without its tests** (DEC-896): a method only a spec's
+mixin adds answers for a call written under the test directories, and not for
+the app's own.
 
 **A top-level `def` is a private method of Object.** It comes before
 Kernel's of the same name (`def format` is not `Kernel#format`; DEC-868),
@@ -1046,10 +1054,11 @@ CLI snaps where nothing is written and the editor does not; and each answers
 the subject from its own reads. A call is answered by
 `query::def::method_answer` in both: the receiver ladder, then a shared
 group's includers (DEC-490, DEC-856). A variable is answered from the file's flow
-(`resolve/vars.rs`, DEC-064) before anything snaps: a local or parameter with
-the writes its read can see, an ivar or cvar with its writes in the file — the
-class's other files are the LSP's to read, and the answer says they were not
-searched.
+(`extract/vars.rs`, DEC-064) before anything snaps: a local or parameter with
+the writes its read can see. An ivar or cvar is answered, in both fronts, with
+its writes in every file that opens its class or an ancestor
+(`query/variables.rs`); where the class cannot be named or nothing is indexed,
+with the file's own, and the answer says so.
 
 Every answer carries `status` (`resolved`, `ambiguous`, `residue`, or why
 there is no answer yet) and `confidence`. For
@@ -1120,11 +1129,11 @@ the new binary in place (DEC-050).
 | `state.rs` | per-checkout trees, mapped from their snapshots and reloaded when the tree key — checkout and gems — moves; completion listings; documents — the editor's copy, or a disk read revalidated by mtime+length |
 | `handlers.rs` | the nine agent operations, syntax diagnostics, `require` strings as links |
 | `gather.rs` | how much of a references answer is kept, in what order, and what is said about the rest (DEC-056) |
-| `vars.rs` | a file's variables, pure: which writes each local read can see, each ivar with its written class and `self` (DEC-064) |
 | `variables.rs` | a variable under the cursor: definition, references, highlight, hover; an ivar's class files (`query::variables`, which `--refs FILE:LINE:COL` shares), read when asked (DEC-064) |
 | `doc.rs` | a definition's doc comment and its signature as written, read from its file when asked (DEC-052) |
 | `schema.rs` | a model's table and a column's facts for a hover, read from the schema dump when asked (DEC-481) |
 | `complete.rs` | completion (DEC-040), and the chosen item's doc on resolve (DEC-052) |
+| `arguments.rs` | the call whose argument list the cursor is in: the keywords it still takes (completion) and signature help (DEC-895) |
 | `fresh.rs` | refresh-on-save and spawning the background `--index` child (DEC-039); the child's side is `src/background.rs` |
 | `convert.rs` | UTF-16 ↔ byte columns, spans, a per-file line index |
 | `reload.rs` | hot reload: the launch-path stamp, probing the new build, the handoff file, the exec |
@@ -1332,7 +1341,7 @@ one 0.1–0.26 ms.
 **A variable is answered from the file, not the index** (DEC-064).
 `definition`, `references`, `documentHighlight` and `hover` on a local,
 parameter, `@ivar` or `@@cvar` are answered before anything else is tried.
-Nothing is stored; `vars::analyze` walks a file's Prism tree once per edit,
+Nothing is stored; `extract::vars::analyze`, pure over one file's bytes, walks a file's Prism tree once per edit,
 cached on the document like its facts.
 
 - **A local** goes to the writes its value can come from. Prism already says
@@ -1352,10 +1361,12 @@ cached on the document like its facts.
   `@x =`, op-assigns, multi-assign targets, `attr_writer`/`attr_accessor`
   (symbol or string), and `instance_variable_set(:@x, …)` on `self`.
   `initialize` first, then by file and line. Which object it lives on is
-  decided where it is written: in an instance method (or a `define_method`
-  block) it is the instance's, found through `Tree::ancestors`; in a class
-  body, a `def self.x` or `class << self` it is the class object's, found in
-  that class's own files only. `Tree::sites` names the files — reopened
+  what `self` is where it is written: in an instance method, a `define_method`
+  block, a callback's or a test's it is the instance's, found through
+  `Tree::ancestors`; in a class body, a `def self.x` or `class << self` it is
+  the class object's, found in that class's own files only; in a
+  `Struct.new do` or `class_methods do` block it is the class or module the
+  block makes or opens (DEC-898). `Tree::sites` names the files — reopened
   classes included, gems and core left out, at most 64 — and each is parsed
   when asked; a mention counts when `Tree::scope_fqn` places its written
   nesting on the chain. With no checkout, no nesting, or a class the tree
@@ -1452,15 +1463,16 @@ time, and two of them only by some fronts:
    `runs_its_block_on_an_instance`), the methods Ruby calls by protocol
    (`refs::protocol_hook`), RSpec's vocabulary (`members.rs`).
 5. **Library conventions** (`src/cli/conventions.rs`,
-   `src/cli/dead_consts/ways.rs`, `src/cli/routes.rs`): what a library calls
-   by name — a Thor command, a Pundit policy, a route's action. Only `--dead`
-   reads them; `--refs` and the editor do not.
+   `src/cli/dead_consts/ways.rs`): what a library calls by name — a Thor
+   command, a Pundit policy. Only `--dead` reads them; `--refs` and the editor
+   do not. Routes (`src/query/routes.rs`) sit beneath both fronts: `--dead`
+   reads the actions they reach, and a definition the helpers they name
+   (DEC-902).
 6. **Templates** (`src/tree/views.rs`): which `self` a template runs on.
 
 Pick the earliest that can say it: a fact every front sees beats a rule one
-front applies. A route helper (`posts_path`) reaching `--def` or the editor
-starts by moving `cli/routes.rs` beneath both fronts, into `query/` or
-`tree/`: `tests/layers.rs` refuses the language server a module under `cli/`.
+front applies, and `tests/layers.rs` refuses the language server a module
+under `cli/`.
 
 **A framework DSL**, in this order, stopping at the first step that covers it:
 

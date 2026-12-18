@@ -1,0 +1,8 @@
+# `module_function :weld` copies the `def` above it, and the answer was its own
+# line, which runs nothing.
+def app.rb:30:7 status=resolved owner=Later site=app.rb:27
+def app.rb:11:5 status=resolved owner=Tool site=app.rb:3 kind=definition
+def app.rb:19:5 status=resolved owner=Tool site=app.rb:3 kind=definition
+def app.rb:23:6 status=resolved owner=Tool site=app.rb:3 kind=definition
+hover app.rb:23:6 Joins two parts.
+hover app.rb:23:6 Tool.weld(to, by)

@@ -10,8 +10,8 @@
 use super::convert::{self, LineIndex, path_to_uri};
 use super::handlers::absolute_site;
 use super::state::Session;
+use crate::extract::vars::{self, Binding, Occurrence, Sigil, Vars};
 use crate::query::variables::ClassScope;
-use crate::resolve::vars::{self, Binding, Occurrence, Sigil, Vars};
 use lsp_types::Uri as Url;
 use lsp_types::{DocumentHighlight, DocumentHighlightKind, Location, Position};
 use std::collections::{HashMap, HashSet};
@@ -158,18 +158,111 @@ pub(super) fn hover(session: &mut Session, under: &Under) -> (String, lsp_types:
             match found.first() {
                 None => format!("{head} · no assignment found"),
                 Some(first) => {
-                    let o = &first.occurrence;
-                    let place = match (o.write, &o.method) {
-                        (Some(Binding::Attr), _) => "set by an attribute writer".to_string(),
-                        (_, Some(method)) => format!("set in `{method}`"),
-                        (_, None) => "set in the class body".to_string(),
-                    };
-                    format!("{head} · {place}{}", more(found.len()))
+                    format!("{head} · {}{}", place(&first.occurrence), more(found.len()))
                 }
             }
         }
     };
     (text, under.range())
+}
+
+fn place(write: &Occurrence) -> String {
+    match (write.write, &write.method) {
+        (Some(Binding::Attr), _) => "set by an attribute writer".to_string(),
+        (_, Some(method)) => format!("set in `{method}`"),
+        (_, None) => "set in the class body".to_string(),
+    }
+}
+
+/// An instance or class variable that can be written at a position.
+pub(super) struct Settable {
+    pub(super) name: String,
+    pub(super) place: String,
+    /// Set in the file at hand, or by the action that renders it.
+    pub(super) near: bool,
+}
+
+/// Every variable set on the object that `at`'s belongs to: in this file,
+/// its class's others, its ancestors, or the controllers that render it.
+/// `vars` are the file's as it is being written; `at` itself is left out.
+pub(super) fn settable(
+    session: &mut Session,
+    file: &Path,
+    vars: &Vars,
+    at: &Occurrence,
+) -> Vec<Settable> {
+    let Some(owner) = vars.owner(at) else {
+        return Vec::new();
+    };
+    let class = class_files(session, file, owner, at.sigil);
+    let mut writes: Vec<(bool, Occurrence)> = vars
+        .occurrences
+        .iter()
+        .filter(|o| o.sigil == at.sigil && o.owner == at.owner)
+        .map(|o| (true, o.clone()))
+        .collect();
+    if let Some(ClassFiles {
+        scope,
+        files,
+        inside,
+    }) = &class
+    {
+        let inside = |nesting: &[String]| inside.get(nesting).copied().unwrap_or(false);
+        writes.extend(
+            scope
+                .members(vars, at.sigil, inside)
+                .into_iter()
+                .map(|o| (true, o.clone())),
+        );
+        for other in files.iter().filter(|f| f.as_path() != file) {
+            let Some(document) = session.document(other) else {
+                continue;
+            };
+            let vars = document.vars();
+            writes.extend(
+                scope
+                    .members(&vars, at.sigil, inside)
+                    .into_iter()
+                    .map(|o| (false, o.clone())),
+            );
+        }
+    }
+    writes.retain(|(_, o)| o.is_write() && o.name != at.name);
+    // `initialize` says best where a variable comes from.
+    writes.sort_by_key(|(here, o)| (!here, o.method.as_deref() != Some("initialize")));
+    let mut found: Vec<Settable> = writes
+        .iter()
+        .map(|(here, o)| Settable {
+            name: o.name.clone(),
+            place: place(o),
+            near: *here,
+        })
+        .collect();
+    if at.sigil == Sigil::Instance && class.is_none() {
+        found.extend(template_settable(session, file));
+    }
+    found
+}
+
+/// What a template reads from the controllers that render it.
+fn template_settable(session: &mut Session, file: &Path) -> Vec<Settable> {
+    if crate::tree::views::ViewTemplate::of(&file.to_string_lossy()).is_none() {
+        return Vec::new();
+    }
+    let Some(located) = session.locate_query(file) else {
+        return Vec::new();
+    };
+    let Ok(tree) = session.tree(&located.root) else {
+        return Vec::new();
+    };
+    crate::resolve::views::template_ivars(tree, &located.relative)
+        .into_iter()
+        .map(|ivar| Settable {
+            place: format!("set in `{}#{}`", ivar.controller, ivar.method),
+            name: ivar.name,
+            near: ivar.runs,
+        })
+        .collect()
 }
 
 fn more(count: usize) -> String {
@@ -194,7 +287,8 @@ fn here(under: &Under) -> Vec<Found> {
         .collect()
 }
 
-/// A member's writes, `initialize` first, then by file and line.
+/// A member's writes, `initialize` first, then as `class_files` orders the
+/// files: the one at hand, the class's, its ancestors'.
 fn writes(session: &mut Session, under: &Under) -> Vec<Found> {
     let mut found: Vec<Found> = members(session, under)
         .into_iter()
@@ -203,14 +297,7 @@ fn writes(session: &mut Session, under: &Under) -> Vec<Found> {
     if found.is_empty() && under.occurrence.sigil == Sigil::Instance {
         found = template_writes(session, under);
     }
-    found.sort_by_key(|f| {
-        (
-            f.occurrence.method.as_deref() != Some("initialize"),
-            f.file.clone(),
-            f.range.start.line,
-            f.range.start.character,
-        )
-    });
+    found.sort_by_key(|f| f.occurrence.method.as_deref() != Some("initialize"));
     found
 }
 

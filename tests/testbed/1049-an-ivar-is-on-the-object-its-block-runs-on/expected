@@ -1,0 +1,11 @@
+# An instance variable was on the class its line is written in, whatever the
+# block around it runs on: `@total` in a Struct's block led to the class
+# around it, and one `setup do` sets was not the test's methods' (DEC-898).
+def app.rb:11:17 variable=ivar status=resolved site=app.rb:8
+def app.rb:14:15 variable=ivar status=resolved site=app.rb:3
+# The Struct's other files are its own.
+refs line.rb:3:17 confirmed=3 sites=app.rb:11:17,app.rb:8:7,line.rb:3:17
+refs app.rb:3:5 confirmed=2
+def app.rb:25:17 variable=ivar status=resolved site=app.rb:23
+def test/order_test.rb:10:15 variable=ivar status=resolved site=test/order_test.rb:3
+def test/order_test.rb:7:19 status=resolved owner=Order

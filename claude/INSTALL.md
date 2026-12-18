@@ -99,8 +99,9 @@ that is installed but never chosen answers nothing.
 goToDefinition, findReferences, documentSymbol, workspaceSymbol, hover,
 goToImplementation, call hierarchy, documentHighlight, `require` strings as
 document links, and Prism syntax diagnostics — plus, for editors, completion
-(DEC-040) and Go to Declaration (the `.rbi` signature, else the definition),
-which Claude Code's LSP tool has no operation for. Definition, references, hover and highlight work on locals,
+(DEC-040), signature help (DEC-895) and Go to Declaration (the `.rbi`
+signature, else the definition), which Claude Code's LSP tool has no operation
+for. Definition, references, hover and highlight work on locals,
 parameters, `@ivars` and `@@cvars` as well as methods and constants.
 
 Not rename, formatting, or semantic tokens.

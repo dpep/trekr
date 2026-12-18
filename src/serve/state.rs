@@ -19,8 +19,8 @@
 
 use super::complete::Members;
 use crate::core::Facts;
+use crate::extract::vars::{self, Vars};
 use crate::query::require::{self, LoadPath, Require};
-use crate::resolve::vars::{self, Vars};
 use crate::store::Store;
 use crate::tree::Tree;
 use std::collections::HashMap;
@@ -54,6 +54,8 @@ pub(crate) struct Session {
     /// The client takes `LocationLink`s from `definition`, which is what lets
     /// a whole `require` string be the thing clicked.
     pub(crate) definition_links: bool,
+    /// The client takes a parameter as offsets into its signature.
+    pub(crate) label_offsets: bool,
     /// How many references an answer keeps (`initializationOptions.referenceLimit`).
     pub(crate) reference_limit: usize,
     /// What a definition answers when the call is unresolved
@@ -340,6 +342,7 @@ impl Session {
             listing: None,
             load_paths: HashMap::new(),
             definition_links: false,
+            label_offsets: false,
             reference_limit: super::gather::DEFAULT_LIMIT,
             unresolved: Unresolved::default(),
             reindexing: None,
@@ -1005,6 +1008,37 @@ mod tests {
         let members = Members::of(checkout.tree.as_ref().unwrap());
         checkout.listed(members);
         assert!(matches!(checkout.listing(), Some((_, true))));
+    }
+
+    #[test]
+    fn opening_an_unchanged_file_keeps_every_stamp() {
+        let dir = std::env::temp_dir().join(format!("trekr-stamp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = dir.canonicalize().unwrap();
+        let file = root.join("w.rb");
+        let source = b"class Widget\nend\n";
+        std::fs::write(&file, source).unwrap();
+        let oid = crate::scan::hash_blob(source);
+        let mut store = Store::open_in_memory().unwrap();
+        store
+            .write(
+                &root.to_string_lossy(),
+                &crate::scan::Files::from([("w.rb".to_string(), oid.clone())]),
+                vec![(oid, crate::extract::extract(source))],
+                0,
+            )
+            .unwrap();
+        let mut session = Session::open(root.clone(), store);
+        let mut indexer = crate::serve::fresh::Indexer::new(false, false);
+        session.tree(&root).unwrap();
+
+        indexer.refresh(&mut session, &file, ASIDE);
+        assert!(session.stamps.contains_key(&root), "the bytes it had");
+
+        std::fs::write(&file, "class Widget\n  def go; end\nend\n").unwrap();
+        indexer.refresh(&mut session, &file, ASIDE);
+        assert!(!session.stamps.contains_key(&root), "bytes it had not");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

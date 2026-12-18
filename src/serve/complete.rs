@@ -1,14 +1,16 @@
 //! `textDocument/completion` — what can be written here, ranked by where it
 //! comes from (DEC-040).
 //!
-//! Three contexts, read off the text before the cursor:
+//! Four contexts, read off the text before the cursor:
 //!
 //! * **`recv.`** — the members of whatever the receiver ladder says `recv` is:
 //!   its own methods first, then each ancestor's in lookup order, private ones
 //!   only when the receiver is `self`. An untyped receiver gets a short,
 //!   disclosed list of same-prefix names rather than a flood.
 //! * **`Scope::`** — the constants declared inside that namespace.
-//! * **a bare word** — locals and parameters in scope, then the enclosing
+//! * **`@`, `@@`** — the variables set on the object `self` is there.
+//! * **a bare word** — in a call's arguments, the keywords it still takes;
+//!   then locals and parameters in scope, then the enclosing
 //!   class's methods up its chain, then constants from the innermost lexical
 //!   scope outward.
 //!
@@ -39,6 +41,8 @@ enum Context {
     Member,
     /// After `Scope::` — the scope as written, empty for a leading `::`.
     Scope(String),
+    /// After `@` or `@@`, which the prefix carries.
+    Variable,
     /// A word on its own.
     Bare,
 }
@@ -171,13 +175,29 @@ pub(crate) fn completion(
         return Ok(None);
     };
     let offset = super::convert::offset_of(&text, position);
-    let Some((start, prefix, context)) = context(&text, offset) else {
+    // A template's markup is no Ruby: an attribute's quote opens no string.
+    let code = crate::extract::ruby_source(&path.to_string_lossy(), text.as_bytes());
+    let code = match std::str::from_utf8(&code) {
+        Ok(code) if code.len() == text.len() => code,
+        _ => &text,
+    };
+    let Some((start, prefix, context)) = context(code, offset) else {
         return Ok(Some(empty(false)));
     };
     let Some(located) = session.locate_query(&path) else {
         return Ok(Some(empty(false)));
     };
 
+    if context == Context::Variable {
+        return variables_at(session, &path, &text, start..offset, &located.root).map(Some);
+    }
+    let keywords = match context {
+        Context::Bare => {
+            let path = path.to_string_lossy();
+            super::arguments::keywords(session, &located, &path, &text, start, offset)?
+        }
+        _ => Vec::new(),
+    };
     let placeholder = match context {
         Context::Scope(_) => CONST_PLACEHOLDER,
         _ => PLACEHOLDER,
@@ -198,6 +218,10 @@ pub(crate) fn completion(
     let members = listed.map_or(&unlisted, |(members, _)| members);
     let mut list = Ranked::new(&prefix, &located.root);
     let mut incomplete = warming || !listed.is_some_and(|(_, current)| current);
+    for keyword in &keywords {
+        add_keyword(&mut list, keyword);
+        incomplete |= keyword.guess;
+    }
     match (&context, under) {
         (Context::Member, Some(Under::Call(call))) => {
             match crate::resolve::receiver_type(tree, &facts, &call, &located.relative) {
@@ -248,6 +272,10 @@ pub(crate) fn completion(
                 }
                 incomplete |= bases.count() > MIXERS_OFFERED;
             } else if call.nesting.is_empty()
+                && let Some(class) = tree.sidecar_class(&located.relative)
+            {
+                add_methods(&mut list, tree, members, &class, false, true, 1);
+            } else if call.nesting.is_empty()
                 && let Some(engine) = view_self(&located.relative)
             {
                 // A template's `self` is its view context (DEC-521): what
@@ -255,7 +283,13 @@ pub(crate) fn completion(
                 add_view_context(&mut list, tree, members, engine);
             } else if let Some(fqn) = tree.scope_fqn(&call.nesting) {
                 let fqn = tree.variant_at(&fqn, &located.relative);
-                add_methods(&mut list, tree, members, &fqn, call.singleton, true, 1);
+                // A callback's block is in the class body and runs on an
+                // instance.
+                let singleton =
+                    crate::resolve::receiver_type(tree, &facts, &call, &located.relative)
+                        .filter(|receiver| receiver.fqn == fqn)
+                        .map_or(call.singleton, |receiver| receiver.singleton);
+                add_methods(&mut list, tree, members, &fqn, singleton, true, 1);
                 // In a module `self` is what mixes it in — an `included do`
                 // block, an `on_load` hook's body, a module method — so the
                 // mixers' methods are callable too, after the module's own
@@ -263,7 +297,7 @@ pub(crate) fn completion(
                 if tree.kind_of(&fqn) == Some("module") {
                     let mixers = tree.mixers_of(&fqn);
                     for class in mixers.iter().take(MIXERS_OFFERED) {
-                        add_methods(&mut list, tree, members, class, call.singleton, true, 2);
+                        add_methods(&mut list, tree, members, class, singleton, true, 2);
                     }
                     incomplete |= mixers.len() > MIXERS_OFFERED;
                 }
@@ -288,6 +322,68 @@ pub(crate) fn completion(
         _ => {}
     }
     Ok(Some(list.finish(incomplete)))
+}
+
+/// The variables that can be written over `word`, its sigil included.
+#[expect(
+    clippy::string_slice,
+    reason = "the word starts at its ASCII sigil and ends at the cursor"
+)]
+fn variables_at(
+    session: &mut Session,
+    path: &std::path::Path,
+    text: &str,
+    word: std::ops::Range<usize>,
+    root: &std::path::Path,
+) -> anyhow::Result<CompletionResponse> {
+    let prefix = &text[word.clone()];
+    let sigil = &prefix[..prefix.len() - prefix.trim_start_matches('@').len()];
+    let name = format!("{sigil}{PLACEHOLDER}");
+    // The cursor may be inside a name already there.
+    let rest = text[word.end..].trim_start_matches(crate::core::text::is_ident);
+    let patched = format!("{}{name}{rest}", &text[..word.start]);
+    let source = crate::extract::ruby_source(&path.to_string_lossy(), patched.as_bytes());
+    let vars = crate::extract::vars::analyze(&source);
+    let mut list = Ranked::new(prefix, root);
+    if let Some(at) = vars.occurrences.iter().find(|o| o.name == name) {
+        let found = super::variables::settable(session, path, &vars, at);
+        // An editor's word stops at the `@`, so what to replace is said.
+        let range = super::convert::LineIndex::new(text).range(word);
+        for variable in found {
+            let depth = u32::from(!variable.near);
+            let kind = CompletionItemKind::VARIABLE;
+            if let Some(item) = list.add(0, depth, &variable.name, kind, variable.place, None, None)
+            {
+                item.text_edit = Some(lsp_types::CompletionTextEdit::Edit(lsp_types::TextEdit {
+                    range,
+                    new_text: variable.name,
+                }));
+            }
+        }
+    }
+    let warming = session.warming(root).is_some();
+    Ok(list.finish(warming))
+}
+
+/// A keyword argument, written with its colon, ahead of everything else.
+fn add_keyword(list: &mut Ranked, keyword: &super::arguments::Keyword) {
+    let need = match keyword.required {
+        true => "required keyword",
+        false => "optional keyword",
+    };
+    let label = format!("{}:", keyword.name);
+    let added = list.add(
+        0,
+        u32::from(!keyword.required),
+        &label,
+        CompletionItemKind::FIELD,
+        format!("{need} of {}", keyword.of),
+        None,
+        None,
+    );
+    if let Some(item) = added {
+        item.insert_text = Some(format!("{label} "));
+    }
 }
 
 /// `completionItem/resolve`: the chosen item's signature as written and its
@@ -371,14 +467,14 @@ fn context(text: &str, offset: usize) -> Option<(usize, String, Context)> {
     if in_comment_or_string(&before[line_start..]) {
         return None;
     }
-    let prefix = trailing_run(before, |c| c.is_alphanumeric() || c == '_').to_string();
+    let prefix = trailing_run(before, crate::core::text::is_ident).to_string();
     let start = offset - prefix.len();
     if prefix.starts_with(|c: char| c.is_ascii_digit()) {
         return None;
     }
     let lead = &before[..start];
     let context = if let Some(rest) = lead.strip_suffix("::") {
-        let path = trailing_run(rest, |c| c.is_alphanumeric() || c == '_' || c == ':');
+        let path = trailing_run(rest, |c| crate::core::text::is_ident(c) || c == ':');
         Context::Scope(path.trim_start_matches("::").to_string())
     } else if let Some(receiver) = lead.strip_suffix('.') {
         // `1.` is a float being typed, and `..` a range.
@@ -386,8 +482,12 @@ fn context(text: &str, offset: usize) -> Option<(usize, String, Context)> {
             return None;
         }
         Context::Member
-    } else if lead.ends_with(':') || lead.ends_with('@') || lead.ends_with('$') {
-        // A symbol, or an instance/global variable — not ours to list.
+    } else if lead.ends_with('@') {
+        let sigil = if lead.ends_with("@@") { 2 } else { 1 };
+        let start = start - sigil;
+        return Some((start, before[start..].to_string(), Context::Variable));
+    } else if lead.ends_with(':') || lead.ends_with('$') {
+        // A symbol, or a global variable — not ours to list.
         return None;
     } else {
         Context::Bare
@@ -395,11 +495,14 @@ fn context(text: &str, offset: usize) -> Option<(usize, String, Context)> {
     Some((start, prefix, context))
 }
 
-/// Is the end of this line prefix inside a comment or a string literal?
+/// Is the end of this line prefix inside a comment or a string literal? The
+/// code in a string's `#{…}` is neither.
 /// Deliberately simple — quotes and `#` outside them — because a wrong "no"
 /// costs a missing list and a wrong "yes" costs one in a comment.
 fn in_comment_or_string(line: &str) -> bool {
     let mut quote: Option<char> = None;
+    // The strings whose `#{` is open, and the braces open inside it.
+    let mut interpolated: Vec<(char, u32)> = Vec::new();
     let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {
         match quote {
@@ -408,11 +511,27 @@ fn in_comment_or_string(line: &str) -> bool {
                     chars.next();
                 } else if c == q {
                     quote = None;
+                } else if c == '#' && q != '\'' && chars.next_if_eq(&'{').is_some() {
+                    interpolated.push((q, 0));
+                    quote = None;
                 }
             }
             None => match c {
                 '"' | '\'' | '`' => quote = Some(c),
                 '#' => return true,
+                '{' => {
+                    if let Some((_, braces)) = interpolated.last_mut() {
+                        *braces += 1;
+                    }
+                }
+                '}' => match interpolated.last_mut() {
+                    Some((q, 0)) => {
+                        quote = Some(*q);
+                        interpolated.pop();
+                    }
+                    Some((_, braces)) => *braces -= 1,
+                    None => {}
+                },
                 _ => {}
             },
         }
@@ -455,13 +574,13 @@ impl Ranked {
         detail: String,
         from: Option<String>,
         find: Option<serde_json::Value>,
-    ) {
+    ) -> Option<&mut CompletionItem> {
         if !matches(name, &self.prefix) || self.seen.contains(name) {
-            return;
+            return None;
         }
         if self.items.len() >= MAX_ITEMS {
             self.truncated = true;
-            return;
+            return None;
         }
         self.seen.insert(name.to_string());
         self.items.push(CompletionItem {
@@ -479,6 +598,7 @@ impl Ranked {
             }),
             ..Default::default()
         });
+        self.items.last_mut()
     }
 
     fn finish(self, incomplete: bool) -> CompletionResponse {
@@ -522,7 +642,7 @@ fn matches(name: &str, prefix: &str) -> bool {
 fn typeable(name: &str) -> bool {
     let body = name.trim_end_matches(['?', '!']);
     !body.is_empty()
-        && body.chars().all(|c| c.is_alphanumeric() || c == '_')
+        && body.chars().all(crate::core::text::is_ident)
         && !body.starts_with(|c: char| c.is_ascii_digit())
 }
 
@@ -652,6 +772,9 @@ fn add_constants(list: &mut Ranked, tree: &Tree, members: &Members, scope: &str,
     }
 }
 
+/// Locals rank after the keywords an argument list is waiting for.
+const LOCALS: u32 = 2;
+
 /// Locals assigned above the cursor, and the enclosing method's parameters.
 fn add_locals(list: &mut Ranked, facts: &Facts, line: u32) {
     let enclosing = facts
@@ -665,7 +788,7 @@ fn add_locals(list: &mut Ranked, facts: &Facts, line: u32) {
             if typeable(&param.name) {
                 list.add(
                     0,
-                    0,
+                    LOCALS,
                     &param.name,
                     CompletionItemKind::VARIABLE,
                     "parameter".into(),
@@ -684,7 +807,7 @@ fn add_locals(list: &mut Ranked, facts: &Facts, line: u32) {
         }
         list.add(
             0,
-            0,
+            LOCALS,
             &assign.target,
             CompletionItemKind::VARIABLE,
             "local".into(),
@@ -738,6 +861,8 @@ mod tests {
             Some(("Wi".into(), Context::Scope("".into())))
         );
         assert_eq!(at_end("  sav"), Some(("sav".into(), Context::Bare)));
+        assert_eq!(at_end("x = @wi"), Some(("@wi".into(), Context::Variable)));
+        assert_eq!(at_end("@@"), Some(("@@".into(), Context::Variable)));
     }
 
     #[test]
@@ -745,8 +870,17 @@ mod tests {
         assert_eq!(at_end("x = 1 # w."), None);
         assert_eq!(at_end("puts \"w."), None);
         assert_eq!(at_end("before_save :sa"), None);
-        assert_eq!(at_end("@wid"), None);
+        assert_eq!(at_end("$wid"), None);
         assert_eq!(at_end("x = 1."), None, "a float being typed");
+        // The code a string interpolates is code.
+        assert_eq!(at_end("\"a #{@wi"), Some(("@wi".into(), Context::Variable)));
+        assert_eq!(at_end("\"#{x.map { |y| y }} w."), None);
+        assert_eq!(
+            at_end("\"#{x.map { \"}\" }.fi"),
+            Some(("fi".into(), Context::Member))
+        );
+        assert_eq!(at_end("'#{w."), None);
+        assert_eq!(at_end("\"#{w} # w."), None);
         // A `#` inside a string is not a comment.
         assert!(at_end("puts '#'; w.").is_some());
     }

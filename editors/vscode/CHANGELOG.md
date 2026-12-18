@@ -4,6 +4,13 @@ The extension is a thin client: what it answers comes from the `trekr` binary
 it runs, whose own changelog is in the
 [trekr repo](https://github.com/dpep/trekr/blob/main/CHANGELOG.md).
 
+## 0.7.0
+
+- `trekr.features` gains `signatureHelp`: the method a call runs and the
+  parameter being written, as you type its arguments. Needs a trekr newer
+  than 0.11.1. A `trekr.features` you have set by hand does not list it, so
+  add it there to turn it on.
+
 ## 0.6.0
 
 - Haml templates are served: go to definition, hover, references and

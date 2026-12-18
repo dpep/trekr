@@ -1,7 +1,8 @@
 //! The fronts sit on the engine, never the engine on a front, and neither
 //! front on the other: the LSP does not borrow the CLI's query logic, and
-//! resolve does not reach into the LSP for a helper. A leak compiles fine, so
-//! this reads the source for one.
+//! resolve does not reach into the LSP for a helper. Extraction is a function
+//! of one file's bytes, so it names nothing that reads a checkout. A leak
+//! compiles fine, so this reads the source for one.
 
 #![allow(
     clippy::disallowed_methods,
@@ -10,12 +11,13 @@
 
 use std::path::{Path, PathBuf};
 
-/// The fronts a module under `src/<top>` may not name.
+/// The layers a module under `src/<top>` may not name.
 fn forbidden(top: &str) -> &'static [&'static str] {
     match top {
         "main.rs" | "lib.rs" => &[],
         "cli" => &["serve"],
         "serve" => &["cli"],
+        "extract" => &["cli", "serve", "query", "resolve", "tree", "store"],
         _ => &["cli", "serve"],
     }
 }
@@ -49,7 +51,7 @@ fn names(line: &str, front: &str) -> bool {
 }
 
 #[test]
-fn no_layer_imports_a_front_above_it() {
+fn no_layer_imports_one_above_it() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
     rust_files(&src, &mut files);

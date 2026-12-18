@@ -21,6 +21,7 @@ mod sends;
 mod sig;
 pub(crate) mod slim;
 pub(crate) mod template;
+pub(crate) mod vars;
 
 use crate::core::*;
 use crate::scan::Reader;
@@ -217,8 +218,12 @@ struct Extractor<'a> {
     /// enclosing `[Hash, Array].each do |klass|` (DEC-100).
     constant_loops: Vec<(String, Vec<String>)>,
     /// How many blocks were open, each included, for the blocks that run as
-    /// their file loads though handed to a call: a literal list's iteration.
-    iterations: Vec<usize>,
+    /// their file loads, or the app boots, though handed to a call.
+    load_blocks: Vec<usize>,
+    /// How many blocks Rails runs at boot we are inside.
+    boot_blocks: usize,
+    /// Where the innermost one's body starts.
+    boot_body: Option<usize>,
     /// How many `included do` blocks we are inside.
     included_depth: usize,
     /// Where the outermost `included do` we are in opens its block.
@@ -652,7 +657,9 @@ pub(crate) fn extract(src: &[u8]) -> Facts {
         name_arrays: HashMap::new(),
         constant_arrays: HashMap::new(),
         constant_loops: Vec::new(),
-        iterations: Vec::new(),
+        load_blocks: Vec::new(),
+        boot_blocks: 0,
+        boot_body: None,
         included_depth: 0,
         included_at: None,
         routed_class_methods: std::collections::HashSet::new(),
@@ -755,7 +762,10 @@ impl<'a> Extractor<'a> {
                 .filter(|a| a.target == ivar && same_side(&a.nesting, a.singleton))
                 .filter(|a| !self.nil_writes.contains(&a.pos))
                 .map(|a| match &a.value {
-                    ValueShape::New(class) => Some(class),
+                    ValueShape::New(class) => Some(class.as_str()),
+                    ValueShape::SelfCall(name) if name == "new" && on_a_class(reader) => {
+                        Some(crate::core::INSTANCE)
+                    }
                     _ => None,
                 });
             let Some(Some(first)) = made.next() else {
@@ -764,7 +774,7 @@ impl<'a> Extractor<'a> {
             if !made.all(|class| class == Some(first)) {
                 continue;
             }
-            let class = first.clone();
+            let class = first.to_string();
             for def in &mut self.facts.defs {
                 if def.pos == pos && def.kind == Kind::Method && def.sig_returns.is_none() {
                     def.sig_returns = Some(class.clone());
@@ -924,10 +934,12 @@ impl<'a> Extractor<'a> {
     /// runs when the block's receiver decides, after whatever ran before it:
     /// a Railtie's `initializer do`. An `on_load` block counts as its class's
     /// own file loading, which is when the hook runs it, and so does a
-    /// literal list's iteration, which runs where it is written (DEC-100).
+    /// literal list's iteration, which runs where it is written (DEC-100),
+    /// and a block Rails runs once as it boots, before the app serves
+    /// (DEC-901).
     fn runs_as_file_loads(&self) -> bool {
         let loads = |at: usize| {
-            self.iterations.contains(&(at + 1))
+            self.load_blocks.contains(&(at + 1))
                 || self
                     .load_hooks
                     .iter()
@@ -1169,7 +1181,7 @@ impl<'a> Extractor<'a> {
 
 /// A constant path exactly as written: `Foo`, `A::B`, `::Foo`. `None` when any
 /// segment is dynamic (`foo::Bar`) — there is no name to record.
-fn const_name(node: &Node<'_>) -> Option<String> {
+pub(crate) fn const_name(node: &Node<'_>) -> Option<String> {
     if let Some(read) = node.as_constant_read_node() {
         return String::from_utf8(read.name().as_slice().to_vec()).ok();
     }
@@ -1567,7 +1579,7 @@ fn const_defaults(node: &ruby_prism::DefNode<'_>) -> Vec<(String, String)> {
 }
 
 /// What `self` is in a block handed to this call, by Ruby's own table.
-fn block_self(call: &ruby_prism::CallNode<'_>) -> ruby::BlockSelf {
+pub(crate) fn block_self(call: &ruby_prism::CallNode<'_>) -> ruby::BlockSelf {
     let Some(name) = method_name(call) else {
         return ruby::BlockSelf::Unknown;
     };
@@ -1742,6 +1754,7 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
     /// here — rather than descending blindly — is what makes the pairing free.
     fn visit_statements_node(&mut self, node: &ruby_prism::StatementsNode<'pr>) {
         let body: Vec<Node<'pr>> = node.body().iter().collect();
+        let mut guards = 0;
         for (i, stmt) in body.iter().enumerate() {
             let previous = i.checked_sub(1).map(|p| &body[p]);
             self.pending_sigs = body[..i]
@@ -1754,7 +1767,13 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                 .collect();
             self.pending_sig_params = previous.map(sig::params).unwrap_or_default();
             self.visit(stmt);
+            // What follows `next unless …` in a boot block may not run.
+            if may_leave(stmt) && self.boot_body == Some(node.location().start_offset()) {
+                self.conditional += 1;
+                guards += 1;
+            }
         }
+        self.conditional -= guards;
         self.pending_sigs.clear();
         self.pending_sig_params.clear();
     }
@@ -1904,6 +1923,9 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                 .map(|body| read_by(&body))
             {
                 Some(Some(Read::Made(class))) => def.sig_returns = Some(class),
+                Some(Some(Read::Own)) if on_a_class(&def) => {
+                    def.sig_returns = Some(crate::core::INSTANCE.to_string());
+                }
                 Some(Some(Read::Ivar(ivar))) => self.readers.push((def.pos, ivar)),
                 _ => {}
             }
@@ -2347,8 +2369,15 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                             let foreign = evaluated_elsewhere(node) && !on_singleton;
                             self.foreign_evals += usize::from(foreign);
                             self.open_blocks.push(owner);
-                            if iterates.is_some() {
-                                self.iterations.push(self.open_blocks.len());
+                            let at_boot = self.runs_at_boot(node);
+                            self.boot_blocks += usize::from(at_boot);
+                            let around = self.boot_body;
+                            if at_boot {
+                                let body = block.as_block_node().and_then(|b| b.body());
+                                self.boot_body = body.map(|b| b.location().start_offset());
+                            }
+                            if at_boot || iterates.is_some() {
+                                self.load_blocks.push(self.open_blocks.len());
                             }
                             if let (Some((name, false)), Some(owner)) = (&hook, owner) {
                                 let span = block.location();
@@ -2378,9 +2407,11 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
                             if hook.is_some() {
                                 self.load_hooks.pop();
                             }
-                            if iterates.is_some() {
-                                self.iterations.pop();
+                            if at_boot || iterates.is_some() {
+                                self.load_blocks.pop();
                             }
+                            self.boot_body = around;
+                            self.boot_blocks -= usize::from(at_boot);
                             self.foreign_evals -= usize::from(foreign);
                             self.open_blocks.pop();
                         }
@@ -2699,7 +2730,7 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
         let mut def = self.def(name, Kind::Method, loc.start_offset(), loc.end_offset());
         def.singleton = self.defines_singleton();
         def.via = Some("alias".into());
-        self.bind_alias(&mut def, &target);
+        self.bind_body(&mut def, &target);
         def.visibility = self.alias_visibility(&def, &target);
         def.target = Some(target);
         self.push_def(def);
@@ -2789,37 +2820,6 @@ const SHARED_INCLUDERS: [&str; 4] = [
 /// Calls, inside a group, whose block is a nested group of its own.
 const NESTED_GROUP_METHODS: [&str; 2] = ["it_behaves_like", "it_should_behave_like"];
 
-/// Calls, inside a group, whose block runs on an example.
-const EXAMPLE_METHODS: [&str; 27] = [
-    "it",
-    "specify",
-    "example",
-    "scenario",
-    "focus",
-    "fit",
-    "fspecify",
-    "fexample",
-    "fscenario",
-    "xit",
-    "xspecify",
-    "xexample",
-    "xscenario",
-    "skip",
-    "pending",
-    "before",
-    "after",
-    "around",
-    "prepend_before",
-    "append_before",
-    "prepend_after",
-    "append_after",
-    "let",
-    "let!",
-    "subject",
-    "subject!",
-    "its",
-];
-
 /// Whose method a `define_method` block is the body of.
 enum DefinedBy {
     /// This scope's, with its name when exactly one is knowable.
@@ -2890,6 +2890,20 @@ fn load_hook(call: &ruby_prism::CallNode<'_>) -> Option<(String, bool)> {
     let first = args.first()?;
     let name = first.as_symbol_node().and(literal_name(first))?;
     Some((name, keyword_value(&args, "yield").is_some()))
+}
+
+/// Does this statement leave its block early, sometimes (`next unless …`)?
+fn may_leave(statement: &Node<'_>) -> bool {
+    let guarded = match (statement.as_if_node(), statement.as_unless_node()) {
+        (Some(node), _) => node.statements(),
+        (_, Some(node)) => node.statements(),
+        _ => None,
+    };
+    guarded.is_some_and(|body| {
+        body.body()
+            .iter()
+            .any(|node| node.as_next_node().is_some() || node.as_return_node().is_some())
+    })
 }
 
 /// The name of a block's first required parameter.
@@ -3160,7 +3174,7 @@ impl<'pr> Extractor<'_> {
         // Sent where the block is written, as `Target.include(M)` is
         // (DEC-097): placed there, a name nothing declares would be made.
         if self.evaluated_frame().is_some_and(|frame| frame.looked_up) {
-            let mut owner = vec![crate::core::runtime::sent(&self.nesting[0])];
+            let mut owner = vec![self.sent_segment(&self.nesting[0])];
             owner.extend(self.nesting[1..].iter().cloned());
             return Some(owner);
         }
@@ -3232,12 +3246,34 @@ impl<'pr> Extractor<'_> {
         });
     }
 
+    /// Is this the block of a call that runs it whenever the app boots:
+    /// `config.after_initialize do`, `to_prepare do`, and the plugin API's
+    /// `reloadable_patch` Discourse wraps the second in? In a class, or sent
+    /// to one, `after_initialize` is a model's callback.
+    fn runs_at_boot(&self, call: &ruby_prism::CallNode<'pr>) -> bool {
+        match method_name(call) {
+            Some("to_prepare" | "reloadable_patch") => true,
+            Some("after_initialize") => match call.receiver() {
+                Some(on) => const_name(&on).is_none(),
+                None => self.nesting.is_empty(),
+            },
+            _ => false,
+        }
+    }
+
     /// The owner of an edge sent to the constant `written` from here: looked
     /// up where the call is written (DEC-097).
     fn sent_owner(&self, written: &str) -> Vec<String> {
-        let mut owner = vec![crate::core::runtime::sent(written)];
+        let mut owner = vec![self.sent_segment(written)];
         owner.extend(self.nesting.iter().cloned());
         owner
+    }
+
+    fn sent_segment(&self, written: &str) -> String {
+        match self.boot_blocks {
+            0 => crate::core::runtime::sent(written),
+            _ => crate::core::runtime::sent_at_boot(written),
+        }
     }
 
     /// A receiver that is the hook's `base`: how the module it holds is mixed
@@ -3500,7 +3536,7 @@ impl<'pr> Extractor<'_> {
             def.visibility = visibility;
             def.params = params.clone();
             // The honest location is where the definition is written, which is
-            // this call — the same answer a macro gives (DEC-022, session 15).
+            // this call — the same answer a macro gives (DEC-022).
             def.via = Some(name.clone());
             def.target = body_elsewhere.clone();
             if module_function {
@@ -4313,7 +4349,8 @@ impl<'pr> Extractor<'_> {
             }
             return Some(SpecBlock::Group(self.description(call)));
         }
-        (EXAMPLE_METHODS.contains(&name) && implicit && in_group).then_some(SpecBlock::Example)
+        (crate::core::rspec::EXAMPLE_METHODS.contains(&name) && implicit && in_group)
+            .then_some(SpecBlock::Example)
     }
 
     /// A group's description: its first argument, as RSpec reads it.
@@ -5204,16 +5241,17 @@ impl<'pr> Extractor<'_> {
         self.at_arg(&mut def, &args[0]);
         def.singleton = self.in_singleton();
         def.via = Some("alias_method".into());
-        self.bind_alias(&mut def, &old);
+        self.bind_body(&mut def, &old);
         def.visibility = self.alias_visibility(&def, &old);
         def.target = Some(old);
         self.push_def(def);
         true
     }
 
-    /// The body an alias copies, when it is a method written earlier in this
-    /// scope: its position, and its parameters, which the alias takes too.
-    fn bind_alias(&self, alias: &mut Def, target: &str) {
+    /// The body an alias or a `module_function :x` copies, when it is a method
+    /// written earlier in this scope: its position, and its parameters, which
+    /// the copy takes too.
+    fn bind_body(&self, alias: &mut Def, target: &str) {
         let Some(body) = self.facts.defs.iter().rev().find(|d| {
             d.kind == Kind::Method
                 && d.name == target
@@ -5344,6 +5382,10 @@ impl<'pr> Extractor<'_> {
             def.via = Some(macro_name.to_string());
             def.visibility = visibility;
             def.singleton = singleton;
+            if macro_name == "module_function" {
+                let named = def.name.clone();
+                self.bind_body(&mut def, &named);
+            }
             self.push_def(def);
             if macro_name == "module_function" {
                 let mut copy = self.facts.defs.last().expect("just pushed").clone();
@@ -5434,7 +5476,7 @@ impl<'pr> Extractor<'_> {
     /// call with no receiver written there would. Only for a local whose one
     /// write is that one; a local written anything else stays a local.
     fn bind_self_aliases(&mut self) {
-        use crate::resolve::vars::{self, Sigil};
+        use crate::extract::vars::{self, Sigil};
         let self_writes = std::mem::take(&mut self.self_writes);
         if self_writes.is_empty() {
             return;
@@ -6893,6 +6935,8 @@ fn made_by_new(body: &Node<'_>) -> Option<String> {
 /// reads — bare, or memoized with `||=` (DEC-392).
 enum Read {
     Made(String),
+    /// What a bare `new` makes.
+    Own,
     Ivar(String),
 }
 
@@ -6907,10 +6951,20 @@ fn read_by(body: &Node<'_>) -> Option<Read> {
             .ok()
             .map(Read::Ivar);
     }
-    match value_shape(body) {
+    // A class variable's other writes are not recorded, so only its memo's
+    // own value says.
+    let memo = body.as_class_variable_or_write_node().map(|m| m.value());
+    match value_shape(memo.as_ref().unwrap_or(body)) {
         ValueShape::New(class) => Some(Read::Made(class)),
+        ValueShape::SelfCall(name) if name == "new" => Some(Read::Own),
         _ => None,
     }
+}
+
+/// Is a method called on a class, where `new` makes one: its own, or one a
+/// concern's `ClassMethods` hands it?
+fn on_a_class(def: &Def) -> bool {
+    def.singleton || def.nesting.len() > 1 && def.nesting[0] == "ClassMethods"
 }
 
 /// A body of one expression, as written: not one a `rescue` or `ensure`
@@ -7052,6 +7106,9 @@ fn value_shape(node: &Node<'_>) -> ValueShape {
     };
     match call.receiver() {
         None => ValueShape::SelfCall(name.to_owned()),
+        Some(receiver) if name == "new" && receiver.as_self_node().is_some() => {
+            ValueShape::SelfCall(name.to_owned())
+        }
         Some(receiver) => {
             if crate::core::IDENTITY.contains(&name) {
                 // Whatever the receiver was, this still is.

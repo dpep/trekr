@@ -1186,9 +1186,6 @@ impl Store {
     }
 
     /// Every method a checkout defines, in a stable order.
-    ///
-    /// Deferred in session 2 because nothing read it; the method ladder is the
-    /// consumer that earns it.
     pub(crate) fn methods(&self, roots: &Roots) -> Result<Vec<MethodRow>> {
         self.method_rows(roots, None)
     }
@@ -1317,8 +1314,9 @@ impl Store {
         Ok(found.into_iter().map(|(_, row)| row).collect())
     }
 
-    /// Every ancestry edge in a checkout, in source order — which is the order
-    /// Ruby applies them in, and therefore the order linearization reverses.
+    /// Every ancestry edge in a checkout, in the order Ruby applies them,
+    /// which linearization reverses. Within a file that is the order they were
+    /// recorded, not their positions: `include A, B` applies B first.
     pub(crate) fn ancestry(&self, roots: &Roots) -> Result<Vec<EdgeRow>> {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT a.owner, a.relation, a.target, c.root || '/' || f.path, a.line
@@ -1326,7 +1324,7 @@ impl Store {
                JOIN file f ON f.blob_id = a.blob_id
                JOIN checkout c ON c.id = f.checkout_id
               WHERE c.root IN ({}) AND a.relation NOT IN ('dynamic', 'macro')
-              ORDER BY {}, f.path, a.line, a.col",
+              ORDER BY {}, f.path, a.rowid",
             numbered(1, roots.list.len()),
             layered(roots.list.len())
         ))?;
@@ -1344,7 +1342,7 @@ impl Store {
                JOIN file f ON f.blob_id = a.blob_id
                JOIN checkout c ON c.id = f.checkout_id
               WHERE c.root IN ({}) AND a.relation = 'macro'
-              ORDER BY {}, f.path, a.line, a.col",
+              ORDER BY {}, f.path, a.rowid",
             numbered(1, count),
             layered(count)
         ))?;
@@ -2006,15 +2004,16 @@ impl Store {
             .map(|(root, _)| root.clone());
         let mut list: Vec<String> = used.into_iter().map(|(root, _)| root).collect();
         list.push(root.to_string());
+        // A join, as `IN (SELECT …)` is run again for every default gem, and an
+        // editor waits on this after each file it opens.
         let mut stmt = self.conn.prepare_cached(
             "SELECT s.root || '/' || d.path
                FROM checkout c
                JOIN gem_use u ON u.checkout_id = c.id
                JOIN checkout s ON s.root = u.gem_root AND s.kind = 'stdlib'
                JOIN default_gem d ON d.checkout_id = s.id
-              WHERE c.root = ?1
-                AND d.name IN (SELECT name FROM gem_use
-                                WHERE checkout_id = c.id AND name IS NOT NULL)",
+               JOIN gem_use n ON n.checkout_id = c.id AND n.name = d.name
+              WHERE c.root = ?1",
         )?;
         let hidden = stmt
             .query_map(params![root], |r| r.get(0))?
@@ -2351,6 +2350,19 @@ impl Store {
             params![root, path],
             |r| r.get::<_, i64>(0).map(|n| n != 0),
         )
+    }
+
+    /// The bytes a checkout maps `path` to.
+    pub(crate) fn mapped(&self, root: &str, path: &str) -> Result<Option<Oid>> {
+        self.conn
+            .query_row(
+                "SELECT b.oid FROM file f JOIN checkout c ON c.id = f.checkout_id
+                                         JOIN blob b ON b.id = f.blob_id
+                  WHERE c.root = ?1 AND f.path = ?2",
+                params![root, path],
+                |r| r.get(0).map(Oid),
+            )
+            .optional()
     }
 
     pub(crate) fn has_checkout(&self, root: &str) -> Result<bool> {

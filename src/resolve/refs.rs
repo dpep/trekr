@@ -18,7 +18,7 @@
 
 use super::DefinedOn;
 use crate::core::{Call, Facts};
-use crate::tree::{MethodDef, Site, Tree};
+use crate::tree::{Loaded, MethodDef, Site, Tree};
 use serde::Serialize;
 
 /// `Widget#save`, `Widget.build`, or a bare `save`.
@@ -65,7 +65,37 @@ impl Query {
 pub(crate) struct Target<'a> {
     pub(crate) query: &'a Query,
     pub(crate) owner: Option<&'a str>,
-    pub(crate) on: Vec<DefinedOn>,
+    on: Vec<DefinedOn>,
+    /// What a call reaches the method with. One the tests define is reached
+    /// as it is while they run, wherever the call is written; any other, as
+    /// the app runs, though a test's helper is mixed in over it (DEC-896).
+    /// `None` for a bare name: each call runs with its own file's.
+    loaded: Option<Loaded>,
+}
+
+impl<'a> Target<'a> {
+    pub(crate) fn new(
+        tree: &Tree,
+        query: &'a Query,
+        owner: Option<&'a str>,
+        on: Vec<DefinedOn>,
+    ) -> Target<'a> {
+        let loaded = owner.map(|owner| {
+            tree.lookup_loaded(owner, query.singleton, &query.name, false, Loaded::Tests)
+                .filter(|own| own.owner == owner)
+                .map_or(Loaded::App, |own| tree.loaded_for(&own.site.path))
+        });
+        Target {
+            query,
+            owner,
+            on,
+            loaded,
+        }
+    }
+
+    fn loaded(&self, tree: &Tree, path: &str) -> Loaded {
+        self.loaded.unwrap_or_else(|| tree.loaded_for(path))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -378,12 +408,13 @@ fn tier_matcher(
     path: &str,
     asked: &Target,
 ) -> Reference {
+    let loaded = asked.loaded(tree, path);
     let receiver = super::receiver_of(tree, facts, matcher, path);
     let defined = match super::example_member(tree, facts, matcher, path) {
         Some(member) => Some(member.owner()),
         None => receiver
             .as_ref()
-            .and_then(|receiver| super::lookup_on(tree, matcher, receiver))
+            .and_then(|receiver| super::lookup_on(tree, matcher, receiver, loaded))
             .map(|found| found.owner),
     };
     let Some(owner) = defined else {
@@ -436,11 +467,12 @@ fn subject_has_root(
         return None;
     }
     let receiver = super::receiver_of(tree, facts, root, path)?;
-    let found = super::lookup_on(tree, root, &receiver)?;
+    let found = super::lookup_on(tree, root, &receiver, tree.loaded_for(path))?;
     Some((receiver.fqn, found.owner))
 }
 
 fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> Reference {
+    let loaded = asked.loaded(tree, path);
     let (query, target, on) = (asked.query, asked.owner, &asked.on);
     let shape = call.recv.as_str();
     let here = |tier, receiver_type, owner, why, proximity, ruling| Reference {
@@ -476,7 +508,7 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
         let receiver = super::receiver_of(tree, facts, call, path);
         let found = receiver
             .as_ref()
-            .and_then(|receiver| super::lookup_on(tree, call, receiver));
+            .and_then(|receiver| super::lookup_on(tree, call, receiver, loaded));
         let receiver_type = receiver.map(|receiver| receiver.fqn);
         // Private unless a site makes it public: a top-level `public`, or a
         // `class Object` body's def, which is the same method (DEC-869).
@@ -577,9 +609,9 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
 
     // The type most writes give lacks the name, and another write's has
     // it: the call may run that one (DEC-165).
-    let rival = super::rival_with(tree, call, receiver.clone());
+    let rival = super::rival_with(tree, call, receiver.clone(), loaded);
     if rival.fqn != receiver.fqn
-        && let Some(found) = super::lookup_on(tree, call, &rival)
+        && let Some(found) = super::lookup_on(tree, call, &rival, loaded)
         && target.is_none_or(|target| {
             runs_asked(tree, query, target, (&rival.fqn, rival.singleton), &found)
         })
@@ -594,7 +626,7 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
         );
     }
     // A module's own call that no includer answers runs on an Object (DEC-314).
-    let found = super::lookup_on(tree, call, &receiver).or_else(|| {
+    let found = super::lookup_on(tree, call, &receiver, loaded).or_else(|| {
         tree.includers_of(&receiver.fqn)
             .is_empty()
             .then(|| super::on_any_object(tree, &call.name, &receiver))
@@ -614,7 +646,7 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
     // `self` is typed as the class the call is written in, but runs as any
     // subclass: Base#run calling `setup` reaches Child#setup. The template
     // method pattern, and a hook the base never defines is the same shape.
-    if receiver.via == "self"
+    if receiver.on_self()
         && !matches
         && target.is_some_and(|target| {
             receiver.singleton == query.singleton && tree.inherits(target, &receiver.fqn)
@@ -1277,7 +1309,7 @@ pub(super) fn delegated(
     let reader = tree.lookup(&receiver.fqn, receiver.singleton, to);
     if let Some(reader) = &reader
         && let Some(returns) = reader.returns_for(Some(0), false)
-        && let Some(fqn) = tree.returned_class(reader, returns)
+        && let Some(fqn) = tree.returned_on((&receiver.fqn, receiver.singleton), reader, returns)
     {
         return Some(Delegated::To { fqn, bound: true });
     }

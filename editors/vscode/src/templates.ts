@@ -47,6 +47,7 @@ const HOOKS = [
   "provideImplementation",
   "prepareCallHierarchy",
   "provideCompletionItem",
+  "provideSignatureHelp",
   "provideDocumentLinks",
   "provideDocumentHighlights",
   "handleDiagnostics",

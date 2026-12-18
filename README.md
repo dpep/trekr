@@ -6,7 +6,7 @@ Ruby code intelligence: turning **position → meaning**, **definition →
 references**. Supports Rails, RSpec, RBIs, gems, worktrees, and scale.
 
 On real Rails code, trekr puts the right definition first 81% of the time on
-discourse and 64% on mastodon, to ruby-lsp's 51% on both, is wrong less often
+discourse and 63% on mastodon, to ruby-lsp's 50% and 49%, is wrong less often
 than ruby-lsp on both, uses under half the memory, and restarts instantly from
 its saved index ([how it compares](docs/COMPARISON.md)).
 
@@ -255,17 +255,16 @@ answer in them, and a helper or model method a view calls has that call.
   template that `extends` another lends it its object.
 
 A Haml template's `if`/`else` chain is read flat — each condition and
-branch a statement — and a `do` block binds its parameters inside it. Route helpers
-(`posts_path`) are residue, and Slim is not read (`--dead` says when a Slim
-view names a row). Measured against a runtime trace of
+branch a statement — and a `do` block binds its parameters inside it. Slim is
+not read (`--dead` says when a Slim view names a row). Measured against a runtime trace of
 mastodon's mailer templates, DEC-523.
 
 ## In Claude Code
 
 `trekr --lsp` speaks LSP: definition, declaration (a Sorbet `.rbi`
 signature), references, hover, document and workspace symbols,
-implementation, call hierarchy, `require` strings as links, and Prism syntax
-diagnostics. It answers on methods and constants, and on
+implementation, call hierarchy, receiver-aware completion, signature help,
+`require` strings as links, and Prism syntax diagnostics. It answers on methods and constants, and on
 locals, parameters and instance variables — whose other mentions it also
 highlights. Hover on a model shows its table's columns and indexes, and on a
 column's attribute (`post.title`) the column's type, null and default — read
@@ -279,7 +278,7 @@ a checkout is first indexed, definition and references wait for it (up to
 
 ## In VS Code
 
-The same server, plus receiver-aware completion. Install
+The same server, completion and signature help included. Install
 [trekr from the Marketplace](https://marketplace.visualstudio.com/items?itemName=dpep.trekr)
 — search "trekr" in the Extensions view, or:
 
@@ -295,7 +294,7 @@ run beside them — two servers answer every request twice. What you gain:
 definitions and references that follow the receiver instead of the bare name,
 completion from the receiver's real ancestors, one index shared by every
 worktree, and nothing to boot. What you give up: rename, formatting, semantic
-highlighting, signature help, inlay hints, test code lenses, Sorbet's type
+highlighting, inlay hints, test code lenses, Sorbet's type
 errors and ruby-lsp-rails' routes. Most have a standalone extension;
 [the extension's README](editors/vscode/README.md#replacing-ruby-lsp-and-sorbet)
 says which.
@@ -330,7 +329,9 @@ agent, a person, an editor), how often they come back empty, and how slow. It
 counts locally — no queries, paths or repository names — in `trekr.usage.db`,
 each count under the trekr version that made it (`+dev` for a cargo build).
 `TREKR_USAGE=off` stops the counting entirely (`--usage` then says so and
-exits `1`); a path in `TREKR_USAGE` moves the file.
+exits `1`); a path in `TREKR_USAGE` moves the file. A script that runs trekr
+names itself with `TREKR_CALLER=<name>` (or `RQ_CALLER`, if it runs rq too), so
+its calls are counted apart from yours.
 
 `trekr --usage --misses` lists *which* editor clicks came back empty or
 unsure: file, line, column, the token under the cursor and trekr's one-line
@@ -373,9 +374,11 @@ to surprise you:
   class answers `residue` for such a name, never "no such method", and the
   string's own calls are still read.
 - Slim templates are not read (ERB, Haml and RABL are), and `refine` is
-  not modeled. In a view, route helpers (`posts_path`) are residue, and
-  every template sees every helper: `clear_helpers` and a controller's own
-  `helper` list are not modeled.
+  not modeled. Every template sees every helper: `clear_helpers` and a
+  controller's own `helper` list are not modeled.
+- A route helper (`posts_path`) is answered from the checkout's own
+  `config/routes.rb` files and what they `draw`. Routes a gem draws, and ones
+  named at runtime, are residue.
 
 ## Development
 

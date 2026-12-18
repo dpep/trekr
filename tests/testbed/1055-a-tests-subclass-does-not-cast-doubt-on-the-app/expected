@@ -1,0 +1,9 @@
+# A subclass the specs define made every call it overrides ambiguous in the app,
+# where `self` is never one. The app's own subclass still does, and so does the
+# fake for a call a test makes (DEC-896).
+def app/job.rb:3:5 status=resolved owner=Job confidence=1
+def app/job.rb:11:5 status=ambiguous owner=Job candidate1=RealJob
+def spec/job_spec.rb:9:5 status=ambiguous owner=Job candidate1=FakeJob
+refs FakeJob#perform possible=2
+# The app's own module, which only a spec's subclass prepends.
+def app/mailer_job.rb:7:5 status=resolved owner=MailerJob confidence=1

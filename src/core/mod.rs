@@ -86,9 +86,52 @@ pub(crate) mod paths {
         }
     }
 
+    /// A spec or a test, by a directory on its path relative to the checkout:
+    /// what `--dead` counts as a test's reference, and never as a way in.
+    pub(crate) fn in_tests(path: &str) -> bool {
+        set_apart(path, &["spec", "test", "tests"])
+    }
+
+    /// A database's migrations and seeds, by a directory on its path relative to
+    /// the checkout: run by file name, so no name built there is a way in and no
+    /// constant declared there a candidate.
+    pub(crate) fn in_db(path: &str) -> bool {
+        set_apart(path, &["db"])
+    }
+
+    /// Whether a directory on `path`, the file's name aside, is one of `dirs` at
+    /// the checkout's root or a nested package's (`plugins/chat/spec/`,
+    /// `engines/billing/db/`). One under `lib/` or `app/` is the code's own
+    /// namespace: rack-test's whole library is `lib/rack/test/`.
+    pub(crate) fn set_apart(path: &str, dirs: &[&str]) -> bool {
+        let Some((parents, _)) = path.rsplit_once('/') else {
+            return false;
+        };
+        parents
+            .split('/')
+            .take_while(|dir| !matches!(*dir, "lib" | "app"))
+            .any(|dir| dirs.contains(&dir))
+    }
+
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn a_spec_directory_at_a_packages_root_makes_a_test() {
+            assert!(in_tests("spec/models/widget_spec.rb"));
+            assert!(in_tests("spec/dummy/app/models/widget.rb"));
+            assert!(in_tests("plugins/chat/spec/x_spec.rb"));
+            assert!(in_tests("plugins/chat/test/x.rb"));
+            assert!(!in_tests("app/models/spec.rb"));
+            assert!(!in_tests("lib/rack/test/utils.rb"));
+            assert!(!in_tests("app/models/test/result.rb"));
+            assert!(!in_tests("plugins/chat/lib/chat/test/x.rb"));
+            assert!(in_db("db/migrate/20240101_add_score.rb"));
+            assert!(in_db("engines/billing/db/seeds.rb"));
+            assert!(!in_db("app/models/db.rb"));
+            assert!(!in_db("lib/store/db/pool.rb"));
+        }
 
         /// Boundary-aware like its neighbours: a home of `/Users/dan` must not
         /// claim `/Users/danger/x`, which a bare `strip_prefix` would.
@@ -532,6 +575,10 @@ pub(crate) fn returns_for<'a>(
         .then_some(first)
 }
 
+/// A return type that is an instance of the class the method is called on, as
+/// RBS spells it: `def self.instance = @instance ||= new` (DEC-897).
+pub(crate) const INSTANCE: &str = "instance";
+
 /// Methods that hand back their receiver unchanged, so the type survives them,
 /// in an assignment or a chain. From rwr's D61 measurement; `then` and
 /// `presence` are deliberately absent because they do not preserve the type.
@@ -619,6 +666,7 @@ pub(crate) struct Ancestry {
 /// nesting, and `prepend` or `extend` for the other two hooks.
 pub(crate) mod runtime {
     pub(crate) const SENT: &str = "(sent ";
+    const BOOT: &str = "(boot ";
     const HOOK: &str = "(on_load ";
     const MIXED: &str = "(mixed ";
 
@@ -628,15 +676,36 @@ pub(crate) mod runtime {
         format!("{SENT}{receiver})")
     }
 
-    /// The constant a `sent` segment names.
-    pub(crate) fn sent_to(segment: &str) -> Option<&str> {
-        segment.strip_prefix(SENT)?.strip_suffix(')')
+    /// `sent`, from a block Rails runs once the app has loaded (DEC-901).
+    pub(crate) fn sent_at_boot(receiver: &str) -> String {
+        format!("{BOOT}{receiver})")
     }
 
-    /// Is this owner segment a mixin sent or hooked rather than written in
-    /// a body?
-    pub(crate) fn is_runtime(segment: &str) -> bool {
-        segment.starts_with(SENT) || segment.starts_with(HOOK)
+    /// The constant a `sent` or `sent_at_boot` segment names.
+    pub(crate) fn sent_to(segment: &str) -> Option<&str> {
+        let rest = segment
+            .strip_prefix(SENT)
+            .or_else(|| segment.strip_prefix(BOOT))?;
+        rest.strip_suffix(')')
+    }
+
+    /// When a mixin runs, earliest first.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    pub(crate) enum Runs {
+        InBody,
+        AfterBody,
+        AtBoot,
+    }
+
+    /// When the mixin whose owner starts with `segment` runs.
+    pub(crate) fn runs(segment: &str) -> Runs {
+        if segment.starts_with(BOOT) {
+            Runs::AtBoot
+        } else if segment.starts_with(SENT) || segment.starts_with(HOOK) {
+            Runs::AfterBody
+        } else {
+            Runs::InBody
+        }
     }
 
     /// The owner segment for a mixin in an `on_load(:name)` block.
@@ -1397,6 +1466,37 @@ pub(crate) mod rspec {
     /// Where the matchers live, and the `method_missing` that makes the
     /// dynamic ones (DEC-090).
     pub(crate) const MATCHERS: &str = "RSpec::Matchers";
+
+    /// Calls, inside a group, whose block runs on an example.
+    pub(crate) const EXAMPLE_METHODS: [&str; 27] = [
+        "it",
+        "specify",
+        "example",
+        "scenario",
+        "focus",
+        "fit",
+        "fspecify",
+        "fexample",
+        "fscenario",
+        "xit",
+        "xspecify",
+        "xexample",
+        "xscenario",
+        "skip",
+        "pending",
+        "before",
+        "after",
+        "around",
+        "prepend_before",
+        "append_before",
+        "prepend_after",
+        "append_after",
+        "let",
+        "let!",
+        "subject",
+        "subject!",
+        "its",
+    ];
 
     const OPEN: &str = "(group ";
 

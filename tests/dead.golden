@@ -108,12 +108,12 @@
 604-a-let-read-through-an-alias-of-self df0d2da31963c497
 605-a-nested-let-read-by-an-outer-def-whose-examples-an-include-writes 1d4c46651e1d8aad
 606-a-shared-groups-call-reaches-a-helper-its-includer-mixes-in 8f53a9ed4d59336e
-620-a-module-that-mixes-itself-in-is-used b19982c6a93f0074
+620-a-module-that-mixes-itself-in-is-used f79098cf04548d68
 621-a-module-trekr-makes-is-not-dead d6e66f18b96b507e
 623-a-template-whose-self-is-unnamed-keeps-no-method-alive 91a901f037503c91
 626-an-initialize-whose-super-lands-says-so 3de060f36a4d82c7
 640-a-struct-class-is-built-by-its-own-new a103fbe245289d2e
-641-a-components-template-runs-on-the-component 46fd52fef462f2c7
+641-a-components-template-runs-on-the-component 8aaf2727cbcec3e8
 654-a-constant-in-class-self-is-the-singleton-classes fbf787bd890246ce
 655-a-class-opened-in-class-self-is-queried-by-its-dead-name 91195bdda211df76
 659-dead-reads-each-spelling-of-an-object-constant ed8d9cdcad693936
@@ -178,7 +178,7 @@
 798-refs-at-a-top-level-def 47d7acb704715a8e
 800-a-predicate-matcher-references-its-predicate 2a3743aa879449bf
 801-a-test-cases-test-method-is-run-by-its-runner 0721f1435305f8f4
-802-a-call-ruled-out-on-a-class-a-module-may-join-lowers-it b7fae01938694bf2
+802-a-call-ruled-out-on-a-class-a-module-may-join-lowers-it 677bcb53daf64bec
 805-a-test-method-runs-only-in-a-test-case c291c6afa6b672b1
 807-every-dispatch-by-name-lowers-its-file 3a28e122dd178b38
 808-a-suffix-shape-sent-by-name-lowers-its-receivers-methods 21294aca190ae33f
@@ -211,7 +211,7 @@
 911-const-get-with-a-literal-names-the-constant 18b636381636a63a
 912-a-name-sent-from-a-literal-list-reaches-another-class 81e37bccf2f325d9
 913-a-concerns-class-methods-module-is-no-candidate 55fc35c42ab304ad
-930-a-test-only-methods-tests-name-their-example-and-group 78c75d70da7124e8
+930-a-test-only-methods-tests-name-their-example-and-group 2e13ee9b41c6fd6a
 940-a-nested-guard-only-under-validates d0077d05ca0ae951
 941-class-shift-onto-a-local da8f39fc75fc934d
 942-a-call-written-as-an-assignment-target d9e9a03582dd67b9

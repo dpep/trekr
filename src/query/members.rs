@@ -51,6 +51,11 @@ impl CheckoutFiles<'_> {
         self.open.get(path).map(String::as_str)
     }
 
+    /// A file's text as it stands: its open buffer's, else the disk's.
+    pub(crate) fn source(&self, path: &str) -> Option<Vec<u8>> {
+        read_bytes(self.root, &self.open, path)
+    }
+
     /// A file's facts, parsed already from the text on disk.
     pub(crate) fn hold(&self, path: &str, facts: Arc<Facts>) {
         self.held.borrow_mut().insert(path.to_string(), Some(facts));
@@ -130,13 +135,17 @@ impl Files for CheckoutFiles<'_> {
     }
 }
 
-/// A file's facts: its open buffer's, else the disk's.
-fn read_facts(root: &Path, open: &HashMap<String, String>, path: &str) -> Option<Arc<Facts>> {
-    let bytes = match open.get(path) {
+/// A file's text: its open buffer's, else the disk's.
+fn read_bytes(root: &Path, open: &HashMap<String, String>, path: &str) -> Option<Vec<u8>> {
+    match open.get(path) {
         Some(text) => Some(text.as_bytes().to_vec()),
         None => crate::scan::read_source(root.join(path)).ok(),
-    };
-    bytes.map(|bytes| Arc::new(crate::extract::extract_file(path, &bytes)))
+    }
+}
+
+/// A file's facts: its open buffer's, else the disk's.
+fn read_facts(root: &Path, open: &HashMap<String, String>, path: &str) -> Option<Arc<Facts>> {
+    read_bytes(root, open, path).map(|bytes| Arc::new(crate::extract::extract_file(path, &bytes)))
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {

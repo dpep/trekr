@@ -13,8 +13,8 @@
 #![deny(clippy::string_slice)]
 
 use super::dead::{DeadTier, Grade};
-use super::dead_consts::in_tests;
 use super::*;
+use crate::core::paths::in_tests;
 use crate::gems::bundle::{
     InstalledSpec, declared_in, installed_spec, is_engine_gemspec, path_gems, version_of,
 };

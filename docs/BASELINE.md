@@ -45,8 +45,8 @@ re-checked when 0.27 ships; the startup and memory figures in particular are the
 ones Rubydex exists to improve.
 
 **On fairness.** ruby-lsp is doing more than trekr: it composes a bundle,
-indexes gems, and serves completion, formatting and rename that trekr refuses to
-implement. Where a number is a consequence of that scope rather than of quality,
+indexes gems, and serves completion, formatting and rename, which trekr did not
+on this date (it has since added completion, DEC-040). Where a number is a consequence of that scope rather than of quality,
 it is said so.
 
 ### Startup and memory
@@ -70,7 +70,7 @@ never-indexed repo, where it correctly answers nothing until `trekr --index` run
 The 487 ms first definition is trekr assembling its tree; ruby-lsp has already
 paid that inside its 96 s. After the first query trekr is **~10× faster per
 answer** and uses **3.6× less memory**, while ruby-lsp is also serving
-completion and formatting that trekr does not implement.
+completion and formatting, which trekr did not then (completion came later, DEC-040).
 
 ### Answer quality — 45 goToDefinition positions
 

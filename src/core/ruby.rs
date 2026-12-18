@@ -93,6 +93,14 @@ pub(crate) fn block_self(recv: Recv<'_>, name: &str) -> BlockSelf {
     }
 }
 
+/// Does a test class's macro run its block on an instance: `setup do`,
+/// `test "x" do`, and shoulda's, minitest/spec's and RSpec's? Their own code does it
+/// with an `instance_exec` no rule here reads, so they are known by name.
+pub(crate) fn runs_in_a_test(name: &str) -> bool {
+    matches!(name, "setup" | "teardown" | "test" | "should")
+        || super::rspec::EXAMPLE_METHODS.contains(&name)
+}
+
 fn is_callback(name: &str) -> bool {
     matches!(name, "validate" | "rescue_from")
         || ["before_", "after_", "around_"]

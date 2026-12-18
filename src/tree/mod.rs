@@ -290,7 +290,8 @@ pub(crate) struct MethodDef {
     /// hands a name it lacks to (DEC-444).
     #[serde(skip)]
     pub(crate) records: Option<String>,
-    /// An alias whose `site` is the body it copied, not the alias line.
+    /// An alias, or a `module_function :x`, whose `site` is the body it copied,
+    /// not its own line.
     #[serde(skip)]
     pub(crate) bound: bool,
 }
@@ -299,20 +300,25 @@ impl MethodDef {
     /// The class a call with this many arguments, and a block or not,
     /// returns — when its `sig`s say so (DEC-077).
     pub(crate) fn returns_for(&self, argc: Option<u32>, block: bool) -> Option<&str> {
-        crate::core::returns_for(
-            self.sig_returns.as_deref(),
-            &self.sig_overloads,
-            argc,
-            block,
-        )
+        crate::core::returns_for(self.declares(), &self.sig_overloads, argc, block)
+    }
+
+    /// The return type it declares, or is known to have: the `instance` that
+    /// `include Singleton` gives a class makes that class, which its body
+    /// says through a Mutex (DEC-897).
+    pub(crate) fn declares(&self) -> Option<&str> {
+        let singletons =
+            || self.name == "instance" && SINGLETONS.iter().any(|(_, gives)| self.owner == *gives);
+        self.sig_returns
+            .as_deref()
+            .or_else(|| singletons().then_some(crate::core::INSTANCE))
     }
 
     /// Is the body at this location (DEC-034)?
     ///
     /// A Sorbet stub is a bodiless `def` — an ordinary definition by every
-    /// syntactic test, and a description of a method that runs somewhere else.
-    /// `Site::is_rbi` has said exactly that since DEC-019, and `kind` shipped
-    /// in session 30 without asking it.
+    /// syntactic test, and a description of a method that runs somewhere else
+    /// (DEC-019).
     pub(crate) fn kind(&self) -> Kind {
         if self.bound {
             return Kind::Definition;
@@ -735,9 +741,34 @@ impl Chain {
 /// then singleton.
 type Owners = HashMap<String, [Vec<usize>; 2]>;
 
-/// A lookup, as `lookup_along` keys it: (fqn, singleton, name, as_self,
-/// placing).
-type LookupKey = (String, bool, String, bool, bool);
+/// Which of a checkout's files are loaded where a call runs: a test's has
+/// the app's and what the tests mix in and reopen over them (DEC-896).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Loaded {
+    App,
+    Tests,
+}
+
+/// The stdlib's Singleton modules, each with the module its `included` hook
+/// extends the class with: named by a method, where no reader of the hook
+/// finds it (DEC-897).
+const SINGLETONS: [(&str, &str); 2] = [
+    ("Singleton", "Singleton::SingletonClassMethods"),
+    (
+        "RactorLocalSingleton",
+        "RactorLocalSingleton::RactorLocalSingletonClassMethods",
+    ),
+];
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct LookupKey {
+    fqn: String,
+    singleton: bool,
+    name: String,
+    as_self: bool,
+    loaded: Loaded,
+    placing: bool,
+}
 
 /// A call to a name, as `agreed_return` keys it: (name, argc, block).
 type ReturnKey = (String, Option<u32>, bool);
@@ -956,6 +987,24 @@ pub(crate) fn whole_name(written: &str) -> String {
         .unwrap_or(written)
         .split("::")
         .fold(String::new(), |scope, segment| qualify(&scope, segment))
+}
+
+/// Insert a mixed-in chain into `list`, the part of an ancestry its kind of
+/// mixin goes to. A module `ahead` of that part, or `behind` it, is in the
+/// ancestry already, and no place to insert after.
+fn mix_in<T: PartialEq>(list: &mut Vec<T>, ids: Vec<T>, ahead: &[T], behind: &[T]) {
+    let mut at = 0;
+    for id in ids {
+        if ahead.contains(&id) {
+            continue;
+        }
+        if let Some(found) = list.iter().position(|there| *there == id) {
+            at = at.max(found + 1);
+        } else if !behind.contains(&id) {
+            list.insert(at, id);
+            at += 1;
+        }
+    }
 }
 
 /// The scopes a superclass of `class` is looked up in. Ruby evaluates it
@@ -1457,11 +1506,27 @@ impl Tree {
                 false
             })
             .collect();
-        let mut edges: Vec<(bool, PlacedEdge)> = edges
+        for (module, gives) in SINGLETONS {
+            if tree.names.building().contains_key(gives) {
+                mixed
+                    .entry(module.to_string())
+                    .or_default()
+                    .push(MixedEdge {
+                        how: "include".to_string(),
+                        relation: "extend".to_string(),
+                        target: Target {
+                            name: gives.to_string(),
+                            nesting: Vec::new(),
+                        },
+                    });
+            }
+        }
+        let mut edges: Vec<(runtime::Runs, PlacedEdge)> = edges
             .into_iter()
             .filter(|edge| edge.relation != "load_hooks")
             .flat_map(|edge| {
-                let runtime = edge.owner.first().is_some_and(|s| runtime::is_runtime(s));
+                let runs = edge.owner.first().map(|s| runtime::runs(s));
+                let runs = runs.unwrap_or(runtime::Runs::InBody);
                 let hook = edge.owner.first().and_then(|s| runtime::hook_name(s));
                 let owners: Vec<(String, Vec<String>)> = match hook {
                     // Both the hook's classes and the module are read where
@@ -1495,14 +1560,15 @@ impl Tree {
                         },
                         path: edge.path.clone(),
                     };
-                    (runtime, placed)
+                    (runs, placed)
                 })
             })
             .collect();
         // A mixin sent to a class, or run by its hook, runs after the class
-        // body that defines it, whichever file sorts first — and the order of
-        // a class's mixins is the order of its ancestors.
-        edges.sort_by_key(|(runtime, _)| *runtime);
+        // body that defines it, whichever file sorts first, and one in a block
+        // Rails runs at boot after those — and the order of a class's mixins
+        // is the order of its ancestors.
+        edges.sort_by_key(|(runs, _)| *runs);
         let edges: Vec<PlacedEdge> = edges.into_iter().map(|(_, edge)| edge).collect();
 
         // A name declared with two different superclasses is two classes in
@@ -2013,19 +2079,15 @@ impl Tree {
         LINEARIZING.with_borrow(|frames| frames.iter().any(|frame| frame.tree == self.id))
     }
 
-    /// Ruby's linearization, and the one place where prepend and include are
-    /// genuinely not symmetrical.
+    /// Ruby's linearization, as `include_modules_at` in its `class.c` builds
+    /// it: each module of the mixed-in chain goes in after the one before it,
+    /// and one already there stays put and moves the insertion point past it.
     ///
-    /// * **includes dedup, first-wins**: a module already reachable through a
-    ///   prepend, an earlier include, or the superclass chain is dropped from
-    ///   the new include, keeping its original deeper position.
-    /// * **prepends re-order, last-wins**: an already-present module is pulled
-    ///   out and re-inserted at the front — unless the whole prepend would be a
-    ///   no-op, in which case it is skipped so existing order survives.
-    ///
-    /// The asymmetry is real Ruby, not an artifact: `prepend A; include A` puts
-    /// `A` once in front, while `include A; prepend A` puts it in *both* places.
-    /// A single "seen" set gets that wrong and looks right on every simple case.
+    /// An include looks for a module in the whole chain, superclass's and
+    /// prepends included; a prepend only among the prepends. So `prepend A;
+    /// include A` puts `A` once in front, while `include A; prepend A` puts it
+    /// in *both* places. A single "seen" set gets that wrong and looks right
+    /// on every simple case.
     ///
     /// Works on the innermost frame's lists, which are what a lookup that
     /// comes back to this name sees as its chain so far.
@@ -2071,42 +2133,38 @@ impl Tree {
         };
         self.innermost(|frame| frame.parent = parent);
 
-        let mut mixins = entry.map(EntryRef::mixins).unwrap_or_default();
-        for (how, kind) in [
-            (crate::core::Relation::Include, MixinKind::Include),
-            (crate::core::Relation::Prepend, MixinKind::Prepend),
-        ] {
-            let made = self.macro_mixins_of(fqn, how);
-            mixins.extend(made.into_iter().map(|target| (kind, target)));
-        }
-        for (kind, target) in mixins {
-            let mut ids = self.chain_of(&target, out);
-            self.innermost(|frame| match kind {
-                MixinKind::Prepend => {
-                    let prepends = &mut frame.prepends;
-                    // Last wins: an existing entry is pulled out and re-inserted
-                    // at the front — unless the whole prepend is a no-op, when
-                    // skipping it preserves the order already established.
-                    if ids.iter().any(|id| !prepends.contains(id)) {
-                        prepends.retain(|id| !ids.contains(id));
-                        for id in ids.into_iter().rev() {
-                            prepends.insert(0, id);
-                        }
+        // A concern leaves the concerns it includes to whoever includes it.
+        let applies = !self.is_concern(fqn);
+        for (kind, target) in self.mixins_of(fqn) {
+            let Some(module) = self.mixed_module(&target, out) else {
+                continue;
+            };
+            let mut steps = Vec::new();
+            if applies && self.is_concern(&module) {
+                let mut met = HashSet::from([fqn.to_string()]);
+                self.concern_steps(&module, &mut met, &mut steps, out);
+            } else {
+                steps.push((module, None));
+            }
+            for (module, own) in steps {
+                // Concern asks `base < self` first, so a second is a no-op.
+                let there = |frame: &mut Frame| {
+                    [&frame.prepends, &frame.includes, &frame.parent]
+                        .iter()
+                        .any(|list| list.iter().any(|id| id.as_str() == module))
+                };
+                let ids = match own {
+                    Some(_) if self.innermost(there) => continue,
+                    Some(own) => own,
+                    None => self.sub_chain(&module, out),
+                };
+                self.innermost(|frame| match kind {
+                    MixinKind::Prepend => mix_in(&mut frame.prepends, ids, &[], &[]),
+                    MixinKind::Include => {
+                        mix_in(&mut frame.includes, ids, &frame.prepends, &frame.parent)
                     }
-                }
-                MixinKind::Include => {
-                    // First wins: anything already reachable keeps its deeper
-                    // position instead of being pulled forward.
-                    ids.retain(|id| {
-                        !frame.prepends.contains(id)
-                            && !frame.includes.contains(id)
-                            && !frame.parent.contains(id)
-                    });
-                    for id in ids.into_iter().rev() {
-                        frame.includes.insert(0, id);
-                    }
-                }
-            });
+                });
+            }
         }
 
         self.innermost(|frame| {
@@ -2116,6 +2174,63 @@ impl Tree {
             chain.append(&mut frame.parent);
             chain
         })
+    }
+
+    /// What `fqn` includes and prepends, as written, oldest first; a macro's
+    /// come after what the body writes.
+    fn mixins_of(&self, fqn: &str) -> Vec<(MixinKind, Written<'_>)> {
+        let entry = self.names.get(fqn);
+        let mut mixins = entry.map(EntryRef::mixins).unwrap_or_default();
+        for (how, kind) in [
+            (crate::core::Relation::Include, MixinKind::Include),
+            (crate::core::Relation::Prepend, MixinKind::Prepend),
+        ] {
+            let made = self.macro_mixins_of(fqn, how);
+            mixins.extend(made.into_iter().map(|target| (kind, target)));
+        }
+        mixins
+    }
+
+    /// The mixins an `include` of `concern` makes, in the order they run, each
+    /// with the chain it brings: `ActiveSupport::Concern` mixes the concerns
+    /// this one includes into the base first, one `include` each, and then the
+    /// module with only its plain mixins behind it.
+    fn concern_steps(
+        &self,
+        concern: &str,
+        met: &mut HashSet<String>,
+        steps: &mut Vec<(String, Option<Vec<Fqn>>)>,
+        out: &mut Ancestry,
+    ) {
+        if !met.insert(concern.to_string()) {
+            return;
+        }
+        let (mut prepends, mut includes) = (Vec::new(), Vec::new());
+        let mut held: Vec<String> = Vec::new();
+        for (kind, target) in self.mixins_of(concern) {
+            let Some(module) = self.mixed_module(&target, out) else {
+                continue;
+            };
+            if self.is_concern(&module) {
+                match kind {
+                    // The last prepended is the first to go in.
+                    MixinKind::Prepend => held.insert(0, module),
+                    MixinKind::Include => held.push(module),
+                }
+                continue;
+            }
+            let ids = self.sub_chain(&module, out);
+            match kind {
+                MixinKind::Prepend => mix_in(&mut prepends, ids, &[], &[]),
+                MixinKind::Include => mix_in(&mut includes, ids, &prepends, &[]),
+            }
+        }
+        for module in held {
+            self.concern_steps(&module, met, steps, out);
+        }
+        prepends.push(concern.into());
+        prepends.append(&mut includes);
+        steps.push((concern.to_string(), Some(prepends)));
     }
 
     /// The frame `linearize` is working in: the last one, since every frame
@@ -2149,21 +2264,14 @@ impl Tree {
             && self.names.contains(OBJECT)
     }
 
-    /// One mixin or superclass target: its own whole chain, or nothing plus a
-    /// note that we could not see it.
-    fn chain_of(&self, target: &Written, out: &mut Ancestry) -> Vec<Fqn> {
-        match self.resolve_lexical(target.name, &target.nesting) {
-            Some(fqn) => {
-                let fqn = self.namespace_of(&fqn);
-                self.sub_chain(&fqn, out)
-            }
-            // `class Widget < ActiveRecord::Base` in a checkout with no gems
-            // indexed. The chain stops here, and the answer says so.
-            None => {
-                out.note_unresolved(target.name);
-                Vec::new()
-            }
+    /// The module a mixin names, or nothing plus a note that the index does
+    /// not hold it: the chain is short there, and the answer says so.
+    fn mixed_module(&self, target: &Written, out: &mut Ancestry) -> Option<String> {
+        let found = self.resolve_lexical(target.name, &target.nesting);
+        if found.is_none() {
+            out.note_unresolved(target.name);
         }
+        found.map(|fqn| self.namespace_of(&fqn))
     }
 
     /// The constant a superclass as written names, looked up as Ruby looks
@@ -2295,9 +2403,77 @@ impl Tree {
         self.resolve_from(written, written_nesting, None)
     }
 
-    /// The class a return type `method` declares denotes, looked up where
-    /// that type was written rather than where the method is called.
-    pub(crate) fn returned_class(&self, method: &MethodDef, written: &str) -> Option<String> {
+    /// What `X.new` makes (DEC-133): an instance of `X`, unless the class side
+    /// of `X` has a `new` of its own that says it returns something else — by a
+    /// `sig`, or by what it returns. `None` when that is nothing the index can
+    /// place, or when its paths disagree (DEC-165): `made_by_new_all` has each.
+    pub(crate) fn made_by_new(&self, class: &str) -> Option<String> {
+        match self.made_by_new_all(class).as_slice() {
+            [only] => Some(only.clone()),
+            _ => None,
+        }
+    }
+
+    /// Every class `X.new` can make: a `new` that returns `super` makes what the
+    /// next `new` up the class side makes, down to `Class#new`'s `X` (DEC-165).
+    /// Empty when a path names a class the index cannot place.
+    pub(crate) fn made_by_new_all(&self, class: &str) -> Vec<String> {
+        let mut made: Vec<String> = Vec::new();
+        let mut new = self.lookup(class, true, "new");
+        // A chain of `super`s ends at core; the bound only guards a cycle.
+        for _ in 0..8 {
+            let Some(found) = new.take() else {
+                break;
+            };
+            if corelib::is_core(&found.site.path) {
+                break;
+            }
+            let Some(written) = found.returns_for(None, false) else {
+                break;
+            };
+            let mut follows = false;
+            for part in written.split('|') {
+                if part == "super" {
+                    follows = true;
+                    continue;
+                }
+                match self.written_class(&found, part) {
+                    Some(other) if !made.contains(&other) => made.push(other),
+                    Some(_) => {}
+                    None => return Vec::new(),
+                }
+            }
+            if !follows {
+                return made;
+            }
+            new = self.after_on_class_side(class, &found, "new");
+        }
+        if !made.iter().any(|m| m == class) {
+            made.insert(0, class.to_string());
+        }
+        made
+    }
+
+    /// The class `method` returns when it declares `returns` and is called on
+    /// `on`, a class and whether its class side: `instance` is that class, as its
+    /// `new` makes it (DEC-897).
+    pub(crate) fn returned_on(
+        &self,
+        on: (&str, bool),
+        method: &MethodDef,
+        returns: &str,
+    ) -> Option<String> {
+        match (returns, on) {
+            (crate::core::INSTANCE, (class, true)) => self.made_by_new(class),
+            (crate::core::INSTANCE, _) => None,
+            _ => self.written_class(method, returns),
+        }
+    }
+
+    /// The class a type written on `method` names, looked up where it was
+    /// written rather than where the method is called. What a method
+    /// *returns* is `returned_on`'s, which a type may leave to the receiver.
+    pub(crate) fn written_class(&self, method: &MethodDef, written: &str) -> Option<String> {
         // Rails finds an association's class from the model's name
         // (`compute_type`), so `class Admin::Post` still sees `Admin::User`.
         let nesting = if matches!(
@@ -2975,6 +3151,29 @@ end
         );
     }
 
+    /// A module already there moves where the rest of its chain goes in.
+    #[test]
+    fn a_module_goes_in_behind_the_one_it_prepends() {
+        let chains = |mixins: &str| {
+            let tree = one(&format!(
+                "module A\nend\nmodule B\n  prepend A\nend\nmodule X\nend\n\
+                 class C\n  {mixins}\nend\n"
+            ));
+            chain(&tree, "C")
+        };
+        // What Ruby 3.4 answers for each.
+        assert_eq!(chains("include A; include B"), ["C", "A", "B"]);
+        assert_eq!(
+            chains("include A; include X; include B"),
+            ["C", "X", "A", "B"]
+        );
+        assert_eq!(
+            chains("prepend A; prepend X; prepend B"),
+            ["X", "A", "B", "C"]
+        );
+        assert_eq!(chains("prepend A; prepend X; prepend A"), ["X", "A", "C"]);
+    }
+
     #[test]
     fn prepend_and_include_of_the_same_module_are_not_symmetrical() {
         // The case a single "seen" set gets wrong while looking right
@@ -3487,9 +3686,13 @@ impl Tree {
             );
         // An alias bound to a body in its file answers with that body: it is
         // the code that runs, and a later `def` of the name does not move it.
-        let bound = row
-            .target_pos
-            .filter(|_| matches!(row.via.as_deref(), Some("alias") | Some("alias_method")));
+        // So does `module_function :x`.
+        let bound = row.target_pos.filter(|_| {
+            matches!(
+                row.via.as_deref(),
+                Some("alias" | "alias_method" | "module_function")
+            )
+        });
         let forwards_to = row.target.clone().filter(|_| {
             matches!(
                 row.via.as_deref(),
@@ -3695,85 +3898,87 @@ impl Tree {
     }
 
     fn class_side(&self, fqn: &str, as_self: bool) -> Vec<(Fqn, bool)> {
-        let mut chain = Vec::new();
-        let mut seen = HashSet::new();
-        for class in self.superclass_chain(fqn) {
-            let entry = self.names.get(&class);
-            // The last prepended runs first, ahead of the class's own.
-            let prepends = entry.map(EntryRef::singleton_prepends).unwrap_or_default();
-            for target in prepends.iter().rev() {
-                let Some(module) = self.resolve_lexical(target.name, &target.nesting) else {
-                    continue;
-                };
-                for ancestor in &self.ancestors(&self.namespace_of(&module)).chain {
-                    if seen.insert((ancestor.clone(), false)) {
-                        chain.push((ancestor.clone(), false));
-                    }
-                }
-            }
-            let own = Fqn::from(class.as_str());
-            if seen.insert((own.clone(), true)) {
-                chain.push((own, true));
-            }
-            // Ruby's `extend` puts the module ahead of what the class
-            // extended before, and ActiveSupport::Concern extends a module's
-            // nested `ClassMethods` into whatever includes it, when the
-            // include runs: of the two, the later written comes first.
-            // That is a *tree* fact — the module and the class that includes
-            // it are different blobs — and it is how most Rails class
-            // methods come to exist. Not into a concern: it defers its own
-            // and its dependencies' to its includer (DEC-105).
-            let concerns = as_self || !self.is_concern(&class);
-            let ancestry = concerns.then(|| self.ancestors(&class));
-            let (mixins, mut extends) = self.mixed_in(&class);
-            extends.sort_by_key(|(after, _)| *after);
-            let mut extends = extends.into_iter().peekable();
-            let mut reached = HashSet::from([class.clone()]);
-            let mut extended = Vec::new();
-            for (at, target) in mixins.iter().enumerate() {
-                while let Some((_, target)) = extends.next_if(|(after, _)| *after as usize <= at) {
-                    extended.extend(self.extended_module(&class, &target));
-                }
-                if let Some(ancestry) = &ancestry {
-                    self.class_methods_through(
-                        target,
-                        &ancestry.chain,
-                        &mut reached,
-                        &mut extended,
-                    );
-                }
-            }
-            for (_, target) in extends {
-                extended.extend(self.extended_module(&class, &target));
-            }
-            if concerns {
-                extended.extend(self.concern_class_methods(&class));
-            }
-            for module in extended.iter().rev() {
-                for ancestor in &self.ancestors(module).chain {
-                    if seen.insert((ancestor.clone(), false)) {
-                        chain.push((ancestor.clone(), false));
-                    }
-                }
-            }
-        }
-
+        let instances = |module: &str| -> Vec<(Fqn, bool)> {
+            let ancestry = self.ancestors(module);
+            ancestry.chain.iter().map(|a| (a.clone(), false)).collect()
+        };
+        let mut classes = self.superclass_chain(fqn);
         // `Foo.singleton_class.ancestors` does not stop at the superclass
         // walk: it continues into Class, Module, Object, Kernel, BasicObject as
         // ordinary instance methods. That tail is how `Foo.new` finds
         // `Class#new` and a class body's `prepend` finds `Module#prepend`.
-        let tail = match self.kind_of(fqn) {
-            Some("class") => "Class",
-            // A module has no singleton superclass chain of its own.
-            Some("module") => "Module",
-            _ => return chain,
-        };
-        for ancestor in &self.ancestors(tail).chain {
-            if seen.insert((ancestor.clone(), false)) {
-                chain.push((ancestor.clone(), false));
+        let mut chain = match self.kind_of(fqn) {
+            Some("class") => {
+                let root = classes.last().expect("a class is in its own chain");
+                if self.inherits_object(root, self.names.get(root)) {
+                    classes.push(OBJECT.to_string());
+                }
+                instances("Class")
             }
+            // A module has no singleton superclass chain of its own.
+            Some("module") => instances("Module"),
+            _ => Vec::new(),
+        };
+        // A class's side goes ahead of its superclass's, and an `extend` of
+        // what that has already is a no-op, as an `include` is (`linearize`).
+        for class in classes.iter().rev() {
+            let parent = chain;
+            let mut prepends = Vec::new();
+            let prepended = self.names.get(class).map(EntryRef::singleton_prepends);
+            for target in prepended.unwrap_or_default() {
+                if let Some(module) = self.resolve_lexical(target.name, &target.nesting) {
+                    mix_in(
+                        &mut prepends,
+                        instances(&self.namespace_of(&module)),
+                        &[],
+                        &[],
+                    );
+                }
+            }
+            let mut extends = Vec::new();
+            for module in self.extends_of(class, as_self) {
+                mix_in(&mut extends, instances(&module), &prepends, &parent);
+            }
+            chain = prepends;
+            chain.push((Fqn::from(class.as_str()), true));
+            chain.extend(extends);
+            chain.extend(parent);
         }
         chain
+    }
+
+    /// The modules `class` is extended with, oldest first.
+    ///
+    /// Ruby's `extend` puts the module ahead of what the class extended
+    /// before, and ActiveSupport::Concern extends a module's nested
+    /// `ClassMethods` into whatever includes it, when the include runs: of the
+    /// two, the later written comes first. That is a *tree* fact — the module
+    /// and the class that includes it are different blobs — and it is how most
+    /// Rails class methods come to exist. Not into a concern: it defers its
+    /// own and its dependencies' to its includer (DEC-105).
+    fn extends_of(&self, class: &str, as_self: bool) -> Vec<String> {
+        let concerns = as_self || !self.is_concern(class);
+        let ancestry = concerns.then(|| self.ancestors(class));
+        let (mixins, mut extends) = self.mixed_in(class);
+        extends.sort_by_key(|(after, _)| *after);
+        let mut extends = extends.into_iter().peekable();
+        let mut reached = HashSet::from([class.to_string()]);
+        let mut extended = Vec::new();
+        for (at, target) in mixins.iter().enumerate() {
+            while let Some((_, target)) = extends.next_if(|(after, _)| *after as usize <= at) {
+                extended.extend(self.extended_module(class, &target));
+            }
+            if let Some(ancestry) = &ancestry {
+                self.class_methods_through(target, &ancestry.chain, &mut reached, &mut extended);
+            }
+        }
+        for (_, target) in extends {
+            extended.extend(self.extended_module(class, &target));
+        }
+        if concerns {
+            extended.extend(self.concern_class_methods(class));
+        }
+        extended
     }
 
     /// What `class` mixes in, in source order: its includes and prepends,
@@ -3908,39 +4113,49 @@ impl Tree {
     /// chain that defines the name. Ruby's own rule, so within the indexed set
     /// this is exact rather than a guess.
     pub(crate) fn lookup(&self, fqn: &str, singleton: bool, name: &str) -> Option<MethodDef> {
-        self.lookup_along(fqn, singleton, name, false)
+        self.lookup_loaded(fqn, singleton, name, false, Loaded::App)
     }
 
     /// `lookup` for a call on `self` written in `fqn`'s body (DEC-105).
     pub(crate) fn lookup_self(&self, fqn: &str, singleton: bool, name: &str) -> Option<MethodDef> {
-        self.lookup_along(fqn, singleton, name, true)
+        self.lookup_loaded(fqn, singleton, name, true, Loaded::App)
     }
 
-    fn lookup_along(
+    /// `lookup`, or `lookup_self`, with what is `loaded`.
+    pub(crate) fn lookup_loaded(
         &self,
         fqn: &str,
         singleton: bool,
         name: &str,
         as_self: bool,
+        loaded: Loaded,
     ) -> Option<MethodDef> {
         let defs = self.ensure(name);
-        self.landing(fqn, singleton, name, as_self)
+        self.landing(fqn, singleton, name, as_self, loaded)
             .map(|landing| land(&defs, &landing))
     }
 
-    fn landing(&self, fqn: &str, singleton: bool, name: &str, as_self: bool) -> Option<Landing> {
+    fn landing(
+        &self,
+        fqn: &str,
+        singleton: bool,
+        name: &str,
+        as_self: bool,
+        loaded: Loaded,
+    ) -> Option<Landing> {
         let defs = self.ensure(name);
-        let key = (
-            fqn.to_string(),
+        let key = LookupKey {
+            fqn: fqn.to_string(),
             singleton,
-            name.to_string(),
+            name: name.to_string(),
             as_self,
-            self.placing(),
-        );
+            loaded,
+            placing: self.placing(),
+        };
         if let Some(found) = self.lookups.get(&key) {
             return found;
         }
-        let found = self.look_along(&defs, fqn, singleton, name, as_self);
+        let found = self.look_along(&defs, fqn, singleton, name, as_self, loaded);
         self.lookups.publish(key, found)
     }
 
@@ -3951,6 +4166,7 @@ impl Tree {
         singleton: bool,
         name: &str,
         as_self: bool,
+        loaded: Loaded,
     ) -> Option<Landing> {
         // A split name asked about as itself runs whichever variant is loaded,
         // so it has an answer only when every variant gives the same one.
@@ -3958,7 +4174,7 @@ impl Tree {
         if !variants.is_empty() {
             let found: Vec<Option<Landing>> = variants
                 .iter()
-                .map(|variant| self.landing(variant, singleton, name, as_self))
+                .map(|variant| self.landing(variant, singleton, name, as_self, loaded))
                 .collect();
             let first = found.first()?.as_ref()?;
             let site = &defs.at(first).site;
@@ -3971,6 +4187,64 @@ impl Tree {
             return agree.then(|| first.clone());
         }
         let chain = self.chain_for(fqn, singleton, as_self);
+        let found = self.loaded_in_chain(defs, &chain, 0, fqn, loaded);
+        found.or_else(|| self.made_along(&chain, name))
+    }
+
+    /// What a call written in `path` runs with.
+    pub(crate) fn loaded_for(&self, path: &str) -> Loaded {
+        match self.in_tests(path) {
+            true => Loaded::Tests,
+            false => Loaded::App,
+        }
+    }
+
+    /// `best_in_chain` over what is `loaded`. The app runs without its tests:
+    /// a helper they mix in over a method, or a class they reopen, is not
+    /// what its calls reach (DEC-896). A class only the tests define has
+    /// nothing but theirs.
+    fn loaded_in_chain(
+        &self,
+        defs: &Defs,
+        chain: &Chain,
+        from: usize,
+        fqn: &str,
+        loaded: Loaded,
+    ) -> Option<Landing> {
+        let found = self.best_in_chain(defs, chain, from, &|_| true)?;
+        if loaded == Loaded::App
+            && self.is_test(&defs.at(&found).site)
+            && self.sites(fqn).iter().any(|site| !self.is_test(site))
+            && let Some(own) = self.best_in_chain(defs, chain, from, &|m| !self.is_test(&m.site))
+        {
+            return Some(own);
+        }
+        Some(found)
+    }
+
+    /// Is this definition in one of the checkout's test directories?
+    pub(crate) fn is_test(&self, site: &Site) -> bool {
+        self.in_tests(&site.path)
+    }
+
+    /// Is this file, as a site or relative to the checkout, in one of the
+    /// checkout's test directories?
+    fn in_tests(&self, path: &str) -> bool {
+        let relative = path
+            .strip_prefix(&self.root)
+            .map_or(path, |rest| rest.trim_start_matches('/'));
+        crate::core::paths::in_tests(relative) && self.in_checkout(&self.site_path(relative))
+    }
+
+    /// The first definition of `name` along `chain` from `from` on that
+    /// `wanted` accepts.
+    fn best_in_chain(
+        &self,
+        defs: &Defs,
+        chain: &Chain,
+        from: usize,
+        wanted: &dyn Fn(&MethodDef) -> bool,
+    ) -> Option<Landing> {
         // Ruby's ancestor order, but real source wins the whole chain before a
         // declaration wins any of it.
         //
@@ -3984,9 +4258,8 @@ impl Tree {
         // now loses to a real definition further down the chain. Measured, the
         // shadow case dominates that one, and residue candidates still
         // disclose the alternative.
-        self.first_in_chain(defs, &chain, 0, true)
-            .or_else(|| self.first_in_chain(defs, &chain, 0, false))
-            .or_else(|| self.made_along(&chain, name))
+        self.first_in_chain(defs, chain, from, &|m| !m.site.is_rbi() && wanted(m))
+            .or_else(|| self.first_in_chain(defs, chain, from, wanted))
     }
 
     /// The method `fqn` has by `name` as its owner: its own definition, or
@@ -3999,8 +4272,7 @@ impl Tree {
             return self.lookup(fqn, singleton, name);
         };
         let defs = self.ensure(name);
-        self.first_in_chain(&defs, &chain, at, true)
-            .or_else(|| self.first_in_chain(&defs, &chain, at, false))
+        self.loaded_in_chain(&defs, &chain, at, fqn, Loaded::App)
             .map(|landing| land(&defs, &landing))
     }
 
@@ -4024,8 +4296,7 @@ impl Tree {
             .iter()
             .position(|(o, s)| o == owner && s == singleton)?;
         Some(
-            self.first_in_chain(&defs, &chain, at + 1, true)
-                .or_else(|| self.first_in_chain(&defs, &chain, at + 1, false))
+            self.best_in_chain(&defs, &chain, at + 1, &|_| true)
                 .map(|landing| land(&defs, &landing)),
         )
     }
@@ -4043,19 +4314,16 @@ impl Tree {
         let at = chain
             .iter()
             .position(|(o, s)| o == found.owner && s == found.singleton)?;
-        self.first_in_chain(&defs, &chain, at + 1, true)
-            .or_else(|| self.first_in_chain(&defs, &chain, at + 1, false))
+        self.best_in_chain(&defs, &chain, at + 1, &|_| true)
             .map(|landing| land(&defs, &landing))
     }
 
-    /// The first definition of `name` along `chain` from `from` on;
-    /// `real_only` skips `.rbi` declarations entirely.
     fn first_in_chain(
         &self,
         defs: &Defs,
         chain: &Chain,
         from: usize,
-        real_only: bool,
+        wanted: &dyn Fn(&MethodDef) -> bool,
     ) -> Option<Landing> {
         let owners = &defs.by_owner;
         if owners.is_empty() {
@@ -4078,7 +4346,7 @@ impl Tree {
             let hits = &sides[usize::from(owner_singleton)];
             let usable = |i: &&usize| {
                 let method = &methods[**i];
-                method.is_definition() && !(real_only && method.site.is_rbi())
+                method.is_definition() && wanted(method)
             };
             let in_module = |i: &&usize| !owner_singleton && into_generated_module(&methods[**i]);
             // The last written wins, as the last loaded does, unless it is
@@ -4224,11 +4492,14 @@ impl Tree {
     }
 
     fn vote_on_return(&self, name: &str, argc: Option<u32>, block: bool) -> Option<AgreedReturn> {
-        let returned = |method: &MethodDef| match method.returns_for(argc, block) {
-            Some(returns) => self.returned_class(method, returns),
-            None => self
-                .declared_returns(method, argc, block)
-                .and_then(|(declarer, returns)| self.returned_class(&declarer, &returns)),
+        let returned = |method: &MethodDef| {
+            let on = (method.owner.as_str(), method.singleton);
+            match method.returns_for(argc, block) {
+                Some(returns) => self.returned_on(on, method, returns),
+                None => self
+                    .declared_returns(method, argc, block)
+                    .and_then(|(declarer, returns)| self.returned_on(on, &declarer, &returns)),
+            }
         };
         let named = self.named(name);
         let (singletons, instances): (Vec<_>, Vec<_>) = named.iter().partition(|m| m.singleton);
@@ -5211,10 +5482,8 @@ fn profile_asked(value: Option<&std::ffi::OsStr>) -> bool {
 
 /// Where a tree build spent its time, when anyone asked.
 ///
-/// `--profile` has reported the *index* since session 3; a query's own cost was
-/// invisible, and the cold start is now the thing being worked on. Enabled by
-/// `TREKR_PROFILE=1` or the `--profile` flag, and silent otherwise so the
-/// timing itself costs nothing to leave in.
+/// Enabled by `TREKR_PROFILE=1` or the `--profile` flag, and silent otherwise,
+/// so the timing itself costs nothing to leave in.
 #[derive(Default)]
 struct Phases {
     marks: Vec<(&'static str, std::time::Duration)>,

@@ -605,8 +605,9 @@ pub(super) fn index_free(why: &str) -> bool {
 }
 
 /// A call answer short of certain is counted `uncertain`, with its reason
-/// noted for the miss log — the same rule for definition and hover.
-fn note_uncertain(answer: &crate::resolve::MethodAnswer) {
+/// noted for the miss log — the same rule for definition, hover and
+/// signature help.
+pub(super) fn note_uncertain(answer: &crate::resolve::MethodAnswer) {
     use crate::tree::Status;
     if answer.status == Status::Resolved && answer.confidence >= crate::usage::LOW_CONFIDENCE {
         return;
@@ -1852,11 +1853,85 @@ fn hover_call(
     facts: &crate::core::Facts,
     call: &crate::core::Call,
 ) -> anyhow::Result<Card> {
+    let root = &located.root;
+    let landed = match landed(session, located, facts, call, note_uncertain)? {
+        Ok(landed) => landed,
+        Err(words) => {
+            return Ok(Card {
+                caveat: Some(words),
+                ..Card::default()
+            });
+        }
+    };
+    let described = landed.describe(session, root);
+    let fallback = || {
+        doc::method_name(
+            landed.owner.as_deref(),
+            landed.singleton.unwrap_or(false),
+            &landed.name,
+        )
+    };
+    let line = described.as_ref().map_or(landed.site.line, |d| d.line);
+    let location = declared_location(
+        session,
+        root,
+        &landed.site.path,
+        line,
+        &landed.name,
+        landed.defined_via.as_deref(),
+    );
+    let (code, doc) = match described {
+        Some(d) => (d.signature, d.doc),
+        None => (fallback(), None),
+    };
+    Ok(Card {
+        code: Some(code),
+        caveat: landed.caveat,
+        doc,
+        location: Some(location),
+        schema: None,
+    })
+}
+
+/// The definition a call goes to, as far as the resolver stands behind one.
+pub(super) struct Landed {
+    pub(super) site: crate::tree::Site,
+    /// `initialize` for the `X.new` that runs it.
+    pub(super) name: String,
+    pub(super) owner: Option<String>,
+    pub(super) singleton: Option<bool>,
+    defined_via: Option<String>,
+    /// Why it may be another, in words.
+    pub(super) caveat: Option<String>,
+}
+
+impl Landed {
+    pub(super) fn describe(&self, session: &mut Session, root: &Path) -> Option<Described> {
+        describe(
+            session,
+            root,
+            &self.site,
+            &self.name,
+            self.owner.as_deref(),
+            self.singleton,
+        )
+    }
+}
+
+/// Where a call lands, or a residue in words. `note` sees the answer: how
+/// sure it is, is the request's own outcome only where it is what was asked.
+pub(super) fn landed(
+    session: &mut Session,
+    located: &Located,
+    facts: &crate::core::Facts,
+    call: &crate::core::Call,
+    note: fn(&crate::resolve::MethodAnswer),
+) -> anyhow::Result<Result<Landed, String>> {
     use crate::tree::Status;
     let root = &located.root;
+    let answer = method_answer(session, located, facts, call)?;
+    note(&answer);
     let tree = session.tree(root)?;
-    let answer = crate::resolve::method_at(tree, facts, call, &located.relative);
-    note_uncertain(&answer);
     // An `X.new` lands on the `initialize` it runs (DEC-541): that is the
     // method to describe, not an `X#new` no class defines.
     let (name, _) = crate::resolve::asked_at(tree, call, &answer);
@@ -1868,15 +1943,15 @@ fn hover_call(
         Status::Residue => None,
     };
     let Some(crate::resolve::MethodSite { site, method }) = site else {
-        return Ok(Card {
-            caveat: Some(residue_words(&answer, name, &named)),
-            ..Card::default()
-        });
+        return Ok(Err(residue_words(&answer, name, &named)));
     };
     let singleton = method
         .filter(|method| method.name == *name)
         .map(|method| method.singleton);
     let caveat = match answer.status {
+        _ if answer.resolved_via.as_deref() == Some("route") => {
+            answer.reason.map(|reason| format!("{reason}."))
+        }
         // Where the call really lands is the delegate; say so (DEC-211).
         _ if answer.resolved_via.as_deref() == Some("delegate") => {
             let reason = answer
@@ -1909,29 +1984,14 @@ fn hover_call(
         }),
         _ => None,
     };
-    let owner = answer.owner.clone();
-    let described = describe(session, root, &site, name, owner.as_deref(), singleton);
-    let fallback = || doc::method_name(owner.as_deref(), singleton.unwrap_or(false), name);
-    let line = described.as_ref().map_or(site.line, |d| d.line);
-    let location = declared_location(
-        session,
-        root,
-        &site.path,
-        line,
-        name,
-        answer.defined_via.as_deref(),
-    );
-    let (code, doc) = match described {
-        Some(d) => (d.signature, d.doc),
-        None => (fallback(), None),
-    };
-    Ok(Card {
-        code: Some(code),
+    Ok(Ok(Landed {
+        site,
+        name: name.clone(),
+        owner: answer.owner,
+        singleton,
+        defined_via: answer.defined_via,
         caveat,
-        doc,
-        location: Some(location),
-        schema: None,
-    })
+    }))
 }
 
 /// A residue, in words: what is not known, and what it could still be.
@@ -2002,6 +2062,11 @@ pub(super) struct Described {
     pub(super) doc: Option<Doc>,
     /// Where the definition is today, which an edit since the index moved.
     pub(super) line: u32,
+    /// Its name as Ruby's docs write one: `Widget#save`.
+    pub(super) qualified: String,
+    /// The definition whose parameters a call to it fills.
+    pub(super) takes: Def,
+    pub(super) file: std::path::PathBuf,
 }
 
 /// Read the definition an index site names, from its file as it is now: the
@@ -2030,7 +2095,7 @@ pub(super) fn describe(
     };
     let def = {
         let facts = document.facts();
-        match facts
+        let def = match facts
             .defs
             .iter()
             .filter(fits)
@@ -2051,13 +2116,30 @@ pub(super) fn describe(
                 }
                 only
             }
+        };
+        // `module_function :x` is a row of its own, beside the `def` it names:
+        // that body, on the side the row is.
+        match facts.defs.iter().find(|d| {
+            def.via.as_deref() == Some("module_function")
+                && Some(d.pos) == def.target_pos
+                && d.name == def.name
+        }) {
+            Some(body) => Def {
+                singleton: def.singleton,
+                ..body.clone()
+            },
+            None => def,
         }
     };
     let text = &document.text;
+    let qualified = display_name(&def, qualified);
     Some(Described {
-        signature: doc::signature(&def, &display_name(&def, qualified), text),
+        signature: doc::signature(&def, &qualified, text),
         doc: doc::doc_above(text, def.pos.line),
         line: def.pos.line,
+        file: absolute,
+        qualified,
+        takes: def,
     })
 }
 

@@ -12,4 +12,5 @@ pub(crate) mod members;
 pub(crate) mod position;
 pub(crate) mod refs;
 pub(crate) mod require;
+pub(crate) mod routes;
 pub(crate) mod variables;

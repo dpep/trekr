@@ -93,14 +93,14 @@ They answer different questions; read them separately.
   `resolved` at 0.67: nothing contradicts `Foo`, but not everything says it.
   No confidence is low enough to turn `resolved` into `ambiguous`. A
   `residue`'s is how often its first candidate ran, on the gold sets, among
-  residues resting on the same evidence — 0.7 for a call on `self` or a name
-  with at most three definitions, 0.2 for a name many classes define on an
-  untyped receiver — and `agreement` says which.
+  residues resting on the same evidence — 0.7 for a call on the `self` of a
+  named class or a name with at most three definitions, 0.2 for a name many
+  classes define on a receiver nothing types — and `agreement` says which.
 - **`resolved_via`** — the rung that typed the receiver: `self`, `const`,
   `local:new`, `literal`, `sig`, `sig:param`, `sig:step`, `includer`,
   `rbi_dsl`, `super`, and `flow` for a variable; `view`, `sidecar` (a
   component's template, on the component), `controller`, `render` and
-  `rabl:object` in templates; `require` for a `require` string. `chain` means the receiver is a
+  `rabl:object` in templates; `route` for a route helper; `require` for a `require` string. `chain` means the receiver is a
   call whose method's return type is declared (`x.strip.downcase` with `x`
   typed); `chain:name` that its receiver was untyped, so every definition of
   that name was asked — `ambiguous` when some declare no return type. Ruby
@@ -172,6 +172,17 @@ snapped: it answers the shared group of that name. Nor is a symbol no rule
 reads as a method's name (`on: :create`, a hash key): `residue`,
 `under: symbol`.
 
+**Route helpers.** `posts_path` and `posts_url`, which Rails generates, are
+answered by the route that names them: `resolved_via: route`,
+`kind: declaration`, `defined_via` the call that draws it (`resources`,
+`get`), and `definition` the line of that call (`kind: route`), then the
+action a request to it runs, when the checkout defines one. Where several
+verbs share the name it is the first of `index`, `show`, `update`, `destroy`
+and `create` the route has. It is `resolved` where `self` is something Rails
+gives the helpers to (a controller, a view, a mailer, a request test, a file
+that includes `url_helpers`), and `ambiguous` elsewhere. A method the source
+defines by that name, which may be what runs, is the answer instead.
+
 **`require` strings.** Anywhere in the string of a `require`,
 `require_relative`, `load` or `autoload`, quotes included, `--def` answers
 the file it loads, as Go to Definition opens it: `under: require`,
@@ -188,7 +199,7 @@ its value can come from (`kind: assigned`).
 | `variable` | where the writes come from |
 | --- | --- |
 | `local`, `parameter` | flow through the method: both branches of an `if`, a loop's later write, the parameter itself |
-| `ivar`, `cvar` | the writes to that `@x` or `@@x` in this file only, and `reason` says so. The LSP also searches the class's other files and its ancestors. |
+| `ivar`, `cvar` | every write to that `@x` or `@@x` in the files of the checkout that open its class or an ancestor, `initialize`'s first. Where the class cannot be named, or the checkout is not indexed, this file's writes only, and `reason` says so. |
 
 **`super`** answers the method it runs: the next definition after the
 method's owner in the ancestors (prepends, the class, includes, the
@@ -426,8 +437,8 @@ Examples, and what the table leaves out:
 - **Generated code.** `linguist-generated`, a `generated/` directory, a
   "DO NOT EDIT" header.
 - **Runtime mixins.** Only on `unreferenced` and `test-only` rows. A module
-  mixed in from a block (a plugin's `after_initialize`) is no edge the index
-  records.
+  mixed in from a block is no edge the index records, unless Rails runs the
+  block at boot (`after_initialize`, `to_prepare`).
 
 `clear` on an `unreferenced` row means none of those was found.
 `visibility` (`public`, `protected`, `private`) says how complete the
@@ -827,7 +838,9 @@ One row per definition in the file: `name`, `kind`, `singleton`,
 `keyrest`, `block`…); `via`, the macro that made it (`attr_reader`,
 `alias_method`…); `target`, what it stands for as written (an alias's
 method, `Bar = Foo`'s `Foo`); and `sig_returns`, the class an inline Sorbet
-`sig` says it returns.
+`sig` or the method's own body says it returns: `instance` for the class it is
+called on, and in a `new`, `super` for what the next one returns, its paths
+joined by `|`.
 
 ## `--index` and `--status`
 

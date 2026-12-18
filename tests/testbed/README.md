@@ -60,6 +60,7 @@ symbols app.rb   Widget,save,Job,run
 | `variable` | `local`, `parameter`, `ivar` or `cvar`, for a variable |
 | `defined_via` | the macro that declared it, for a declaration |
 | `site` | `path:line`, matched on the path's tail |
+| `sites` | every `path:line` of the definition, in order, comma-separated |
 | `signature` | the first of `signatures` — a Sorbet stub of the method — as `site` |
 | `receiver_type` | the type the receiver was given, resolved or not |
 | `reason` | a word the residue's reason contains |

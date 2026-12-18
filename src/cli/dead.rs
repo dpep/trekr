@@ -3,7 +3,9 @@
 //! classes, modules and constants in `dead_consts`.
 
 use super::*;
+use crate::core::paths::in_tests;
 use crate::core::ruby::{BY_NAME, SENDS};
+use crate::query::routes;
 use crate::resolve::refs;
 use entry_points::EntryPoint;
 use serde::Serialize;
@@ -466,44 +468,17 @@ fn dead_name(row: &DeadRow) -> String {
 }
 
 /// Each method a route reaches, by its owner and name, with the route's
-/// file and line: a route's controller is the class its path camelizes to,
-/// matched without case or underscores (`api/v1/oauth` is `Api::V1::OAuth
-/// Controller` under an acronym inflection), and an engine's own first; its
-/// action is what that class's lookup of the name finds, which may be a
-/// superclass's (DEC-344).
+/// file and line (DEC-344).
 fn routed_actions(
     tree: &crate::tree::Tree,
     routes: &routes::Routes,
 ) -> HashMap<(String, String), routes::At> {
-    let plain = |name: &str| name.replace('_', "").to_lowercase();
-    // In name order, so of two controllers that compare alike the same one wins.
-    let mut declared = tree.declared();
-    declared.sort();
-    let controllers: HashMap<String, String> = declared
-        .into_iter()
-        .filter(|(fqn, kind)| kind == "class" && fqn.ends_with("Controller"))
-        .map(|(fqn, _)| (plain(&fqn), fqn))
-        .collect();
+    let controllers = routes::Controllers::of(tree);
     let mut routed = HashMap::new();
     for route in &routes.routes {
-        let class = route.controllers.iter().find_map(|controller| {
-            let path = format!(
-                "{}controller",
-                controller.split('/').collect::<Vec<_>>().join("::")
-            );
-            let engine = route
-                .engine
-                .as_ref()
-                .map(|engine| format!("{engine}::{path}"));
-            engine
-                .iter()
-                .chain(std::iter::once(&path))
-                .find_map(|name| controllers.get(&plain(name)))
-        });
-        let Some(class) = class else {
-            continue;
-        };
-        let Some(method) = tree.lookup(class, false, &route.action) else {
+        let engine = route.engine.as_deref();
+        let Some(method) = controllers.action(tree, &route.controllers, engine, &route.action)
+        else {
             continue;
         };
         routed
@@ -738,8 +713,7 @@ fn dead_in(
     // More written calls than this and a name is plainly used — unless the
     // tests write every one, when it may be test-only (DEC-652).
     const PLAINLY_USED: i64 = 8;
-    let written_calls =
-        store.written_calls(&root_str, &names, PLAINLY_USED + 1, &dead_consts::in_tests)?;
+    let written_calls = store.written_calls(&root_str, &names, PLAINLY_USED + 1, &in_tests)?;
     let relative = |file: &str| {
         Path::new(file)
             .strip_prefix(root)
@@ -946,8 +920,8 @@ fn dead_in(
         // A Ruby script the index does not read (`exe/tool`) writing its
         // name is untyped, as a view's word is: a caveat below, not a way in.
         let tests_only = !ways_in.is_empty()
-            && ways_in.iter().all(|r| dead_consts::in_tests(&r.path))
-            && !dead_consts::in_tests(&relative(file));
+            && ways_in.iter().all(|r| in_tests(&r.path))
+            && !in_tests(&relative(file));
         let seen = live.tier.map(DeadTier::from);
         // A name plainly used by its count was searched only in case the
         // tests are all that use it: any other answer stays as the count had it.
@@ -1435,10 +1409,7 @@ fn dead_in(
                 symbol_refs: live.by_symbol,
                 super_refs: live.by_super,
                 super_from: live.super_from,
-                test_refs: ways_in
-                    .iter()
-                    .filter(|r| dead_consts::in_tests(&r.path))
-                    .count(),
+                test_refs: ways_in.iter().filter(|r| in_tests(&r.path)).count(),
                 mentions_by_name: written,
                 overrides,
                 overridden_by: shadowing,
@@ -1963,8 +1934,8 @@ struct Unread {
 }
 
 /// A module's method whose name is called on a typed receiver that has no
-/// such method: a module mixed into that class at runtime — in a block, a
-/// hook, a plugin's `after_initialize` — is no edge the index records
+/// such method: a module mixed into that class at runtime — in a method, or a
+/// block Rails does not run at boot — is no edge the index records
 /// (DEC-097), and would supply it (DEC-661). The first such call, named.
 fn mixed_in_at_runtime(
     tree: &Tree,

@@ -1,0 +1,9 @@
+# `ActiveSupport::Concern` mixes the concerns a concern includes into the class
+# one at a time, ahead of the concern; taken as one chain, a module the class
+# had already dragged them behind it. A plain module does bring one chain, and a
+# concern the superclass has is not mixed in again (DEC-899).
+ancestors Post Post,Trackable,Auditable,Naming
+ancestors Page Page,Plain,Naming,Auditable
+ancestors Draft Draft,Post,Trackable,Auditable,Naming
+def app/post.rb:27:14 status=resolved owner=Auditable
+ancestors Stack Both,First,Second,Stack

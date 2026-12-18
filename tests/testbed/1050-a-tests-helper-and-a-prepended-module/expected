@@ -1,0 +1,8 @@
+# The app's view of a class (DEC-896) was lost where something was prepended
+# to it: every call to `save` was ruled out as the spec helper's.
+refs Widget#save confirmed=2 possible=0 excluded=0 resolves_to=Base#save
+refs Stub#save confirmed=2
+# A call a spec's helper makes is asked of its includers with the tests loaded.
+def spec/support/stub.rb:7:15 owner=Visits
+def lib/app.rb:11:12 status=resolved owner=Base
+def spec/widget_spec.rb:1:12 status=resolved owner=Stub
