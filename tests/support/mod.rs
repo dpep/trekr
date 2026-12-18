@@ -200,3 +200,29 @@ pub const PROBE_WAIT_MS: &str = "60000";
 /// enough for that git to start under load (at 300 ms the query gave up
 /// before the wrapper ran), far short of the block.
 pub const SHORT_PROBE_WAIT_MS: &str = "5000";
+
+/// A panic is never an answer: fail on it, saying where, rather than read
+/// its empty stdout as one that found nothing.
+pub fn no_panic(command: &Command, out: &std::process::Output) {
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let args: Vec<_> = command.get_args().map(|a| a.to_string_lossy()).collect();
+    assert!(
+        out.status.code() != Some(101) && !stderr.contains("panicked at"),
+        "{} {} panicked:\n{stderr}",
+        command.get_program().to_string_lossy(),
+        args.join(" ")
+    );
+}
+
+/// `Command::output`, failing the test when what ran panicked.
+pub trait Checked {
+    fn checked(&mut self) -> std::io::Result<std::process::Output>;
+}
+
+impl Checked for Command {
+    fn checked(&mut self) -> std::io::Result<std::process::Output> {
+        let out = self.output()?;
+        no_panic(self, &out);
+        Ok(out)
+    }
+}

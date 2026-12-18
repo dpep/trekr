@@ -14,7 +14,7 @@ use std::process::{Command, Output};
 
 mod support;
 
-use support::{commit_all, fixture_home, git, git_only, ruby_scratch};
+use support::{Checked, commit_all, fixture_home, git, git_only, ruby_scratch};
 
 /// A git repo holding one fixture-sized Ruby file.
 fn repo(dir: &Path) {
@@ -34,7 +34,7 @@ fn trekr(db: &Path, cwd: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(cwd)
         .env("TREKR_DB", db)
-        .output()
+        .checked()
         .expect("run trekr")
 }
 
@@ -585,7 +585,7 @@ fn trekr_env(db: &Path, cwd: &Path, args: &[&str], vars: &[(&str, &str)]) -> Out
     for (key, value) in vars {
         command.env(key, value);
     }
-    command.output().expect("run trekr")
+    command.checked().expect("run trekr")
 }
 
 #[test]
@@ -5079,7 +5079,7 @@ fn an_index_prepares_the_tree() {
         .current_dir(&dir)
         .env("TREKR_DB", &db)
         .env("TREKR_BACKGROUND", "1")
-        .output()
+        .checked()
         .unwrap();
     assert!(background.status.success());
     assert_eq!(files(), 1);
@@ -5088,7 +5088,7 @@ fn an_index_prepares_the_tree() {
         .current_dir(&dir)
         .env("TREKR_DB", &db)
         .env("TREKR_PROFILE", "1")
-        .output()
+        .checked()
         .unwrap();
     let profile = String::from_utf8_lossy(&profiled.stderr);
     assert!(
@@ -5355,7 +5355,7 @@ fn a_cleanup_that_cannot_open_its_store_logs_why() {
         .arg(&bogus)
         .env("TREKR_DB", &db)
         .env("TREKR_LOG", &log)
-        .output()
+        .checked()
         .unwrap();
     assert!(ran.status.success(), "{ran:?}");
     let said = fs::read_to_string(&log).unwrap_or_default();
@@ -6012,7 +6012,7 @@ fn an_index_that_outwaits_the_lock_says_it_is_incomplete() {
         .current_dir(&dir)
         .env("TREKR_DB", &db)
         .env("TREKR_TEST_WRITER_WAIT_MS", "1500")
-        .output()
+        .checked()
         .unwrap();
     holder.execute_batch("ROLLBACK").unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -6027,7 +6027,7 @@ fn an_index_that_outwaits_the_lock_says_it_is_incomplete() {
         .args(["--index", "--no-gems"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
     assert!(text.status.success(), "the lock is free again");
     let _ = fs::remove_dir_all(&dir);
@@ -6043,7 +6043,7 @@ fn an_index_outwaited_by_a_live_writer_leaves_its_mark_running() {
         .current_dir(&dir)
         .env("TREKR_DB", &db)
         .env("TREKR_TEST_WRITER_WAIT_MS", "1500")
-        .output()
+        .checked()
         .unwrap();
     holder.execute_batch("ROLLBACK").unwrap();
     let answer = json(&out);

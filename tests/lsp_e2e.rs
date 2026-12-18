@@ -15,7 +15,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 mod support;
 
-use support::{commit_all, fixture_home, git, ruby_scratch};
+use support::{Checked, commit_all, fixture_home, git, ruby_scratch};
 
 /// `program`, run as `support::neutral` says, on the fixture's Ruby.
 fn isolated(program: &str) -> Command {
@@ -29,7 +29,7 @@ fn usage_rows(db: &Path) -> Vec<serde_json::Value> {
     let out = trekr()
         .args(["--usage", "--json"])
         .env("TREKR_DB", db)
-        .output()
+        .checked()
         .unwrap();
     serde_json::from_slice::<serde_json::Value>(&out.stdout)
         .expect("--usage --json is an array")
@@ -117,7 +117,22 @@ impl Session {
         stdin.flush().unwrap();
     }
 
+    /// The answer to a request, which must not be an error: a test that
+    /// reads `result` would take one for `null`, "nothing here".
     fn request(&mut self, method: &str, params: serde_json::Value) -> serde_json::Value {
+        let answer = self.answer(method, params);
+        assert!(answer.get("error").is_none(), "{method}: {answer}");
+        answer
+    }
+
+    /// The answer to a request that must be an error.
+    fn request_error(&mut self, method: &str, params: serde_json::Value) -> serde_json::Value {
+        let answer = self.answer(method, params);
+        assert!(answer.get("error").is_some(), "{method}: {answer}");
+        answer
+    }
+
+    fn answer(&mut self, method: &str, params: serde_json::Value) -> serde_json::Value {
         self.next_id += 1;
         let id = self.next_id;
         self.send(serde_json::json!({
@@ -285,7 +300,7 @@ fn go_to_definition_answers_from_the_resolved_receiver() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
     assert!(indexed.status.success());
 
@@ -333,7 +348,7 @@ fn a_file_opened_before_any_index_read_it_answers_from_its_own_class() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
     assert!(indexed.status.success());
     let source = "class B4 < Base\n  def m\n    size\n  end\nend\n";
@@ -381,7 +396,7 @@ fn an_ignored_file_opened_and_saved_stays_out_of_the_index() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
     assert!(indexed.status.success());
     fs::create_dir_all(dir.join("ignored")).unwrap();
@@ -484,7 +499,7 @@ fn opened_behind_slow_git_with(
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
     assert!(indexed.status.success());
     let text = "class Fresh\nend\n";
@@ -703,7 +718,7 @@ fn saving_a_decomposed_name_refreshes_the_file_the_index_mapped() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
     assert!(indexed.status.success());
 
@@ -740,7 +755,7 @@ fn a_click_that_finds_nothing_is_logged_where_usage_misses_reads_it() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
     assert!(indexed.status.success());
 
@@ -768,7 +783,7 @@ fn a_click_that_finds_nothing_is_logged_where_usage_misses_reads_it() {
         .args(["--usage", "--misses", "--json"])
         .env("TREKR_DB", &db)
         .env("TREKR_LOG", log_path(&db))
-        .output()
+        .checked()
         .unwrap();
     assert!(out.status.success(), "misses were found");
     let misses: Vec<serde_json::Value> = serde_json::from_slice(&out.stdout).unwrap();
@@ -817,7 +832,7 @@ fn a_miss_logs_the_character_its_caret_read() {
         .args(["--usage", "--misses", "--json"])
         .env("TREKR_DB", &db)
         .env("TREKR_LOG", log_path(&db))
-        .output()
+        .checked()
         .unwrap();
     let misses: Vec<serde_json::Value> = serde_json::from_slice(&out.stdout).unwrap();
     let [miss] = misses.as_slice() else {
@@ -860,7 +875,7 @@ fn references_narrow_to_the_method_asked_about_not_the_name() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let mut session = Session::start(&db, &dir);
@@ -923,7 +938,7 @@ fn references_on_initialize_are_the_news_that_run_it() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let mut session = Session::start(&db, &dir);
@@ -991,7 +1006,7 @@ fn the_unresolved_setting_decides_which_guesses_reach_the_editor() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let answers = |mode: Option<&str>| -> (usize, usize) {
@@ -1095,7 +1110,7 @@ fn definition_on_an_unresolved_receiver_offers_ranked_guesses() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let mut session = Session::start(&db, &dir);
@@ -1150,7 +1165,7 @@ fn definition_on_an_unresolved_receiver_offers_ranked_guesses() {
         .args(["--def", "app.rb:11:11"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
     assert_eq!(cli.status.code(), Some(1), "residue exits 1");
     let rows = usage_rows(&db);
@@ -1184,7 +1199,7 @@ fn a_core_method_lands_on_a_readable_stub_rather_than_nothing() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let mut session = Session::start(&db, &dir);
@@ -1239,7 +1254,7 @@ fn core_targets_read_as_their_owners_signatures() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let mut session = Session::start(&db, &dir);
@@ -1402,7 +1417,7 @@ fn documented_session(label: &str) -> (PathBuf, Session) {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
     let mut session = Session::start(&db, &dir);
     session.initialize(&dir);
@@ -1554,7 +1569,7 @@ fn navigation_keeps_working_inside_a_gem_file() {
         .current_dir(&dir)
         .env("TREKR_DB", &db)
         .env("GEM_HOME", &gem_home)
-        .output()
+        .checked()
         .unwrap();
     assert!(indexed.status.success());
 
@@ -1644,7 +1659,7 @@ fn a_gem_file_is_answered_from_the_workspaces_own_app() {
             .current_dir(app)
             .env("TREKR_DB", &db)
             .env("GEM_HOME", &gem_home)
-            .output()
+            .checked()
             .unwrap();
         assert!(indexed.status.success());
     }
@@ -1728,7 +1743,7 @@ fn a_git_gem_file_is_answered_from_the_app() {
         .current_dir(&app)
         .env("TREKR_DB", &db)
         .env("GEM_HOME", &gem_home)
-        .output()
+        .checked()
         .unwrap();
     assert!(indexed.status.success());
 
@@ -1814,7 +1829,7 @@ fn hover_on_a_gem_method_shows_the_gems_doc() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let mut session = Session::start(&db, &dir);
@@ -2049,7 +2064,7 @@ fn a_handler_that_panics_answers_an_error_and_the_session_survives() {
 
     // In the handler, and before it, reading what the request asks about.
     for method in ["trekr/panic", "trekr/panic-before"] {
-        let answer = session.request(method, serde_json::json!({}));
+        let answer = session.request_error(method, serde_json::json!({}));
         assert_eq!(answer["error"]["code"], -32603, "an internal error");
         assert!(
             answer["error"]["message"]
@@ -2114,19 +2129,17 @@ fn a_uri_that_names_no_readable_file_answers_and_the_session_survives() {
             .success()
     );
     let started = std::time::Instant::now();
-    for uri in [
-        malformed,
-        "file:///dev/zero".to_string(),
-        uri_of(&dir, "pipe.rb"),
-    ] {
-        for method in ["textDocument/definition", "textDocument/hover"] {
-            let answer = session.request(
-                method,
-                serde_json::json!({
-                    "textDocument": {"uri": uri},
-                    "position": {"line": 0, "character": 0},
-                }),
-            );
+    let at = |uri: &str| {
+        serde_json::json!({
+            "textDocument": {"uri": uri},
+            "position": {"line": 0, "character": 0},
+        })
+    };
+    for method in ["textDocument/definition", "textDocument/hover"] {
+        let answer = session.request_error(method, at(&malformed));
+        assert_eq!(answer["error"]["code"], -32602, "{method}: {answer}");
+        for uri in ["file:///dev/zero".to_string(), uri_of(&dir, "pipe.rb")] {
+            let answer = session.request(method, at(&uri));
             assert!(answer["result"].is_null(), "{method} {uri}: {answer}");
         }
     }
@@ -2184,7 +2197,7 @@ fn ruby_repo(dir: &Path, db: &Path, source: &str) {
         .args(["--index"])
         .current_dir(dir)
         .env("TREKR_DB", db)
-        .output()
+        .checked()
         .unwrap();
 }
 
@@ -2388,7 +2401,7 @@ fn a_bundle_moving_to_another_gem_version_is_not_served_stale() {
             .args(["--index"])
             .current_dir(&dir)
             .env("TREKR_DB", &db)
-            .output()
+            .checked()
             .unwrap();
     };
     index();
@@ -2440,7 +2453,7 @@ fn an_edit_reindexed_underneath_the_session_is_not_served_stale() {
             .args(["--index"])
             .current_dir(&dir)
             .env("TREKR_DB", &db)
-            .output()
+            .checked()
             .unwrap();
     };
     index();
@@ -2508,7 +2521,7 @@ fn implementation_on_an_abstract_method_finds_its_overrides() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let mut session = Session::start(&db, &dir);
@@ -2575,7 +2588,7 @@ fn implementation_finds_an_override_that_lives_in_a_sibling_module() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let mut session = Session::start(&db, &dir);
@@ -2633,7 +2646,7 @@ fn incoming_calls_name_the_method_each_call_sits_in() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let mut session = Session::start(&db, &dir);
@@ -2730,7 +2743,7 @@ fn call_hierarchy_reads_a_new_as_its_initialize() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let mut session = Session::start(&db, &dir);
@@ -3147,10 +3160,11 @@ fn an_unsupported_method_and_a_malformed_request_get_their_own_error_codes() {
     let mut session = Session::start(&db, &dir);
     session.initialize(&dir);
 
-    let unknown = session.request("textDocument/formatting", serde_json::json!({}));
+    let unknown = session.request_error("textDocument/formatting", serde_json::json!({}));
     assert_eq!(unknown["error"]["code"], -32601, "MethodNotFound");
 
-    let malformed = session.request("textDocument/definition", serde_json::json!({"bogus": 1}));
+    let malformed =
+        session.request_error("textDocument/definition", serde_json::json!({"bogus": 1}));
     assert_eq!(malformed["error"]["code"], -32602, "InvalidParams");
 
     // And the server is still there afterwards.
@@ -3179,7 +3193,7 @@ fn a_cancelled_request_is_not_answered_with_a_result() {
 
     let id = session.next_id + 1;
     session.notify("$/cancelRequest", serde_json::json!({ "id": id }));
-    let answer = session.request(
+    let answer = session.request_error(
         "textDocument/documentSymbol",
         serde_json::json!({"textDocument": {"uri": uri_of(&dir, "app.rb")}}),
     );
@@ -3584,7 +3598,7 @@ fn a_saved_file_is_reindexed_so_other_files_see_its_new_methods() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let mut session = Session::start(&db, &dir);
@@ -3632,7 +3646,7 @@ fn a_save_during_someone_elses_write_lands_once_the_lock_is_free() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let mut session = Session::start(&db, &dir);
@@ -4025,7 +4039,7 @@ fn a_hover_while_the_index_refills_after_an_upgrade_says_so() {
         .args(["--status"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
     // Someone else writing: the index waits, and the window stays open.
     let writer = rusqlite::Connection::open(&db).unwrap();
@@ -4108,7 +4122,7 @@ fn the_background_index_runs_at_lowered_priority_and_a_hand_run_does_not() {
         .current_dir(&dir)
         .env("TREKR_DB", &db)
         .env("TREKR_LOG", log_path(&db))
-        .output()
+        .checked()
         .unwrap();
     assert!(by_hand.status.success());
     let lowered = log_lines(&db)
@@ -4133,7 +4147,7 @@ fn a_deleted_file_reported_by_the_watcher_leaves_the_index() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let mut session = Session::start(&db, &dir);
@@ -5131,7 +5145,7 @@ fn require_repo(dir: &Path, db: &Path) {
         .args(["--index"])
         .current_dir(dir)
         .env("TREKR_DB", db)
-        .output()
+        .checked()
         .unwrap();
     assert!(indexed.status.success());
 }
@@ -5298,7 +5312,7 @@ fn many_file_session(label: &str, files: &[(String, String)], limit: u64) -> (Pa
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
     let mut session = Session::start(&db, &dir);
     session.request(
@@ -5582,7 +5596,7 @@ fn requests_are_counted_by_operation_caller_and_outcome() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
     assert!(indexed.status.success());
 
@@ -5614,7 +5628,7 @@ fn requests_are_counted_by_operation_caller_and_outcome() {
     session.request("textDocument/definition", at(7, 6));
     // A blank line: nothing there.
     session.request("textDocument/hover", at(9, 0));
-    session.request("textDocument/semanticTokens/full", at(0, 0));
+    session.request_error("textDocument/semanticTokens/full", at(0, 0));
     session.stop();
 
     let rows = usage_rows(&db);
@@ -5720,7 +5734,7 @@ fn files_session(label: &str, files: &[(&str, &str)], open: &str) -> (PathBuf, S
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
     assert!(indexed.status.success());
     let mut session = Session::start(&db, &dir);
@@ -6173,7 +6187,7 @@ fn early_session(label: &str, writer: u32) -> (PathBuf, PathBuf, PathBuf, Sessio
             .args(["--index"])
             .current_dir(&dir)
             .env("TREKR_DB", db)
-            .output()
+            .checked()
             .unwrap();
     };
     commit(&dir);
@@ -6359,7 +6373,7 @@ fn a_file_opened_behind_anothers_first_index_is_handed_to_it() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
     let root = fs::canonicalize(&dir).unwrap();
     let mut other = Command::new("sleep").arg("30").spawn().unwrap();
@@ -6423,7 +6437,7 @@ fn answers_from_a_partial_index_say_so_and_references_wait_for_the_whole() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
     let key = format!(
         "warming {}",
@@ -6578,7 +6592,7 @@ fn a_let_and_a_shared_groups_read_of_it_find_each_other() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let mut session = Session::start(&db, &dir);
@@ -6709,7 +6723,7 @@ fn an_erb_template_is_answered_at_its_own_positions() {
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
-        .output()
+        .checked()
         .unwrap();
 
     let view = "app/views/widgets/show.html.erb";
@@ -7147,7 +7161,7 @@ fn a_parked_request_whose_document_changes_is_refused_as_modified() {
 fn a_request_the_index_outlasts_is_refused_saying_why() {
     let (dir, gate, mut session) =
         unindexed_session("wait-refused", &[("TREKR_TEST_INDEX_WAIT_MS", "300")]);
-    let references = session.request(
+    let references = session.request_error(
         "textDocument/references",
         serde_json::json!({
             "textDocument": {"uri": uri_of(&dir, "app.rb")},
@@ -7257,7 +7271,7 @@ fn with_indexing_off_an_unindexed_checkout_is_refused_not_answered_empty() {
         }),
     );
     session.notify("initialized", serde_json::json!({}));
-    let answer = session.request("textDocument/definition", save_at(&dir));
+    let answer = session.request_error("textDocument/definition", save_at(&dir));
     assert_eq!(answer["error"]["code"], -32803, "{answer}");
     let message = answer["error"]["message"].as_str().unwrap();
     assert!(message.contains("trekr --index"), "{message}");
