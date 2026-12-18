@@ -7374,3 +7374,72 @@ fn with_indexing_off_an_unindexed_checkout_is_refused_not_answered_empty() {
     session.stop();
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// A saved edit that swaps one class macro for another, on the same line,
+/// moves no definition: the tree the server holds must still be rebuilt,
+/// since what the macro mixes in is part of it (DEC-920).
+#[test]
+fn a_macro_swapped_in_place_rebuilds_the_tree() {
+    let (dir, db) = ruby_scratch("macro-swap");
+    git(&dir, &["init", "-q"]);
+    let lib = concat!(
+        "module Tracking\n  def tracked; end\nend\n",
+        "module Auditing\n  def audited; end\nend\n",
+        "class Base\n",
+        "  def self.acts_as_tracked\n    include Tracking\n  end\n",
+        "  def self.acts_as_audited\n    include Auditing\n  end\n",
+        "end\n",
+    );
+    fs::write(dir.join("lib.rb"), lib).unwrap();
+    fs::write(
+        dir.join("widget.rb"),
+        "class Widget < Base\n  acts_as_tracked\nend\n",
+    )
+    .unwrap();
+    let app = "Widget.new.tracked\nWidget.new.audited\n";
+    fs::write(dir.join("app.rb"), app).unwrap();
+    commit_all(&dir);
+    trekr()
+        .args(["--index"])
+        .current_dir(&dir)
+        .env("TREKR_DB", &db)
+        .checked()
+        .unwrap();
+
+    let mut session = Session::start(&db, &dir);
+    session.request(
+        "initialize",
+        serde_json::json!({
+            "processId": null,
+            "rootUri": format!("file://{}", dir.display()),
+            "capabilities": {},
+            // Only what resolves: a guess would answer either way.
+            "initializationOptions": {"unresolved": "none"},
+        }),
+    );
+    session.notify("initialized", serde_json::json!({}));
+    let found = |session: &mut Session, line: u32| -> usize {
+        let answer = session.request(
+            "textDocument/definition",
+            serde_json::json!({
+                "textDocument": {"uri": uri_of(&dir, "app.rb")},
+                "position": {"line": line, "character": 12},
+            }),
+        );
+        answer["result"].as_array().map_or(0, Vec::len)
+    };
+    assert_eq!((found(&mut session, 0), found(&mut session, 1)), (1, 0));
+    fs::write(
+        dir.join("widget.rb"),
+        "class Widget < Base\n  acts_as_audited\nend\n",
+    )
+    .unwrap();
+    session.notify(
+        "textDocument/didSave",
+        serde_json::json!({"textDocument": {"uri": uri_of(&dir, "widget.rb")}}),
+    );
+    let after = (found(&mut session, 0), found(&mut session, 1));
+    session.stop();
+    assert_eq!(after, (0, 1), "Widget includes Auditing now");
+    let _ = fs::remove_dir_all(&dir);
+}

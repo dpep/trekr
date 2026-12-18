@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- **The language server rebuilds its tree when a class macro is swapped
+  for another in place**: `acts_as_tracked` saved as `acts_as_audited` on
+  the same line changes what the class mixes in, where it kept answering
+  from the old mixin until a definition moved. The index is rebuilt on the
+  first run.
 - **A class method is looked up through the superclass the class's
   ancestors have**: `class Pool < Pool` inside `class Child < Parent`
   inherits `Parent::Pool`, and `Child::Pool.cx` now resolves there as

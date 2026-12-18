@@ -300,8 +300,10 @@ impl Facts {
     }
 
     /// A digest of everything about this blob that the **tree layer** reads:
-    /// its definitions and its ancestry edges. Calls, constant references and
-    /// assignments are resolve-time facts and are deliberately excluded.
+    /// its definitions, its ancestry edges, and its class-body calls, which
+    /// say what a class macro mixes in and where it places markers (DEC-920).
+    /// Other calls, constant references and assignments are resolve-time
+    /// facts and are deliberately excluded.
     ///
     /// This is what makes an edit's effect on the tree decidable without
     /// rebuilding it. Two blobs with the same surface assemble the same tree,
@@ -389,6 +391,26 @@ impl Facts {
             eat(edge.target.as_bytes());
             eat(&edge.pos.line.to_le_bytes());
             eat(&edge.pos.col.to_le_bytes());
+        }
+        if !namespace_only {
+            for call in &self.body_calls {
+                eat(call.name.as_bytes());
+                for scope in &call.nesting {
+                    eat(scope.as_bytes());
+                    eat(b";");
+                }
+                for arg in &call.args {
+                    match arg {
+                        Some(arg) => {
+                            eat(b"=");
+                            eat(arg.as_bytes());
+                        }
+                        None => eat(b"?"),
+                    }
+                    eat(b",");
+                }
+                eat(&call.line.to_le_bytes());
+            }
         }
         hash
     }

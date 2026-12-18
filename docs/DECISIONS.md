@@ -19953,3 +19953,15 @@ Pool` inside `Child < Parent` had `Parent::Pool` on the instance side and
 nothing on the class side: `Child::Pool.cx` was residue. A module written as
 a superclass no longer lends its singleton methods to the class side.
 Testbed 1138.
+
+## DEC-920 — A blob's surface holds its class-body calls
+
+**Decided.** `Facts::surface` digests the class-body calls (`body_call`:
+name, nesting, literal arguments, line) beside definitions and ancestry
+edges; the namespace digest still leaves them out, so a snapshot survives
+them. The tree places macro mixins (DEC-313) and markers (DEC-162) from
+those calls, so swapping `acts_as_tracked` for `acts_as_audited` on the
+same line moved neither key, and the language server, which rebuilds only
+when the stamp moves, kept the old mixin. Store version 90. Pinned by
+`a_macro_swapped_in_place_rebuilds_the_tree` in `tests/lsp_e2e.rs`; testbed
+1139 is the input whose stored surface moved.
