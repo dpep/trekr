@@ -4186,7 +4186,7 @@ impl Tree {
             mixins.retain(|(kind, target, rbi)| {
                 !rbi || *kind != MixinKind::Include
                     || !self
-                        .resolve_lexical(target.name, &target.nesting)
+                        .resolve_written(*target)
                         .is_some_and(|fqn| self.is_source_concern(&self.namespace_of(&fqn)))
             });
         }
