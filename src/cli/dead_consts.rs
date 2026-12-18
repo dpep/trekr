@@ -432,6 +432,35 @@ pub(super) fn dead_constants(
         }
     }
     let mut named = Named::read(texts);
+    // `const_get` looks in the class it is sent to and its ancestors; the
+    // top level, where it looks last, is already a shape of its own.
+    for (nesting, sent, shape, at) in std::mem::take(&mut named.scoped_shapes) {
+        let class = match &sent {
+            // At the top of a file, `self` is `main`, an Object.
+            None if nesting.is_empty() => continue,
+            None => tree.scope_fqn(&nesting),
+            Some(written) => tree
+                .resolve(written, &nesting)
+                .fqn
+                .and_then(|fqn| tree.namespace_named(&fqn)),
+        };
+        let top = |scope: &str| scope == "Object" || tree.inherits("Object", scope);
+        let scopes: Vec<String> = match class {
+            Some(class) => tree
+                .ancestors(&class)
+                .chain
+                .iter()
+                .filter(|scope| !top(scope))
+                .map(|scope| format!("{}::{shape}", crate::tree::public_name(scope)))
+                .collect(),
+            None => vec![format!("*::{shape}")],
+        };
+        for scoped in scopes {
+            if !named.shapes.iter().any(|(known, _)| *known == scoped) {
+                named.shapes.push((scoped, at.clone()));
+            }
+        }
+    }
     // Only a class has subclasses: a module's class side is its own (a
     // concern's `included do` runs on the includer, which is not modelled).
     for (nesting, at) in std::mem::take(&mut named.self_listed) {

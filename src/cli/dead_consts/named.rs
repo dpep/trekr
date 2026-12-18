@@ -27,6 +27,14 @@ pub(super) struct Named {
     /// The shape of an interpolated string handed to `constantize` or
     /// `const_get` (`Jobs::*` for `"Jobs::#{type.camelize}"`).
     pub(super) shapes: Vec<(String, At)>,
+    /// A `const_get("Kind#{n}")` sent to a class or module the tree can
+    /// name: the nesting it is written in, the constant it is sent to (none
+    /// for `self`), and the shape. The tree places it in `shapes`, in that
+    /// class and its ancestors, since `const_get` looks there.
+    pub(super) scoped_shapes: Vec<(Vec<String>, Option<String>, String, At)>,
+    /// This file's `const_get` shapes with no `::`, by line, until the parse
+    /// says what each is sent to.
+    unplaced_gets: Vec<(String, At)>,
     /// Of those, the ones built from a class's name
     /// (`"#{self.class.name}Drop"`), by shape.
     pub(super) class_shapes: Vec<(String, At)>,
@@ -126,6 +134,7 @@ impl Named {
                 } else {
                     part.read_ruby(path, text);
                     part.read_self_listings(path, text);
+                    part.place_gets(text);
                     if let Some(line) = part.computed.take() {
                         part.computed_in.insert(path.clone(), line);
                     }
@@ -170,6 +179,12 @@ impl Named {
             self.listed.entry(key).or_insert(at);
         }
         self.self_listed.extend(part.self_listed);
+        self.scoped_shapes.extend(part.scoped_shapes);
+        for (shape, at) in part.unplaced_gets {
+            if !self.shapes.iter().any(|(known, _)| *known == shape) {
+                self.shapes.push((shape, at));
+            }
+        }
         for (key, at) in part.constants_listed {
             self.constants_listed.entry(key).or_insert(at);
         }
@@ -249,6 +264,36 @@ impl Named {
                 self.dynamic
                     .entry(leading_run(arg, is_ident).to_string())
                     .or_insert_with(|| (path.to_string(), line_no));
+            }
+        }
+    }
+
+    /// What each `const_get` shape of this file is sent to: `self` or a
+    /// constant goes to `scoped_shapes`; any other receiver may be any
+    /// class, which `*::` says.
+    fn place_gets(&mut self, text: &str) {
+        if self.unplaced_gets.is_empty() {
+            return;
+        }
+        let calls = crate::extract::extract(text.as_bytes()).calls;
+        for (shape, at) in std::mem::take(&mut self.unplaced_gets) {
+            let sent = calls
+                .iter()
+                .find(|call| call.name == "const_get" && call.pos.line == at.1);
+            match sent.map(|call| (call.recv, call)) {
+                Some((RecvShape::Implicit | RecvShape::SelfRecv, call)) => {
+                    self.scoped_shapes
+                        .push((call.nesting.to_vec(), None, shape, at));
+                }
+                Some((RecvShape::Const, call)) if call.recv_text.is_some() => {
+                    self.scoped_shapes.push((
+                        call.nesting.to_vec(),
+                        call.recv_text.clone(),
+                        shape,
+                        at,
+                    ));
+                }
+                _ => self.unplaced_gets.push((format!("*::{shape}"), at)),
             }
         }
     }
@@ -387,7 +432,7 @@ impl Named {
                             // `const_get("Kind#{n}")` looks in the class it is
                             // sent to; `constantize` only from the top.
                             if line.contains("const_get(") && !shape.contains("::") {
-                                self.shapes.push((format!("*::{shape}"), at()));
+                                self.unplaced_gets.push((shape.clone(), at()));
                             }
                             self.shapes.push((shape, at()));
                         }

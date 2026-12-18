@@ -1,0 +1,7 @@
+# `const_get("Kind#{n}")` looks in the class it is sent to, its ancestors and
+# the top level; one sent to a value may be any class's. A `Kind` constant in
+# an unrelated namespace was graded lower, and its namespace with it.
+dead app Shapes::Kind1=unreferenced~Shapes::Kind Kind3=unreferenced~runtime Other::Kind2=unreferenced~ Other=unreferenced~
+dead app Base::Mode1=unreferenced~Base::Mode Elsewhere::Mode2=unreferenced~ Elsewhere=unreferenced~
+dead app Target::Part1=unreferenced~Target::Part Spare::Part2=unreferenced~ Spare=unreferenced~
+dead app Far::Thing1=unreferenced~*::Thing

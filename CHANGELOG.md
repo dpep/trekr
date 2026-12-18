@@ -89,7 +89,8 @@
   module's own `def self.x` is not one.
 - **`--dead` lowers a constant a computed name may reach**: the namespace a
   `"Handlers::#{n}".constantize` goes through, and a constant of the class
-  that sends `const_get("Kind#{n}")`. Both were `unreferenced`, clear.
+  that sends `const_get("Kind#{n}")`, or of its ancestors. Both were
+  `unreferenced`, clear.
 - **A route helper in an engine's code is the engine's own**: a name only the
   app draws was answered there at 1.0, where Rails raises `NoMethodError`;
   `main_app.` still reaches the app's.
