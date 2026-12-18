@@ -323,6 +323,7 @@ ruby tests/testbed/1058-a-route-helper-goes-to-its-route/config/routes/admin.rb 
 ruby tests/testbed/1058-a-route-helper-goes-to-its-route/engines/billing/app/controllers/billing/invoices_controller.rb 633fb33198a2ee71
 ruby tests/testbed/1058-a-route-helper-goes-to-its-route/engines/billing/app/controllers/billing/probes_controller.rb 27a5ab54a8857125
 ruby tests/testbed/1058-a-route-helper-goes-to-its-route/engines/billing/config/routes.rb 7b11088653a961f7
+ruby tests/testbed/1058-a-route-helper-goes-to-its-route/engines/billing/lib/billing/engine.rb a26f6c4c03340243
 ruby tests/testbed/1058-a-route-helper-goes-to-its-route/spec/requests/posts_spec.rb f84d12abf2a7fdb7
 ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/app/account.rb 25ba8b3c1753c651
 ruby tests/testbed/1059-a-boot-blocks-mixin-runs-last/app/page.rb d6f2b6ad957e220d
@@ -369,6 +370,14 @@ ruby tests/testbed/1071-a-route-drawn-in-both-arms-of-an-if/config/routes.rb 880
 ruby tests/testbed/1072-a-namespace-is-no-surer-than-what-it-holds/app/models/jobs.rb 38b55bd5dfefaf89
 ruby tests/testbed/1073-a-symbol-target-is-the-controllers-action/app/controllers/sessions_controller.rb 40b9ef5181e90f46
 ruby tests/testbed/1073-a-symbol-target-is-the-controllers-action/config/routes.rb a50aa7459b715bd2
+ruby tests/testbed/1074-an-engine-that-shares-the-apps-namespace/app/controllers/home_controller.rb cfe1ac20504bd592
+ruby tests/testbed/1074-an-engine-that-shares-the-apps-namespace/config/routes.rb 184db815b9821ad4
+ruby tests/testbed/1074-an-engine-that-shares-the-apps-namespace/engines/blog/app/controllers/blog/posts_controller.rb 0b40f20bae2ca809
+ruby tests/testbed/1074-an-engine-that-shares-the-apps-namespace/engines/blog/config/routes.rb 12814aad936c68f5
+ruby tests/testbed/1074-an-engine-that-shares-the-apps-namespace/engines/blog/lib/blog/engine.rb 336ea475faf2580a
+ruby tests/testbed/1074-an-engine-that-shares-the-apps-namespace/engines/shop/app/controllers/shop/items_controller.rb 2493dbb8628799a9
+ruby tests/testbed/1074-an-engine-that-shares-the-apps-namespace/engines/shop/config/routes.rb 095b8d73858f0cd5
+ruby tests/testbed/1074-an-engine-that-shares-the-apps-namespace/engines/shop/lib/shop/engine.rb 803752cc910f4889
 ruby tests/testbed/1082-self-in-a-concern-is-the-includers-side-it-runs-on/app/models/record.rb 0b96dd1d2ba0c095
 ruby tests/testbed/1083-const-get-looks-in-its-class-its-ancestors-and-the-top/app/models/shapes.rb f3cff78979600c85
 ruby tests/testbed/1084-a-namespaces-grade-is-the-same-whichever-files-are-asked/app/models/other.rb 0b6b992ab16a8c55

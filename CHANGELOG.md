@@ -94,9 +94,10 @@
   `"Handlers::#{n}".constantize` goes through, and a constant of the class
   that sends `const_get("Kind#{n}")`, or of its ancestors. Both were
   `unreferenced`, clear.
-- **A route helper in an engine's code is the engine's own**: a name only the
-  app draws was answered there at 1.0, where Rails raises `NoMethodError`;
-  `main_app.` still reaches the app's.
+- **A route helper in the code of an engine that calls `isolate_namespace` is
+  the engine's own**: a name only the app draws was answered there at 1.0,
+  where Rails raises `NoMethodError`; `main_app.` still reaches the app's. Any
+  other engine's code has the app's helpers.
 - **A route helper both arms of an `if` draw is `ambiguous`**
   (`if Rails.env.production?` … `else` …): the first was answered at 1.0 and
   the other never named.

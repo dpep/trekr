@@ -165,7 +165,7 @@ fn url_helpers_of<'f>(
         .map(|owner| owner.trim_start_matches("::"))
     {
         // Its own, inside the engine.
-        Some("Engine") => Set::Here,
+        Some("Engine") => Set::Enclosing,
         Some(owner) => owner.strip_suffix("::Engine").map_or(Set::App, Set::Engine),
         None => Set::App,
     }

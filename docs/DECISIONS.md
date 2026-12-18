@@ -19622,9 +19622,13 @@ bound on 84 of 84.
 **In the route set it is asked of.** `main_app` is the app's, an engine's proxy
 goes by the name it is mounted as, and `Billing::Engine.routes.url_helpers` is
 that engine's, called or included. A bare name is the set drawn nearest the
-calling file; an engine's is not offered to code outside the engine, nor the
-app's to an engine's own code (`isolate_namespace` gives it only the engine's),
-nor one app's to another in the same repository.
+calling file; an engine's is not offered to code outside the engine, nor one
+app's to another in the same repository. An engine's own code has the engine's
+only where the engine calls `isolate_namespace`, and then not the app's; any
+other engine's code has the app's, as Rails' `RoutesHelpers.with` gives a
+controller the helpers of the first module around it that isolates its
+namespace and the app's otherwise. An engine whose `isolate_namespace` is not
+in the checkout is taken for one that does not isolate.
 
 **Read, not stored.** The routes files are read when a helper is asked about,
 from the editor's buffers where it has them: 10 ms, on mastodon and on

@@ -61,7 +61,8 @@ impl CheckoutFiles<'_> {
     /// What its routes files draw, read when first asked for.
     pub(crate) fn routes(&self) -> &super::routes::Routes {
         self.routes.get_or_init(|| {
-            let files = self.calling("draw");
+            let mut files = self.calling("draw");
+            files.extend(self.calling("isolate_namespace"));
             super::routes::Routes::of(&files, &|path| self.source(path))
         })
     }

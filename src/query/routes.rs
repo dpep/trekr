@@ -19,7 +19,7 @@ use crate::extract::line_index::LineIndex;
 use crate::inflect::{plural, singular};
 use crate::tree::{MethodDef, Tree};
 use ruby_prism::{Node, Visit};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Where a route is written: the file, relative to the checkout, and line.
@@ -49,6 +49,9 @@ pub(crate) struct Routes {
     apps: Vec<String>,
     /// Each engine (`Billing`) with a name it is mounted under.
     mounts: Vec<(String, String)>,
+    /// The engines that `isolate_namespace`, by module: only their own code
+    /// has their routes' helpers, and it has no others.
+    isolated: HashSet<String>,
     /// The concerns, drawn files and turns of a loop read so far.
     rereads: usize,
 }
@@ -154,13 +157,20 @@ impl Routes {
         })
     }
 
-    /// Those of `files` that are a `config/routes.rb`, and what they draw.
+    /// Those of `files` that are a `config/routes.rb`, and what they draw;
+    /// and the engines the others isolate.
     pub(crate) fn of(files: &[String], source: Source<'_>) -> Routes {
         let mut routes = Routes::default();
         for path in files {
             let is_routes = Path::new(path).ends_with("config/routes.rb");
             // A dummy app's routes are a test's (`spec/dummy`, `test/dummy`).
-            if !is_routes || crate::core::paths::in_tests(path) {
+            if crate::core::paths::in_tests(path) {
+                continue;
+            }
+            if !is_routes {
+                routes
+                    .isolated
+                    .extend(source(path).map_or_else(Vec::new, |s| isolated(&s)));
                 continue;
             }
             routes.concerns.clear();
@@ -218,12 +228,14 @@ impl Routes {
             let home = home(drawn_in);
             path.starts_with(home).then_some(home.len())
         };
-        // A bare name in an engine's code is its own, not the app's
-        // (`isolate_namespace`); `main_app.` still asks for the app's.
+        // Rails gives a controller the helpers of the first module around it
+        // that isolates its namespace, else the app's (`RoutesHelpers.with`).
+        // `main_app.` still asks for the app's.
+        let isolates = |engine: Option<&str>| engine.is_some_and(|e| self.isolated.contains(e));
         let in_engine = self
             .helpers
             .iter()
-            .any(|h| h.engine.is_some() && shared(&h.path).is_some_and(|at| at > 0));
+            .any(|h| isolates(h.engine.as_deref()) && shared(&h.path).is_some_and(|at| at > 0));
         let its_app = move |drawn_in: &str| {
             shared(drawn_in).is_some() || app.is_none_or(|app| drawn_in.starts_with(app.as_str()))
         };
@@ -231,8 +243,9 @@ impl Routes {
             let offered = match set {
                 Set::App => engine.is_none() && its_app(drawn_in),
                 Set::Engine(asked) => engine == Some(asked),
+                Set::Enclosing => engine.is_some() && shared(drawn_in).is_some(),
                 Set::Here if engine.is_none() => !in_engine && its_app(drawn_in),
-                Set::Here => shared(drawn_in).is_some(),
+                Set::Here => isolates(engine) && shared(drawn_in).is_some(),
             };
             offered.then(|| (std::cmp::Reverse(shared(drawn_in)), engine.is_some()))
         }
@@ -311,6 +324,9 @@ pub(crate) enum Set<'a> {
     App,
     /// An engine's, by its module: `billing.invoices_path`.
     Engine(&'a str),
+    /// That of the engine whose code asks, isolated or not:
+    /// `Engine.routes.url_helpers` inside it.
+    Enclosing,
     /// Whichever the code written there has.
     Here,
 }
@@ -523,6 +539,66 @@ impl Naming {
         let callable = !name.starts_with(|c: char| c.is_ascii_digit()) && name.chars().all(word);
         (!name.is_empty() && callable).then_some(name)
     }
+}
+
+/// The engines a file isolates the namespace of: `Billing` for
+/// `isolate_namespace Billing`, as written and as the class it is sent in
+/// names it (`Billing::Engine`).
+fn isolated(source: &[u8]) -> Vec<String> {
+    struct Isolates<'s> {
+        source: &'s [u8],
+        around: Vec<String>,
+        found: Vec<String>,
+    }
+    impl Isolates<'_> {
+        fn text(&self, node: &Node<'_>) -> String {
+            let at = node.location();
+            let text = &self.source[at.start_offset()..at.end_offset()];
+            String::from_utf8_lossy(text)
+                .trim_start_matches("::")
+                .to_string()
+        }
+    }
+    impl<'pr> Visit<'pr> for Isolates<'_> {
+        fn visit_module_node(&mut self, node: &ruby_prism::ModuleNode<'pr>) {
+            self.around.push(self.text(&node.constant_path()));
+            ruby_prism::visit_module_node(self, node);
+            self.around.pop();
+        }
+        fn visit_class_node(&mut self, node: &ruby_prism::ClassNode<'pr>) {
+            self.around.push(self.text(&node.constant_path()));
+            ruby_prism::visit_class_node(self, node);
+            self.around.pop();
+        }
+        fn visit_call_node(&mut self, call: &ruby_prism::CallNode<'pr>) {
+            let argument = call.arguments().and_then(|a| a.arguments().iter().next());
+            if call.name().as_slice() == b"isolate_namespace"
+                && call.receiver().is_none()
+                && let Some(argument) = argument
+            {
+                self.found.push(self.text(&argument));
+                let class = self.around.join("::");
+                if let Some(engine) = class.strip_suffix("::Engine") {
+                    self.found.push(engine.to_string());
+                }
+            }
+            ruby_prism::visit_call_node(self, call);
+        }
+    }
+    if !source
+        .windows(b"isolate_namespace".len())
+        .any(|w| w == b"isolate_namespace")
+    {
+        return Vec::new();
+    }
+    let parsed = ruby_prism::parse(source);
+    let mut visit = Isolates {
+        source,
+        around: Vec::new(),
+        found: Vec::new(),
+    };
+    visit.visit(&parsed.node());
+    visit.found
 }
 
 /// The names the engine `Billing` may be mounted under: `billing` where it
@@ -1900,6 +1976,10 @@ mod tests {
                 "engines/blog/config/routes.rb",
                 "module Blog\n  Engine.routes.draw do\n    resources :posts\n  end\nend\n",
             ),
+            (
+                "engines/blog/lib/blog/engine.rb",
+                "module Blog\n  class Engine < ::Rails::Engine\n    isolate_namespace Blog\n  end\nend\n",
+            ),
         ];
         let says = |set, path| means(&files, set, path);
         let some = |at: &str| Some(at.to_string());
@@ -1925,11 +2005,29 @@ mod tests {
         // An engine's alone is not there for the app's code, nor one app's for
         // another's.
         assert_eq!(means(&files[2..], Set::Here, "app/x.rb"), None);
+        assert_eq!(
+            means(&files[2..], Set::Here, in_engine),
+            some("engines/blog/config/routes.rb:3")
+        );
         let other = (
             "apps/b/config/routes.rb",
             "Rails.application.routes.draw do\nend\n",
         );
-        let files = [files[0], other];
-        assert_eq!(means(&files, Set::Here, "apps/b/app/x.rb"), None);
+        assert_eq!(
+            means(&[files[0], other], Set::Here, "apps/b/app/x.rb"),
+            None
+        );
+        // An engine that does not isolate its namespace gives its code the
+        // app's helpers, and not its own.
+        let shared = [files[0], files[2]];
+        assert_eq!(
+            means(&shared, Set::Here, in_engine),
+            some("apps/a/config/routes.rb:2")
+        );
+        assert_eq!(means(&shared[1..], Set::Here, in_engine), None);
+        assert_eq!(
+            means(&shared, engine, in_engine),
+            some("engines/blog/config/routes.rb:3")
+        );
     }
 }

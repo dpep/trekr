@@ -1,0 +1,10 @@
+# Rails gives a controller the helpers of the engine around it only where the
+# engine isolates its namespace, and the app's anywhere else; an engine's code
+# was given its own whatever the engine said.
+def engines/blog/app/controllers/blog/posts_controller.rb:4:7 status=resolved via=route sites=config/routes.rb:2,app/controllers/home_controller.rb:2
+def engines/blog/app/controllers/blog/posts_controller.rb:5:7 status=residue reason=route
+def engines/blog/app/controllers/blog/posts_controller.rb:6:16 status=resolved via=route sites=config/routes.rb:2,app/controllers/home_controller.rb:2
+# An isolated one's, written `class Shop::Engine`, has its own and not the app's.
+def engines/shop/app/controllers/shop/items_controller.rb:4:7 status=residue reason=route
+def engines/shop/app/controllers/shop/items_controller.rb:5:7 status=resolved via=route sites=engines/shop/config/routes.rb:2,engines/shop/app/controllers/shop/items_controller.rb:3
+def engines/shop/app/controllers/shop/items_controller.rb:6:16 status=resolved via=route sites=config/routes.rb:2,app/controllers/home_controller.rb:2
