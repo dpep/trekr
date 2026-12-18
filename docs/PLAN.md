@@ -338,6 +338,31 @@ From the 0.12.0 user tests and hunt (2026-12-17), deferred with their repro:
   save (ARCHITECTURE, DEC-321); completion lags a save by the reindex
   (DEC-323); `resources :posts` as a symbol goes to `User#posts`.
 
+From the 0.12.0 freeze hunts (2026-12-18), deferred with their repro:
+
+- **A `def self.x` in `included do` and a `class_methods do` def of the same
+  name**: a call resolves to the ClassMethods one; Ruby runs the `included`
+  one, which sits on the host ahead of the `extend`.
+- **A `def` inside a hook's `base.instance_eval do … end`** is a singleton
+  method; a call in it resolves to the includer's instance method.
+- **`class << self; def included(base)`** is not read as a hook, so its
+  `base.class_eval` body stays `ambiguous`.
+- **`--refs` hedges where `--def` is sure on an `extend self` module**
+  (`possible` against `resolved` 1.0).
+- **`--def` misses** the mixin fuzz still counts (about 40 of 2,400): a holder
+  that prepends ahead of the module, an extended module that defines nothing.
+- **Privacy**: protected called from the top level is not refused (`self`
+  unknown is taken as allowed); `public_send`/`&:x` are answered as `send`;
+  a protected section that continues after `public def` reads as public.
+- **Routes**: a name only one conditional route draws is `resolved` 1.0;
+  `isolate_namespace Admin` in `Shop::Engine` does not move the default
+  controller module to `admin`; `get 'x' => 'photos'` reads `photos` as an
+  action.
+- **`--ancestors`/the card** build the tree without the freshness overlay, so
+  a constant committed since the last index reads "no indexed constant".
+- **Editor**: when an unsaved edit deletes the definition's line, Go to
+  Definition falls back to the old line number.
+
 After 0.12.0 ships, rerun the comparison (COMPARISON.md) on discourse and
 mastodon, and add two corpora:
 
