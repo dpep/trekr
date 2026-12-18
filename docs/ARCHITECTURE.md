@@ -1114,13 +1114,20 @@ cache: deleting it costs each checkout one rebuild.
 ### Usage counts
 
 `src/usage/` counts every use of the engine so features can be kept, cut or
-improved on evidence (DEC-063). One table, in its own file
+improved on evidence (DEC-063). Two tables, in their own file
 (`trekr.usage.db` beside the store, `$TREKR_USAGE` to move it or `off`):
 
 ```text
-usage_daily(day, surface, feature, flags, origin, outcome, latency, cold, version, kind, files, count)
+usage_daily(day, surface, feature, flags, origin, outcome, latency, cold, version, count)
+  PRIMARY KEY (every column but count), WITHOUT ROWID
+usage_answered(<usage_daily's key>, kind, files, count)
   PRIMARY KEY (every column but count), WITHOUT ROWID
 ```
+
+`usage_daily` keeps the shape older trekrs upsert against, so they go on
+counting into a file a newer one has written; `usage_answered` splits a
+row's count by what answered it, and `--usage` reads both without changing
+either (DEC-932).
 
 - `surface` `cli` | `lsp`. `feature` is the command (`def`, `refs`, `card`,
   `dead`, `index`, …, `invalid` for a call that did not parse) or the LSP

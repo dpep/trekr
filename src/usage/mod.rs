@@ -39,6 +39,22 @@ CREATE TABLE IF NOT EXISTS usage_daily (
   latency TEXT    NOT NULL,   -- a bucket from `bucket`, '' when not timed
   cold    INTEGER NOT NULL,   -- 1 for an LSP session's first request
   version TEXT    NOT NULL,   -- the counting trekr's, `+dev` from a cargo build; '' before it was kept
+  count   INTEGER NOT NULL,
+  PRIMARY KEY (day, surface, feature, flags, origin, outcome, latency, cold, version)
+) WITHOUT ROWID;
+-- How much of a usage_daily row's count each answer made: the row's key, then
+-- what answered. A table of its own, so the row's shape and key stay what
+-- every older trekr upserts against, and it keeps counting (DEC-932).
+CREATE TABLE IF NOT EXISTS usage_answered (
+  day     TEXT    NOT NULL,
+  surface TEXT    NOT NULL,
+  feature TEXT    NOT NULL,
+  flags   TEXT    NOT NULL,
+  origin  TEXT    NOT NULL,
+  outcome TEXT    NOT NULL,
+  latency TEXT    NOT NULL,
+  cold    INTEGER NOT NULL,
+  version TEXT    NOT NULL,
   kind    TEXT    NOT NULL,   -- the resolver that answered (`resolved_via`), '' for none
   files   TEXT    NOT NULL,   -- a bucket from `files_bucket` of the answering checkout, '' for none
   count   INTEGER NOT NULL,
@@ -46,44 +62,30 @@ CREATE TABLE IF NOT EXISTS usage_daily (
 ) WITHOUT ROWID;
 ";
 
-/// Every column, in order. A table from an older trekr lacks some of the
-/// later ones; its rows keep '' there.
-const COLUMNS: [&str; 12] = [
-    "day", "surface", "feature", "flags", "origin", "outcome", "latency", "cold", "version",
-    "kind", "files", "count",
-];
-
-/// A table missing a column is rebuilt with it. A rebuild, not `ALTER TABLE
-/// ADD COLUMN`: the column joins the primary key, which SQLite cannot alter
-/// in place.
+/// A table written before `version` was kept is rebuilt with it, its rows
+/// marked ''. A rebuild, not `ALTER TABLE ADD COLUMN`: the column joins the
+/// primary key, which SQLite cannot alter in place.
 fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
-    let present = |conn: &Connection| -> rusqlite::Result<BTreeSet<String>> {
-        conn.prepare("SELECT name FROM pragma_table_info('usage_daily')")?
-            .query_map([], |r| r.get(0))?
-            .collect()
+    let has_version = |conn: &Connection| -> rusqlite::Result<bool> {
+        conn.prepare("SELECT 1 FROM pragma_table_info('usage_daily') WHERE name = 'version'")?
+            .exists([])
     };
-    let complete = |have: &BTreeSet<String>| COLUMNS.iter().all(|c| have.contains(*c));
-    if complete(&present(conn)?) {
+    if has_version(conn)? {
         return Ok(());
     }
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     // Another process may have migrated while this one waited for the lock.
-    let have = present(&tx)?;
-    if complete(&have) {
+    if has_version(&tx)? {
         return Ok(());
     }
-    let from: Vec<&str> = COLUMNS
-        .iter()
-        .map(|c| if have.contains(*c) { *c } else { "''" })
-        .collect();
-    tx.execute_batch("ALTER TABLE usage_daily RENAME TO usage_daily_before;")?;
+    tx.execute_batch("ALTER TABLE usage_daily RENAME TO usage_daily_unversioned;")?;
     tx.execute_batch(SCHEMA)?;
-    tx.execute_batch(&format!(
-        "INSERT INTO usage_daily ({}) SELECT {} FROM usage_daily_before;
-         DROP TABLE usage_daily_before;",
-        COLUMNS.join(", "),
-        from.join(", "),
-    ))?;
+    tx.execute_batch(
+        "INSERT INTO usage_daily
+           SELECT day, surface, feature, flags, origin, outcome, latency, cold, '', count
+             FROM usage_daily_unversioned;
+         DROP TABLE usage_daily_unversioned;",
+    )?;
     tx.commit()
 }
 
@@ -336,30 +338,53 @@ fn open(path: &std::path::Path) -> rusqlite::Result<Connection> {
 
 fn write(conn: &mut Connection, tally: &Tally, version: &str) -> rusqlite::Result<()> {
     let tx = conn.transaction()?;
+    let latency = tally.latency.map(bucket).unwrap_or("");
+    let key = params![
+        tally.surface,
+        tally.feature,
+        tally.flags,
+        tally.origin,
+        tally.outcome.label(),
+        latency,
+        tally.cold,
+        version,
+    ];
     // Local date, as rq's `usage_daily`: an evening's work filed under
     // tomorrow makes a per-day report quietly wrong.
     tx.execute(
-        "INSERT INTO usage_daily (day, surface, feature, flags, origin, outcome, latency, cold, version, kind, files, count)
-         VALUES (date('now', 'localtime'), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1)
-         ON CONFLICT(day, surface, feature, flags, origin, outcome, latency, cold, version, kind, files)
+        "INSERT INTO usage_daily (day, surface, feature, flags, origin, outcome, latency, cold, version, count)
+         VALUES (date('now', 'localtime'), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1)
+         ON CONFLICT(day, surface, feature, flags, origin, outcome, latency, cold, version)
          DO UPDATE SET count = count + 1",
-        params![
-            tally.surface,
-            tally.feature,
-            tally.flags,
-            tally.origin,
-            tally.outcome.label(),
-            tally.latency.map(bucket).unwrap_or(""),
-            tally.cold,
-            version,
-            tally.answered.kind,
-            tally.answered.files.map(files_bucket).unwrap_or(""),
-        ],
+        key,
     )?;
-    tx.execute(
-        "DELETE FROM usage_daily WHERE day < date('now', 'localtime', ?1)",
-        params![format!("-{RETENTION_DAYS} days")],
-    )?;
+    let files = tally.answered.files.map(files_bucket).unwrap_or("");
+    if !tally.answered.kind.is_empty() || !files.is_empty() {
+        tx.execute(
+            "INSERT INTO usage_answered (day, surface, feature, flags, origin, outcome, latency, cold, version, kind, files, count)
+             VALUES (date('now', 'localtime'), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1)
+             ON CONFLICT(day, surface, feature, flags, origin, outcome, latency, cold, version, kind, files)
+             DO UPDATE SET count = count + 1",
+            params![
+                tally.surface,
+                tally.feature,
+                tally.flags,
+                tally.origin,
+                tally.outcome.label(),
+                latency,
+                tally.cold,
+                version,
+                tally.answered.kind,
+                files,
+            ],
+        )?;
+    }
+    for table in ["usage_daily", "usage_answered"] {
+        tx.execute(
+            &format!("DELETE FROM {table} WHERE day < date('now', 'localtime', ?1)"),
+            params![format!("-{RETENTION_DAYS} days")],
+        )?;
+    }
     tx.commit()
 }
 
@@ -387,19 +412,66 @@ pub(crate) struct Row {
 
 /// Rows from the last `days` days (all retained when `None`), newest first.
 /// A file that does not exist yet is no rows, not an error.
+///
+/// Read as the file is, never migrated: a read that rebuilt the table would
+/// change it under whatever older trekr still counts into it. A
+/// `usage_daily` row is split by `usage_answered` into what answered it,
+/// and the rest of its count, from a trekr that did not say, is `''`.
 pub(crate) fn read(path: &std::path::Path, days: Option<u32>) -> rusqlite::Result<Vec<Row>> {
     if !path.exists() {
         return Ok(Vec::new());
     }
-    let conn = open(path)?;
+    let conn = Connection::open(path)?;
+    conn.execute_batch("PRAGMA busy_timeout=200;")?;
+    let columns = |table: &str| -> rusqlite::Result<BTreeSet<String>> {
+        conn.prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))?
+            .query_map([], |r| r.get(0))?
+            .collect()
+    };
+    let daily = columns("usage_daily")?;
+    if daily.is_empty() {
+        return Ok(Vec::new());
+    }
+    let version = if daily.contains("version") {
+        "version"
+    } else {
+        "''"
+    };
     let since = format!("-{} days", days.unwrap_or(RETENTION_DAYS).saturating_sub(1));
-    let mut stmt = conn.prepare(
-        "SELECT day, surface, feature, flags, origin, outcome, latency, cold, version, kind, files, count
-           FROM usage_daily
-          WHERE day >= date('now', 'localtime', ?1)
-          ORDER BY day DESC, surface, count DESC, feature, flags, origin, outcome, latency, cold, version, kind, files",
-    )?;
-    stmt.query_map(params![since], |r| {
+    let key = "day, surface, feature, flags, origin, outcome, latency, cold";
+    let mut answered: std::collections::HashMap<[String; 9], Vec<(String, String, i64)>> =
+        std::collections::HashMap::new();
+    if !columns("usage_answered")?.is_empty() {
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {key}, version, kind, files, count FROM usage_answered
+              WHERE day >= date('now', 'localtime', ?1)"
+        ))?;
+        let rows = stmt.query_map(params![since], |r| {
+            let cold: bool = r.get(7)?;
+            Ok((
+                [
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    cold.to_string(),
+                    r.get(8)?,
+                ],
+                (r.get(9)?, r.get(10)?, r.get(11)?),
+            ))
+        })?;
+        for row in rows {
+            let (key, split) = row?;
+            answered.entry(key).or_default().push(split);
+        }
+    }
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {key}, {version}, count FROM usage_daily WHERE day >= date('now', 'localtime', ?1)"
+    ))?;
+    let daily = stmt.query_map(params![since], |r| {
         let outcome: String = r.get(5)?;
         Ok(Row {
             day: r.get(0)?,
@@ -412,12 +484,58 @@ pub(crate) fn read(path: &std::path::Path, days: Option<u32>) -> rusqlite::Resul
             latency: r.get(6)?,
             cold: r.get(7)?,
             version: r.get(8)?,
-            kind: r.get(9)?,
-            files: r.get(10)?,
-            count: r.get(11)?,
+            kind: String::new(),
+            files: String::new(),
+            count: r.get(9)?,
         })
-    })?
-    .collect()
+    })?;
+    let mut rows = Vec::new();
+    for row in daily {
+        let row = row?;
+        let key = [
+            row.day.clone(),
+            row.surface.clone(),
+            row.feature.clone(),
+            row.flags.clone(),
+            row.origin.clone(),
+            row.outcome.clone(),
+            row.latency.clone(),
+            row.cold.to_string(),
+            row.version.clone(),
+        ];
+        let mut left = row.count;
+        for (kind, files, count) in answered.remove(&key).unwrap_or_default() {
+            // Never more than the row holds: an older trekr's prune may have
+            // taken the row and left its split.
+            let count = count.min(left);
+            if count > 0 {
+                left -= count;
+                rows.push(Row {
+                    kind,
+                    files,
+                    count,
+                    ..row.clone()
+                });
+            }
+        }
+        if left > 0 {
+            rows.push(Row { count: left, ..row });
+        }
+    }
+    rows.sort_by(|a, b| {
+        (b.day.as_str(), a.surface.as_str(), b.count)
+            .cmp(&(a.day.as_str(), b.surface.as_str(), a.count))
+            .then_with(|| {
+                (
+                    &a.feature, &a.flags, &a.origin, &a.outcome, &a.latency, a.cold,
+                )
+                    .cmp(&(
+                        &b.feature, &b.flags, &b.origin, &b.outcome, &b.latency, b.cold,
+                    ))
+            })
+            .then_with(|| (&a.version, &a.kind, &a.files).cmp(&(&b.version, &b.kind, &b.files)))
+    });
+    Ok(rows)
 }
 
 #[cfg(test)]
@@ -460,7 +578,7 @@ mod tests {
         let path = dir.join("u.db");
         let mut conn = open(&path).unwrap();
         conn.execute(
-            "INSERT INTO usage_daily VALUES (date('now', 'localtime', '-200 days'), 'cli', 'def', '', 'human', 'hit', '', 0, '', '', '', 5)",
+            "INSERT INTO usage_daily VALUES (date('now', 'localtime', '-200 days'), 'cli', 'def', '', 'human', 'hit', '', 0, '', 5)",
             [],
         )
         .unwrap();
@@ -520,6 +638,20 @@ mod tests {
             ),
             (1, "", "", 3)
         );
+        let columns = |path: &std::path::Path| -> Vec<String> {
+            Connection::open(path)
+                .unwrap()
+                .prepare("SELECT name FROM pragma_table_info('usage_daily')")
+                .unwrap()
+                .query_map([], |r| r.get(0))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        assert!(
+            !columns(&path).contains(&"version".to_string()),
+            "a read changes nothing"
+        );
         let mut conn = open(&path).unwrap();
         write(&mut conn, &tally("refs", Outcome::Hit), "1.0.0").unwrap();
         let rows = read(&path, None).unwrap();
@@ -543,48 +675,60 @@ mod tests {
         }
     }
 
+    /// An older trekr — the editor's, another machine's — keeps counting
+    /// into a file this one has opened and written to: its upsert's table
+    /// and key are untouched, and what answered lives beside them.
     #[test]
-    fn a_table_from_before_kinds_keeps_its_rows_and_their_versions() {
-        let dir = std::env::temp_dir().join(format!("trekr-usage-kind-{}", std::process::id()));
+    fn an_older_trekr_keeps_counting_after_this_one_wrote_the_file() {
+        let dir = std::env::temp_dir().join(format!("trekr-usage-old-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("u.db");
-        // The schema as 0.12.0 wrote it.
-        Connection::open(&path)
-            .unwrap()
-            .execute_batch(
-                "CREATE TABLE usage_daily (
-                   day TEXT NOT NULL, surface TEXT NOT NULL, feature TEXT NOT NULL,
-                   flags TEXT NOT NULL, origin TEXT NOT NULL, outcome TEXT NOT NULL,
-                   latency TEXT NOT NULL, cold INTEGER NOT NULL, version TEXT NOT NULL,
-                   count INTEGER NOT NULL,
-                   PRIMARY KEY (day, surface, feature, flags, origin, outcome, latency, cold, version)
-                 ) WITHOUT ROWID;
-                 INSERT INTO usage_daily VALUES
-                   (date('now', 'localtime'), 'cli', 'def', 'json', 'human', 'hit', '<100ms', 0, '0.12.0', 4);",
+        // 0.12.0's schema and upsert, verbatim.
+        let old_schema = "CREATE TABLE IF NOT EXISTS usage_daily (
+               day TEXT NOT NULL, surface TEXT NOT NULL, feature TEXT NOT NULL,
+               flags TEXT NOT NULL, origin TEXT NOT NULL, outcome TEXT NOT NULL,
+               latency TEXT NOT NULL, cold INTEGER NOT NULL, version TEXT NOT NULL,
+               count INTEGER NOT NULL,
+               PRIMARY KEY (day, surface, feature, flags, origin, outcome, latency, cold, version)
+             ) WITHOUT ROWID;";
+        let old_write = |conn: &Connection| {
+            conn.execute_batch(old_schema)?;
+            conn.execute(
+                "INSERT INTO usage_daily (day, surface, feature, flags, origin, outcome, latency, cold, version, count)
+                 VALUES (date('now', 'localtime'), 'cli', 'def', '', 'human', 'hit', '<100ms', 0, '0.12.0', 1)
+                 ON CONFLICT(day, surface, feature, flags, origin, outcome, latency, cold, version)
+                 DO UPDATE SET count = count + 1",
+                [],
             )
-            .unwrap();
-        let rows = read(&path, None).unwrap();
-        assert_eq!(
-            (
-                rows[0].version.as_str(),
-                rows[0].flags.as_str(),
-                rows[0].kind.as_str(),
-                rows[0].count
-            ),
-            ("0.12.0", "json", "", 4)
-        );
+        };
+        old_write(&Connection::open(&path).unwrap()).unwrap();
+
         let mut conn = open(&path).unwrap();
         let mut routed = tally("def", Outcome::Hit);
-        routed.answered.kind = "route".into();
+        routed.answered = Answered {
+            kind: "route".into(),
+            files: Some(5_000),
+        };
         write(&mut conn, &routed, "0.12.0").unwrap();
         write(&mut conn, &routed, "0.12.0").unwrap();
-        let kinds: Vec<(String, i64)> = read(&path, None)
+        drop(conn);
+        read(&path, None).unwrap();
+
+        old_write(&Connection::open(&path).unwrap()).expect("the old upsert still lands");
+        let rows: Vec<(String, String, String, i64)> = read(&path, None)
             .unwrap()
             .into_iter()
-            .map(|r| (r.kind, r.count))
+            .map(|r| (r.version, r.kind, r.files, r.count))
             .collect();
-        assert!(kinds.contains(&("route".into(), 2)), "{kinds:?}");
+        assert!(
+            rows.contains(&("0.12.0".into(), "route".into(), "<10k".into(), 2)),
+            "{rows:?}"
+        );
+        assert!(
+            rows.contains(&("0.12.0".into(), String::new(), String::new(), 2)),
+            "both old counts, nothing answered: {rows:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

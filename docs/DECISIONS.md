@@ -20269,17 +20269,24 @@ code (DEC-063's rule holds):
 | `scoped` flag | `--dead` was given a path narrower than its checkout | whether `--dead`, the slowest feature in use, should be made fast on a whole checkout or on a file or directory |
 | `files` column | a decade of the file count of the checkout whose tree answered (`<100`, `<1k`, `<10k`, `<100k`, `100k+`), the largest when an operation used several; `''` when none was built | whether performance, memory and disk work should aim at monoliths or small repos — the product's stated target is the first, and nothing said whether its use is |
 
-The file count is one `COUNT(*)` over the checkout's file rows when a tree
-is built, kept on the tree, so a resident tree pays it once: 0.4 ms of CPU
-on discourse's 11,426 files, 2.5 ms warm on a synthetic 100,000. Not a path,
-not a hash, and not the count itself: a decade says small or monolith and
-no more.
+The file count is one `COUNT(*)` over the checkout's file rows each time a
+tree is built: once per CLI call, which builds its tree from the snapshot
+every time, and once per tree for the language server, which keeps it. 0.4
+ms of CPU on discourse's 11,426 files, about 1 % of a `--def` there, and
+2.5 ms warm on a synthetic 100,000. Keeping it in the snapshot would save
+that, at the price of a snapshot format change for a usage label. Not a
+path, not a hash, and not the count itself: a decade says small or
+monolith and no more.
 
-`usage_daily` is rebuilt with the columns, as for `version` (DEC-860): a
-missing column joins the primary key, so `migrate` now copies whichever
-columns a table has and fills the rest with `''`. A trekr older than the
-file then fails its upsert, which names a key the table no longer has, and
-counts nothing until it is upgraded.
+`kind` and `files` live in a table of their own, `usage_answered`, keyed
+by a `usage_daily` row's key and then by them, with its own count; reading
+splits each row's count across them, and what no row there claims is
+`''`. `usage_daily` keeps the shape and key 0.12.0 upserts against, so an
+older trekr counting into the same file — the editor's, another machine's —
+goes on counting. Rebuilding `usage_daily` with the columns in its key, as
+for `version` (DEC-860), would have made every older trekr's upsert name a
+key the table no longer has, and count nothing, silently. `--usage` reads
+the file as it is and never migrates it, for the same reason.
 
 **Considered and left out.** The `status` of a `--def` answer: the
 outcome already folds it (`resolved` is `hit`, `ambiguous` and a guessing

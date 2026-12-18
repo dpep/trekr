@@ -12,8 +12,7 @@
 - **`--usage` says how big the checkout was**: a row whose operation used a
   checkout's tree carries `files`, a decade of that checkout's file count
   (`<100` … `100k+`), never its path; the summary adds a `checkout files`
-  line. The usage file is rebuilt with the new columns on first use, its
-  rows kept.
+  line. An older trekr counting into the same file keeps counting.
 
 ### Fixed
 
