@@ -20333,7 +20333,8 @@ sites all fail stops and names the failure.
 `error:usage`, `error:not_found` or `error:not_a_repo` — the command line,
 or a path it named, was wrong; exit 64 or 66 — never reached the feature.
 The summary gives it a `rejected` column, outside `uses`, the latency
-buckets and the flags, and a line naming those outcomes and their callers;
+buckets, the flags and the `trekr versions:` line, and a line naming those
+outcomes and their callers;
 `--json` rows carry `rejected`. Classified when read, not when written, so
 rows already kept — those 12,244 included — are shown apart without being
 rewritten. trekr's own failures (`git`, `internal`, `database`, `io`) stay

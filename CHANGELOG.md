@@ -39,6 +39,9 @@
 - **A query that loses the checkout to another trekr's index says it is
   waiting for that index**, where it said it was indexing the checkout
   itself, after an upgrade or for the first time.
+- **`--usage`'s `trekr versions:` line counts uses only**: calls turned
+  away for a wrong command or a path in no checkout were counted there,
+  though the table above already kept them apart.
 
 ### Changed
 

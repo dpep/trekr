@@ -3543,11 +3543,6 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
     let mut rejections: BTreeMap<(String, String), i64> = BTreeMap::new();
     let mut rejecters: BTreeMap<(String, String), i64> = BTreeMap::new();
     for row in rows {
-        let version = match row.version.as_str() {
-            "" => "unrecorded",
-            v => v,
-        };
-        *versions.entry(version.to_string()).or_default() += row.count;
         let f = features
             .entry((row.surface.clone(), row.feature.clone()))
             .or_default();
@@ -3562,6 +3557,11 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
             continue;
         }
         f.uses += row.count;
+        let version = match row.version.as_str() {
+            "" => "unrecorded",
+            v => v,
+        };
+        *versions.entry(version.to_string()).or_default() += row.count;
         *f.outcomes.entry(row.outcome.clone()).or_default() += row.count;
         *f.callers.entry(row.origin.clone()).or_default() += row.count;
         if !row.latency.is_empty() {
@@ -3735,7 +3735,9 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
             .collect();
         let _ = writeln!(text, "checkout files: {}", list.join(" · "));
     }
-    let _ = writeln!(text, "trekr versions: {}", ranked(&versions));
+    if !versions.is_empty() {
+        let _ = writeln!(text, "trekr versions: {}", ranked(&versions));
+    }
     text
 }
 
@@ -3922,6 +3924,7 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("def json"), "{text}");
+        assert!(text.contains("trekr versions: unrecorded 3\n"), "{text}");
     }
 
     #[test]
