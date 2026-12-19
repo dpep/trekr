@@ -3032,7 +3032,7 @@ a number:
 | resolved, assignments disagree | "The receiver's type is inferred from assignments that do not all agree." |
 | ambiguous | "Best guess — the receiver's type is inferred, and N other definitions of `x` exist." |
 | residue, receiver unknown | "receiver type unknown — N possible definitions: `A#x`, `B#x`, `C#x`, N more" |
-| residue, type known | "`T` has no `x` in anything trekr has indexed; it may come from a gem, a DSL, or `method_missing`." |
+| residue, type known | "`T` has no `x` in anything trekr has indexed; it may come from a gem, a DSL, or `method_missing`." — and, where Go to Definition hands out candidates (DEC-443), "Go to Definition guesses `A.x` and N others." |
 
 A residue shows no signature and no doc. Showing the top candidate's would
 make a guess look like an answer, which is the one failure this engine exists

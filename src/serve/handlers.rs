@@ -576,22 +576,33 @@ fn resolve_at(
                 // answer, and order is the disclosure, as it is for references.
                 // But an editor shows a guess as it shows an answer, so how
                 // many get through is the client's setting (DEC-443); `hover`
-                // at the same position says the receiver was never resolved.
-                let keep = unresolved.keep(answer.confidence);
-                if keep == 0 && !answer.candidates.is_empty() {
+                // at the same position says the receiver was never resolved,
+                // and names these.
+                if unresolved.keep(answer.confidence) == 0 && !answer.candidates.is_empty() {
                     super::miss::why(unresolved.withheld());
                 }
-                let candidates = locations::answering(asked, answer.candidates, |c| {
-                    ((c.owner.clone(), c.singleton), &c.site)
-                });
-                candidates
+                guesses(unresolved, asked, answer.confidence, answer.candidates)
                     .into_iter()
-                    .take(MAX_GUESSES.min(keep))
                     .map(|candidate| candidate.site)
                     .collect()
             }
         }
     })
+}
+
+/// The candidates of a residue an editor is handed as locations, best
+/// first: what Go to Definition returns, and what hover names as its guess.
+fn guesses(
+    unresolved: super::state::Unresolved,
+    asked: Asked,
+    confidence: f64,
+    candidates: Vec<crate::resolve::Candidate>,
+) -> Vec<crate::resolve::Candidate> {
+    let keep = unresolved.keep(confidence);
+    let candidates = locations::answering(asked, candidates, |c| {
+        ((c.owner.clone(), c.singleton), &c.site)
+    });
+    candidates.into_iter().take(MAX_GUESSES.min(keep)).collect()
 }
 
 /// The method a call resolves to, by `--def`'s rule, reading the open
@@ -1992,7 +2003,14 @@ pub(super) fn landed(
         Status::Residue => None,
     };
     let Some(crate::resolve::MethodSite { site, method }) = site else {
-        return Ok(Err(residue_words(&answer, name, &named)));
+        let candidates = answer.candidates.clone();
+        let guessed = guesses(
+            session.unresolved,
+            Asked::Definition,
+            answer.confidence,
+            candidates,
+        );
+        return Ok(Err(residue_words(&answer, name, &named, &guessed)));
     };
     let singleton = method
         .filter(|method| method.name == *name)
@@ -2045,18 +2063,32 @@ pub(super) fn landed(
     }))
 }
 
-/// A residue, in words: what is not known, and what it could still be.
+/// A residue, in words: what is not known, and what it could still be —
+/// naming the `guessed` candidates Go to Definition goes to, where the
+/// receiver's type is known and has no such method.
 fn residue_words(
     answer: &crate::resolve::MethodAnswer,
     name: &str,
     named: &[crate::tree::MethodDef],
+    guessed: &[crate::resolve::Candidate],
 ) -> String {
     let lead = format!("**`{name}`** — ");
+    let guess = guessed.first().map(|first| {
+        let first = doc::method_name(Some(&first.owner), first.singleton, name);
+        match guessed.len() - 1 {
+            0 => format!(" Go to Definition guesses `{first}`."),
+            n => format!(
+                " Go to Definition guesses `{first}` and {}.",
+                count(n, "other")
+            ),
+        }
+    });
+    let guess = guess.unwrap_or_default();
     match &answer.receiver_type {
         // The resolver's words: which side of the includers was asked is
         // the difference between true and false here (DEC-127).
         Some(_) if answer.receiver_kind.as_deref() == Some("module") => format!(
-            "{lead}{}.",
+            "{lead}{}.{guess}",
             answer.reason.as_deref().unwrap_or("called inside a module")
         ),
         Some(known) => {
@@ -2075,6 +2107,7 @@ fn residue_words(
                     missing.join(", ")
                 ));
             }
+            out.push_str(&guess);
             out
         }
         None if named.is_empty() => {

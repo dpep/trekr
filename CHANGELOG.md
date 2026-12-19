@@ -40,6 +40,12 @@
   characters of its own, and an enum member's label answers the methods it
   makes (`mode_bronze?` under `prefix: true`). `define_method(:x)` is `x` at
   its symbol and `define_method` at the keyword.
+- **Hover names the guess Go to Definition goes to**: inside
+  `has_many :user_badges, -> { for_enabled_badges }`, hover said `User` has
+  no `for_enabled_badges` while Go to Definition jumped to
+  `UserBadge.for_enabled_badges`. Where the receiver's type has no such
+  method and Go to Definition still offers candidates, the hover now ends
+  "Go to Definition guesses `UserBadge.for_enabled_badges`."
 - **The old name of `alias new old` goes to the method it names**: on
   `user` in `alias current_user user`, Go to Definition, hover and `--def`
   answered nothing, where `alias_method`'s did. It now answers as a call of

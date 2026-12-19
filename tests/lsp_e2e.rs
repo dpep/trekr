@@ -1600,6 +1600,42 @@ fn hover_on_a_guess_says_so_in_plain_words() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// Where the receiver's type has no such method but Go to Definition still
+/// offers a guess, hover names that guess: the two answer one question, and
+/// a hover that says only "has no" contradicts the jump beside it.
+#[test]
+fn hover_on_a_residue_names_the_guess_definition_goes_to() {
+    let source = concat!(
+        "class Badge\n",             // 1
+        "  def self.enabled; end\n", // 2
+        "end\n",                     // 3
+        "class Person\n",            // 4
+        "  def go\n",                // 5
+        "    enabled\n",             // 6
+        "  end\n",                   // 7
+        "end\n",                     // 8
+    );
+    let (dir, mut session) = files_session("hover-residue", &[("app.rb", source)], "app.rb");
+    let found = ask(
+        &mut session,
+        &dir,
+        "textDocument/definition",
+        "app.rb",
+        5,
+        5,
+    );
+    assert_eq!(sites_in(&found), ["app.rb:2"]);
+    let text = hover_at(&mut session, &dir, 6, 5);
+    assert!(text.contains("`Person` has no `enabled`"), "{text}");
+    assert!(
+        text.contains("Go to Definition guesses `Badge.enabled`."),
+        "{text}"
+    );
+    assert_no_internals(&text);
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// Following a definition into a gem lands in a file outside the checkout,
 /// and navigation has to keep working from there. The server placed the file
 /// in the app that answers for it, then failed to find it under the app's
