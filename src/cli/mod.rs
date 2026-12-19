@@ -219,8 +219,7 @@ struct Cli {
     gc: bool,
 
     /// With `--gc`: report what would be removed, and the space it would free,
-    /// without removing it. It still adds an index this version's schema has
-    /// and the store lacks, which removes nothing, and says so.
+    /// without removing or changing anything.
     #[arg(long, requires = "gc")]
     dry_run: bool,
 

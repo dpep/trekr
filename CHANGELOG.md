@@ -55,6 +55,9 @@
   counted as `tree-built`, and holders or markers built beside one were
   credited to whichever request came next. Each now counts with the
   request that uses it (DEC-950).
+- **`--gc --dry-run` changes nothing**: it added an index the store lacked
+  and stamped versions no checkout maps, and now names the indexes it
+  would add instead.
 
 ### Changed
 

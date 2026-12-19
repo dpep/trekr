@@ -970,9 +970,8 @@ by the retention (DEC-651). Its fields:
   unmapped longer than the retention), and `facts`, the rows they held.
 - `signatures`, the Rubies' signatures no surviving stdlib is served with.
 - `indexes`: `--gc` first adds any index this version's schema has and the
-  store lacks, and names them here (empty when none). It does so on a dry
-  run too: without the index a collection scans a table per blob, and
-  adding one removes nothing.
+  store lacks, and names them here (empty when none); a dry run names the
+  ones it would add, and adds none.
 - `reclaimed_bytes`, what it returned to the disk: the files it removed
   (`snapshots`, `overlays`, `core_files`, `kept`), and the index file's
   shrink.

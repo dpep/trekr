@@ -5579,9 +5579,9 @@ fn a_cleanup_that_cannot_open_its_store_logs_why() {
 }
 
 /// A store laid down before an index joined the schema gains it from
-/// `--gc`, dry run included — no data goes — and `--gc` says so.
+/// `--gc`, which says so; a dry run only names it, and changes nothing.
 #[test]
-fn gc_says_which_index_it_added_even_on_a_dry_run() {
+fn gc_says_which_index_it_added_and_a_dry_run_which_it_would() {
     let (dir, db) = ruby_scratch("gc-index");
     repo(&dir);
     trekr(&db, &dir, &["--index"]);
@@ -5595,14 +5595,25 @@ fn gc_says_which_index_it_added_even_on_a_dry_run() {
         serde_json::json!(["body_call_blob"]),
         "{dry}"
     );
+    let text = stdout(&trekr(&db, &dir, &["--gc", "--dry-run"]));
+    assert!(
+        text.contains("would add the index body_call_blob"),
+        "{text}"
+    );
+    let indexed = || -> bool {
+        rusqlite::Connection::open(&db)
+            .unwrap()
+            .prepare("SELECT 1 FROM sqlite_master WHERE name = 'body_call_blob'")
+            .unwrap()
+            .exists([])
+            .unwrap()
+    };
+    assert!(!indexed(), "a dry run adds nothing");
+    let text = stdout(&trekr(&db, &dir, &["--gc"]));
+    assert!(text.contains("added the index body_call_blob"), "{text}");
+    assert!(indexed());
     let again = trekr(&db, &dir, &["--gc", "--dry-run", "--json"]);
     assert_eq!(json(&again)["indexes"], serde_json::json!([]));
-    rusqlite::Connection::open(&db)
-        .unwrap()
-        .execute_batch("DROP INDEX body_call_blob;")
-        .unwrap();
-    let text = stdout(&trekr(&db, &dir, &["--gc", "--dry-run"]));
-    assert!(text.contains("added the index body_call_blob"), "{text}");
     let _ = fs::remove_dir_all(&dir);
 }
 

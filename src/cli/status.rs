@@ -547,13 +547,17 @@ pub(super) fn cmd_gc(out: Output, older_than: u64, dry_run: bool) -> anyhow::Res
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs() as i64;
     // An index the schema gained since this store was laid down, before the
-    // deletes that cascade through it — even on a dry run, which is the real
-    // collection rolled back: it changes no answer, and without it each blob
-    // collected scanned a table (DEC-650).
-    let indexes = store.add_missing_indexes()?;
-    // What a store left unmapped before the stamps, as of now (DEC-651):
-    // like the index, it removes nothing, so a dry run does it too.
-    store.stamp_unmapped()?;
+    // deletes that cascade through it: without it each blob collected scanned
+    // a table (DEC-650). A dry run writes nothing, so it only names them.
+    let indexes = match dry_run {
+        true => store.missing_indexes()?,
+        false => store.add_missing_indexes()?,
+    };
+    // What a store left unmapped before the stamps, as of now (DEC-651). A
+    // version stamped now is not collectable now, so a dry run skips it.
+    if !dry_run {
+        store.stamp_unmapped()?;
+    }
     let garbage = store.collect(
         now - older_than as i64,
         retention.before(now),
@@ -639,10 +643,16 @@ pub(super) fn cmd_gc(out: Output, older_than: u64, dry_run: bool) -> anyhow::Res
         "collected"
     };
     for index in &indexes {
-        println!(
-            "added the index {index}, which this version's schema has and this store lacked \
-             (no data removed)"
-        );
+        match dry_run {
+            true => println!(
+                "would add the index {index}, which this version's schema has and this store \
+                 lacks (no data removed)"
+            ),
+            false => println!(
+                "added the index {index}, which this version's schema has and this store lacked \
+                 (no data removed)"
+            ),
+        }
     }
     if !found {
         println!("nothing to collect");
