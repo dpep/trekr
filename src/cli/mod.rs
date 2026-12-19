@@ -1217,7 +1217,7 @@ fn cmd_card(out: Output, text: &str, context: Option<&Path>) -> anyhow::Result<E
     check_method_shape(&query, text)?;
     let root = asked_from(context)?;
     let root_str = root.to_string_lossy().into_owned();
-    let store = open_store()?;
+    let mut store = open_store()?;
     // A card counts the call sites, which may be in any file.
     if let Some(code) = autoindex::ensure(out, &store, &root, Need::Whole)? {
         return Ok(code);
@@ -1226,7 +1226,7 @@ fn cmd_card(out: Output, text: &str, context: Option<&Path>) -> anyhow::Result<E
         return not_indexed(out, &root, &store);
     }
     answering_in(&store, &root_str);
-    let tree = build_tree(&store, &root_str)?;
+    let tree = fresh_tree(out, &mut store, &root, None)?;
     let query = refs::constructing(&tree, query);
 
     // A constant: what it is, and what it inherits.

@@ -70,6 +70,11 @@
   the store lacked and stamped versions no checkout maps, and now names the
   indexes it would add instead. On an older trekr's index it refuses (exit
   64) rather than rebuild it, which dropped it whole.
+- **A card reads what changed since the index**, as `--def` and `--refs`
+  do: after a method moved into a module with no index between,
+  `trekr 'Owner#method'` said nothing defined it. It answers from the files
+  as they are now, names them on stderr, and carries `index` under
+  `--json`.
 
 ### Changed
 

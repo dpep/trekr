@@ -99,15 +99,15 @@ Other fields that change what you do next:
 
 ### Freshness: edits are read; `--index` after many
 
-`--def`, `--refs` and `--dead` read every file edited, added (untracked too)
+`--def`, `--refs`, `--dead` and cards read every file edited, added (untracked too)
 or deleted since the index, for that answer only — no `git add` needed, and
 an edit you undo stops counting. The `index` field names what was read
 (`refreshed_files`). `stale: true` means other files may lag — over 32
 changed, git could not say, or another trekr was writing (`busy_files`) — and
 `cause` says which; run the `hint`.
 
-**`--ancestors` and cards read only the index.** After a branch switch or a
-large edit, run `trekr --index` before trusting them.
+**`--ancestors` reads only the index.** After a branch switch or a
+large edit, run `trekr --index` before trusting it.
 
 ## References to a method
 

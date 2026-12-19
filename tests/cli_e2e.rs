@@ -4354,6 +4354,46 @@ fn a_query_reads_every_file_changed_since_the_index_commits_included() {
     assert!(value.get("index").is_none(), "{value}");
 }
 
+/// A card reads what changed since the index, as `--refs` does: a method
+/// moved into a module, and a class added, without an index between.
+#[test]
+fn a_card_reads_every_file_changed_since_the_index() {
+    let (dir, db) = ruby_scratch("card-fresh");
+    repo(&dir);
+    fs::write(dir.join("trackable.rb"), "module Trackable\nend\n").unwrap();
+    commit_all(&dir);
+    assert!(trekr(&db, &dir, &["--index"]).status.success());
+
+    let widget = dir.join("widget.rb");
+    let text = fs::read_to_string(&widget).unwrap();
+    fs::write(&widget, text.replace("  def helper\n  end\n", "")).unwrap();
+    fs::write(
+        dir.join("trackable.rb"),
+        "module Trackable\n  def helper\n  end\nend\n",
+    )
+    .unwrap();
+    fs::write(dir.join("gizmo.rb"), "class Gizmo\nend\n").unwrap();
+
+    let out = trekr(&db, &dir, &["Widget#helper"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let text = stdout(&out);
+    assert!(text.contains("trackable.rb:2"), "{text}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("changed since the index"), "{stderr}");
+
+    let value = json(&trekr(&db, &dir, &["Widget#helper", "--json"]));
+    assert_eq!(value["definition"][0]["path"], "trackable.rb", "{value}");
+    assert_eq!(
+        value["index"]["refreshed_files"],
+        serde_json::json!(["gizmo.rb", "trackable.rb", "widget.rb"]),
+        "{value}"
+    );
+    let gizmo = json(&trekr(&db, &dir, &["Gizmo", "--json"]));
+    assert_eq!(gizmo["status"], "resolved", "{gizmo}");
+    assert_eq!(gizmo["definition"][0]["path"], "gizmo.rb", "{gizmo}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// A running `--index` holds the write lock for seconds. A read command
 /// answers from what is committed and exits without waiting on it, and `--def`
 /// says when the file it asked about could not be refreshed (DEC-065).

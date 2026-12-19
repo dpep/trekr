@@ -222,7 +222,7 @@ whose owner the source does not name — in a block, or `def obj.x` — is
 **`X.new`** lands on the `initialize` it runs (on a custom `def self.new`, on
 that); `trekr Widget.new` or `--refs Widget.new` asks about it.
 
-**Freshness** (DEC-035). `--def`, `--dead` and every `--refs` compare the
+**Freshness** (DEC-035). `--def`, `--dead`, every `--refs` and a card compare the
 working tree with the index and read each file edited, added (untracked
 too) or deleted since, for that answer only. No file map is written; the
 facts of new bytes are recorded by their content, and `--gc` collects those
@@ -247,7 +247,7 @@ no checkout maps. When anything differed, the answer carries `index`:
 
 No `index` field means the working tree matched the index. `--refs NAME`'s
 `--json` is a bare array, so it says this on stderr, and `--ndjson` in its
-closing line. `--ancestors` and cards carry no `index` and read only what is
+closing line. `--ancestors` carries no `index` and reads only what is
 indexed.
 
 ## `--refs`
