@@ -214,8 +214,10 @@ fn map(path: &Path) -> Result<Bytes, Miss> {
 }
 
 /// Write a snapshot under its final name and retire the checkout's older
-/// ones; its path, or `None` when it could not be written.
+/// ones; its path, or `None` when it could not be written or the witness no
+/// longer holds.
 pub(super) fn publish(
+    witness: &Witness,
     dir: &Path,
     root: &str,
     key: &Key,
@@ -224,7 +226,7 @@ pub(super) fn publish(
 ) -> Option<PathBuf> {
     let stem = stem(root, key, slot);
     let path = dir.join(format!("{stem}{SUFFIX}"));
-    write(dir, &path, bytes).ok()?;
+    write(witness, dir, &path, bytes).ok()?;
     // What was derived from this key stays; it answers for this snapshot.
     retire(dir, &prefix(root, slot), |file| stem_of(file) == stem);
     Some(path)
@@ -309,8 +311,7 @@ impl Beside {
     /// mapped once written is still this query's tree, held on the heap.
     pub(super) fn save(&self, bytes: Vec<u8>) -> Snapshot {
         let key = &self.tree;
-        if self.witness.holds()
-            && let Some(path) = publish(&self.dir, &self.root, key, self.slot, &bytes)
+        if let Some(path) = publish(&self.witness, &self.dir, &self.root, key, self.slot, &bytes)
             && let Ok(mapped) = open(&path, key)
         {
             return mapped;
@@ -370,7 +371,7 @@ impl Beside {
     /// then each keep their own. Whether it was written.
     pub(super) fn keep(&self, what: &str, key: &Key, bytes: &[u8]) -> bool {
         let name = self.name(what, key);
-        if !self.witness.holds() || write(&self.dir, &self.dir.join(&name), bytes).is_err() {
+        if write(&self.witness, &self.dir, &self.dir.join(&name), bytes).is_err() {
             return false;
         }
         let kind = format!(".{what}");
@@ -414,9 +415,16 @@ pub(super) fn note_built(what: &str, built: Option<&'static str>, started: std::
     }
 }
 
-/// Temporary name, sync, rename. Two writers racing on one key write the
-/// same bytes, so whichever rename lands second changes nothing.
-fn write(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+/// Temporary name, sync, rename — while the witness holds, so no file is
+/// kept under a key the store has moved on from. Two writers racing on one
+/// key write the same bytes, so whichever rename lands second changes
+/// nothing.
+fn write(witness: &Witness, dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if !witness.holds() {
+        return Err(std::io::Error::other(
+            "the store moved since the key was read",
+        ));
+    }
     std::fs::create_dir_all(dir)?;
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -884,7 +892,15 @@ mod tests {
         if std::env::var("TREKR_TEST_SNAPSHOT_REWRITE").is_ok() {
             let key = key(&store, &Roots::of(vec![ROOT.to_string()])).unwrap();
             let bytes = std::fs::read(current(&store)).unwrap();
-            publish(&dir(&store).unwrap(), ROOT, &key, Slot::Indexed, &bytes);
+            let witness = Witness::of(&store).unwrap().unwrap();
+            publish(
+                &witness,
+                &dir(&store).unwrap(),
+                ROOT,
+                &key,
+                Slot::Indexed,
+                &bytes,
+            );
         } else {
             Tree::build(&store, ROOT).unwrap();
         }

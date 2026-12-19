@@ -405,6 +405,11 @@ edges. `tree/placed.rs`'s tests pin that: across scripted and seeded random
 edits, no two states under one stamp place differently, and a tree that maps
 the files places as one that places afresh.
 
+**A kept file is written only through `files::Beside` or
+`files::publish(&Witness, …)`**, whose one writer checks the witness before
+each write (DEC-942): a file is kept only while no other connection has
+committed since its key was read.
+
 ### `resolve/` — which method does this call site run?
 
 The ladder, tried in order, stopping at the first rung that names a type:

@@ -1476,9 +1476,7 @@ impl Tree {
         // The process ends soon after; freeing the namespace string by string
         // buys nothing (DEC-054).
         std::mem::forget(names);
-        if witness.holds() {
-            files::publish(&dir, root, &key, files::Slot::Indexed, &bytes);
-        }
+        files::publish(&witness, &dir, root, &key, files::Slot::Indexed, &bytes);
         Ok(true)
     }
 
