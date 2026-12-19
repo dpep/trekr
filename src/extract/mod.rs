@@ -319,8 +319,12 @@ struct Extractor<'a> {
     /// Where an instance variable is written `nil`, which says nothing of
     /// what it holds otherwise.
     nil_writes: std::collections::HashSet<Pos>,
-    /// Where each `with_options` block of a class body opens (DEC-340).
-    merging: std::collections::HashSet<usize>,
+    /// Where each `with_options` block of a class body opens (DEC-340), and
+    /// the association options it hands the macros in it.
+    merging: HashMap<usize, Merged>,
+    /// The options of the `with_options` blocks open around this point,
+    /// innermost last, each holding what the ones around it hand down.
+    merged_options: Vec<Merged>,
     /// Where each lambda handed positionally to a callback macro starts,
     /// with the scope whose instance runs it (DEC-401).
     callback_lambdas: HashMap<usize, Vec<String>>,
@@ -706,7 +710,8 @@ pub(crate) fn extract(src: &[u8]) -> Facts {
         instance_lambdas: Vec::new(),
         readers: Vec::new(),
         nil_writes: std::collections::HashSet::new(),
-        merging: std::collections::HashSet::new(),
+        merging: HashMap::new(),
+        merged_options: Vec::new(),
         callback_lambdas: HashMap::new(),
         code_constants: HashMap::new(),
         self_writes: Vec::new(),
@@ -848,6 +853,16 @@ impl<'a> Extractor<'a> {
 
     fn frame(&mut self) -> &mut Frame {
         self.frames.last_mut().expect("file frame is never popped")
+    }
+
+    /// The options of the `with_options` block this body's macros are
+    /// directly in, if any.
+    fn merged(&self) -> Option<&Merged> {
+        self.frames
+            .last()
+            .is_some_and(|frame| frame.merged > 0)
+            .then(|| self.merged_options.last())
+            .flatten()
     }
 
     fn visibility(&self) -> Visibility {
@@ -1259,6 +1274,13 @@ fn path_prefixes(path: &ruby_prism::ConstantPathNode<'_>, out: &mut Vec<(String,
         let offset = path.name_loc().start_offset();
         out.push((full, offset));
     }
+}
+
+/// The association options a `with_options` block hands the macros in it.
+#[derive(Clone, Default)]
+struct Merged {
+    class_name: Option<String>,
+    source: bool,
 }
 
 /// Is a keyword present in a macro's trailing options hash?
@@ -2173,7 +2195,13 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
             && self.class_level(node)
             && let Some(block) = node.block().and_then(|b| b.as_block_node())
         {
-            self.merging.insert(block.location().start_offset());
+            let args = arg_nodes(node);
+            let outer = self.merged().cloned().unwrap_or_default();
+            let merged = Merged {
+                class_name: keyword_literal(&args, "class_name").or(outer.class_name),
+                source: keyword_value(&args, "source").is_some() || outer.source,
+            };
+            self.merging.insert(block.location().start_offset(), merged);
         }
         // `before_action -> { authorize! }`: Rails `instance_exec`s a
         // callback lambda as it does an `if:` one (DEC-401).
@@ -2673,7 +2701,9 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
     }
 
     fn visit_block_node(&mut self, node: &ruby_prism::BlockNode<'pr>) {
-        let merged = usize::from(self.merging.contains(&node.location().start_offset()));
+        let options = self.merging.remove(&node.location().start_offset());
+        let merged = usize::from(options.is_some());
+        self.merged_options.extend(options);
         let callback = self
             .callback_lambdas
             .remove(&node.location().start_offset());
@@ -2688,6 +2718,9 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
         self.unshadow(shadowed);
         self.frame().merged -= merged;
         self.frame().blocks -= 1;
+        if merged > 0 {
+            self.merged_options.pop();
+        }
         if pushed {
             self.instance_lambdas.pop();
         }
@@ -5012,7 +5045,10 @@ impl<'pr> Extractor<'_> {
             },
             _ => None,
         };
-        let class_name = keyword_literal(args, "class_name");
+        // Rails merges a `with_options` block's options under the macro's own.
+        let merged = self.merged().cloned().unwrap_or_default();
+        let class_name = keyword_literal(args, "class_name").or(merged.class_name);
+        let source = keyword_value(args, "source").is_some() || merged.source;
         // `define_model_callbacks :initialize, only: :after` makes only the
         // `after_` half. A computed `only:` narrows to nothing rather than
         // being ignored, because ignoring it would invent the other two.
@@ -5061,12 +5097,8 @@ impl<'pr> Extractor<'_> {
 
         for (literal, pos) in names {
             let associated = macros::associated_class(macro_name, &literal, class_name.as_deref());
-            let collection = macros::collection_class(
-                macro_name,
-                &literal,
-                class_name.as_deref(),
-                keyword_value(args, "source").is_some(),
-            );
+            let collection =
+                macros::collection_class(macro_name, &literal, class_name.as_deref(), source);
 
             for made in macros::generated(macro_name, &literal) {
                 if off("reset_token") && made.name.contains("reset_token") {
@@ -8042,6 +8074,37 @@ mod macro_call_tests {
         // And still generates what it implies — the point of consuming it.
         let defined: Vec<&str> = facts.defs.iter().map(|d| d.name.as_str()).collect();
         assert!(defined.contains(&"supplier") && defined.contains(&"name"));
+    }
+
+    #[test]
+    fn a_with_options_block_hands_its_class_name_to_the_associations_in_it() {
+        let facts = extract(
+            b"class Post\n\
+              \x20 with_options class_name: 'Post' do\n\
+              \x20   belongs_to :thread\n\
+              \x20   with_options optional: true do\n\
+              \x20     belongs_to :reblog\n\
+              \x20     belongs_to :author, class_name: 'Writer'\n\
+              \x20     has_many :replies\n\
+              \x20   end\n\
+              \x20   class Inner\n\
+              \x20     belongs_to :owner\n\
+              \x20   end\n\
+              \x20 end\n\
+              \x20 belongs_to :editor\n\
+              end\n",
+        );
+        let returns = |name: &str| {
+            let def = facts.defs.iter().find(|d| d.name == name).unwrap();
+            (def.sig_returns.clone(), def.target.clone())
+        };
+        let post = Some("Post".to_string());
+        assert_eq!(returns("thread").0, post);
+        assert_eq!(returns("reblog").0, post);
+        assert_eq!(returns("author").0.as_deref(), Some("Writer"));
+        assert_eq!(returns("replies").1, post);
+        assert_eq!(returns("owner").0.as_deref(), Some("Owner"));
+        assert_eq!(returns("editor").0.as_deref(), Some("Editor"));
     }
 
     /// The handlers that already recorded their own call must not now record

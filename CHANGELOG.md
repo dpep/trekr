@@ -23,6 +23,11 @@
 
 ### Fixed
 
+- **An association in a `with_options` block reads the block's
+  `class_name:`**: `with_options class_name: 'Status' do belongs_to :thread
+  end` typed `thread` as `Thread`, so `--refs` excluded `thread&.reblog?`
+  and left `reblog.reblog?` untyped. The block's options now apply under
+  the association's own. The store is rebuilt on the next run.
 - **A named capture's local is placed on its name**: in
   `/(?<who>\w+)-(?<what>\d+)/ =~ s`, each local was placed at the regex's
   start, so Go to Definition on `who` answered `what`, and on `what` the

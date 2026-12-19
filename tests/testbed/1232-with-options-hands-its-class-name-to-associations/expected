@@ -3,3 +3,6 @@
 def app.rb:18:5 status=resolved owner=Post
 def app.rb:19:12 status=resolved owner=Writer
 def app.rb:20:12 status=resolved owner=Writer
+def app.rb:17:13 status=resolved owner=Post
+def app.rb:18:12 status=resolved owner=Post
+refs Post#reblog? confirmed=2 possible=0 excluded=0
