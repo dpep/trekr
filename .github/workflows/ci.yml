@@ -14,6 +14,12 @@ jobs:
     steps:
       - name: clone ${{ github.repository }}
         uses: actions/checkout@v7
+        with:
+          # the changelog guard compares against the newest tag
+          fetch-depth: 0
+
+      - name: changelog
+        run: script/changelog_released.sh
 
       - name: setup Rust
         uses: dtolnay/rust-toolchain@master
