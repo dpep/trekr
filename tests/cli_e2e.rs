@@ -14,7 +14,7 @@ use std::process::{Command, Output};
 
 mod support;
 
-use support::{Checked, commit_all, fixture_home, git, git_only, ruby_scratch};
+use support::{Checked, commit_all, git, git_only, ruby_scratch, trekr_command};
 
 /// A git repo holding one fixture-sized Ruby file.
 fn repo(dir: &Path) {
@@ -30,19 +30,12 @@ fn repo(dir: &Path) {
 }
 
 fn trekr(db: &Path, cwd: &Path, args: &[&str]) -> Output {
-    neutral(Command::new(env!("CARGO_BIN_EXE_trekr")))
+    trekr_command()
         .args(args)
         .current_dir(cwd)
         .env("TREKR_DB", db)
         .checked()
         .expect("run trekr")
-}
-
-/// A command run as `support::neutral` says, on the fixture's Ruby. A test
-/// about another Ruby stages one, under a home of its own.
-fn neutral(mut command: Command) -> Command {
-    support::neutral(&mut command, fixture_home());
-    command
 }
 
 fn stdout(out: &Output) -> String {
@@ -580,7 +573,7 @@ fn a_second_worktree_of_the_same_content_costs_no_parsing() {
 
 /// Run trekr with extra environment on top of the isolated database.
 fn trekr_env(db: &Path, cwd: &Path, args: &[&str], vars: &[(&str, &str)]) -> Output {
-    let mut command = neutral(Command::new(env!("CARGO_BIN_EXE_trekr")));
+    let mut command = trekr_command();
     command.args(args).current_dir(cwd).env("TREKR_DB", db);
     for (key, value) in vars {
         command.env(key, value);
@@ -2579,7 +2572,7 @@ fn concurrent_commands_on_a_broken_store_rebuild_it_once() {
     fs::write(&db, "not a database ".repeat(1000)).unwrap();
     let children: Vec<_> = (0..6)
         .map(|_| {
-            neutral(Command::new(env!("CARGO_BIN_EXE_trekr")))
+            trekr_command()
                 .args(["--status", "--json"])
                 .current_dir(&dir)
                 .env("TREKR_DB", &db)
@@ -3757,7 +3750,7 @@ fn slow_first_index(label: &str, bulk_ms: &str) -> (PathBuf, PathBuf, std::proce
     )
     .unwrap();
     commit_all(&dir);
-    let winner = neutral(Command::new(env!("CARGO_BIN_EXE_trekr")))
+    let winner = trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -3867,7 +3860,7 @@ fn a_losing_index_hands_its_hints_to_the_winner() {
     assert_eq!(trekr(&db, &dir, &["--status"]).status.code(), Some(2));
     let mut other = Command::new("sleep").arg("30").spawn().unwrap();
     mark_warming(&db, &dir, other.id(), 0, 1);
-    let mut loser = neutral(Command::new(env!("CARGO_BIN_EXE_trekr")))
+    let mut loser = trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -4071,7 +4064,7 @@ fn trekr_within(
     vars: &[(&str, &str)],
     limit: std::time::Duration,
 ) -> Output {
-    let mut command = neutral(Command::new(env!("CARGO_BIN_EXE_trekr")));
+    let mut command = trekr_command();
     command
         .args(args)
         .current_dir(cwd)
@@ -5564,7 +5557,7 @@ fn a_cleanup_that_cannot_open_its_store_logs_why() {
     let (dir, db) = ruby_scratch("cleanup-fail");
     let log = dir.join("log.ndjson");
     let bogus = dir.join("not-a-store.db");
-    let ran = neutral(Command::new(env!("CARGO_BIN_EXE_trekr")))
+    let ran = trekr_command()
         .arg("--cleanup")
         .arg(&bogus)
         .env("TREKR_DB", &db)
@@ -5866,7 +5859,7 @@ fn spawn_trekr(db: &Path, cwd: &Path, args: &[&str]) -> std::process::Child {
 }
 
 fn piped_trekr(db: &Path, cwd: &Path, args: &[&str]) -> Command {
-    let mut command = neutral(Command::new(env!("CARGO_BIN_EXE_trekr")));
+    let mut command = trekr_command();
     command
         .args(args)
         .current_dir(cwd)
@@ -6241,7 +6234,7 @@ fn marked_behind_a_lock(label: &str, pid: u32) -> (PathBuf, PathBuf, rusqlite::C
 #[test]
 fn an_index_that_outwaits_the_lock_says_it_is_incomplete() {
     let (dir, db, holder) = cut_short_behind_a_lock("index-outwaited");
-    let out = neutral(Command::new(env!("CARGO_BIN_EXE_trekr")))
+    let out = trekr_command()
         .args(["--index", "--json", "--no-gems"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -6257,7 +6250,7 @@ fn an_index_that_outwaits_the_lock_says_it_is_incomplete() {
     assert_eq!(answer["status"], "incomplete", "{answer}");
     assert_eq!(answer["warming"]["interrupted"], true, "{answer}");
 
-    let text = neutral(Command::new(env!("CARGO_BIN_EXE_trekr")))
+    let text = trekr_command()
         .args(["--index", "--no-gems"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -6272,7 +6265,7 @@ fn an_index_that_outwaits_the_lock_says_it_is_incomplete() {
 #[test]
 fn an_index_outwaited_by_a_live_writer_leaves_its_mark_running() {
     let (dir, db, holder) = marked_behind_a_lock("index-outwaited-live", std::process::id());
-    let out = neutral(Command::new(env!("CARGO_BIN_EXE_trekr")))
+    let out = trekr_command()
         .args(["--index", "--json", "--no-gems"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -8201,7 +8194,7 @@ fn a_first_index_told_what_is_open_ends_where_one_told_nothing_does() {
     let plain = json(&trekr(&db, &dir, &["--index", "--json"]));
 
     let (_, hinted_db) = ruby_scratch("hinted-told");
-    let mut child = neutral(Command::new(env!("CARGO_BIN_EXE_trekr")))
+    let mut child = trekr_command()
         .args(["--index", "--json"])
         .current_dir(&dir)
         .env("TREKR_DB", &hinted_db)

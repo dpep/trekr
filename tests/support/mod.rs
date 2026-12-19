@@ -226,3 +226,16 @@ impl Checked for Command {
         Ok(out)
     }
 }
+
+/// `program`, run as [`neutral`] says, on the fixture's Ruby. A test about
+/// another Ruby stages one, under a home of its own.
+pub fn on_fixture_ruby(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut command = Command::new(program);
+    neutral(&mut command, fixture_home());
+    command
+}
+
+/// The binary under test, run as [`on_fixture_ruby`] says.
+pub fn trekr_command() -> Command {
+    on_fixture_ruby(env!("CARGO_BIN_EXE_trekr"))
+}

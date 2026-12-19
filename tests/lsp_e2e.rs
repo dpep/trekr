@@ -15,18 +15,11 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 mod support;
 
-use support::{Checked, commit_all, fixture_home, git, ruby_scratch};
-
-/// `program`, run as `support::neutral` says, on the fixture's Ruby.
-fn isolated(program: &str) -> Command {
-    let mut command = Command::new(program);
-    support::neutral(&mut command, fixture_home());
-    command
-}
+use support::{Checked, commit_all, git, on_fixture_ruby, ruby_scratch, trekr_command};
 
 /// The usage rows a test's database has counted.
 fn usage_rows(db: &Path) -> Vec<serde_json::Value> {
-    let out = trekr()
+    let out = trekr_command()
         .args(["--usage", "--json"])
         .env("TREKR_DB", db)
         .checked()
@@ -45,10 +38,6 @@ fn counted(rows: &[serde_json::Value], matching: &[(&str, serde_json::Value)]) -
         .filter(|r| matching.iter().all(|(k, v)| &r[*k] == v))
         .map(|r| r["count"].as_i64().unwrap())
         .sum()
-}
-
-fn trekr() -> Command {
-    isolated(env!("CARGO_BIN_EXE_trekr"))
 }
 
 /// A repo with a call whose receiver resolves, so definition has a real answer.
@@ -87,7 +76,7 @@ impl Session {
     }
 
     fn start_with(db: &Path, dir: &Path, env: &[(&str, &str)]) -> Session {
-        let mut child = trekr()
+        let mut child = trekr_command()
             .envs(env.iter().copied())
             .arg("--lsp")
             .current_dir(dir)
@@ -296,7 +285,7 @@ fn go_to_definition_answers_from_the_resolved_receiver() {
     let (dir, db) = ruby_scratch("def");
     let source = repo(&dir);
     // The index has to exist; the server reads it, it does not build it.
-    let indexed = trekr()
+    let indexed = trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -344,7 +333,7 @@ fn a_file_opened_before_any_index_read_it_answers_from_its_own_class() {
         "class Base\n  def size = 0\nend\nclass Other\n  def size = 1\nend\n",
     )
     .unwrap();
-    let indexed = trekr()
+    let indexed = trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -392,7 +381,7 @@ fn an_ignored_file_opened_and_saved_stays_out_of_the_index() {
     let (dir, db) = ruby_scratch("def-ignored");
     repo(&dir);
     fs::write(dir.join(".gitignore"), "ignored/\n").unwrap();
-    let indexed = trekr()
+    let indexed = trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -495,7 +484,7 @@ fn opened_behind_slow_git_with(
     fs::write(dir.join("use.rb"), "Fresh.new\nQuick.new\n").unwrap();
     fs::write(dir.join(".gitignore"), gitignore).unwrap();
     commit_all(&dir);
-    let indexed = trekr()
+    let indexed = trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -714,7 +703,7 @@ fn saving_a_decomposed_name_refreshes_the_file_the_index_mapped() {
     fs::write(dir.join("app.rb"), caller).unwrap();
     fs::write(dir.join(name), "class Naive\n  def old\n  end\nend\n").unwrap();
     commit_all(&dir);
-    let indexed = trekr()
+    let indexed = trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -751,7 +740,7 @@ fn saving_a_decomposed_name_refreshes_the_file_the_index_mapped() {
 fn a_click_that_finds_nothing_is_logged_where_usage_misses_reads_it() {
     let (dir, db) = ruby_scratch("misses");
     let source = repo(&dir);
-    let indexed = trekr()
+    let indexed = trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -779,7 +768,7 @@ fn a_click_that_finds_nothing_is_logged_where_usage_misses_reads_it() {
     session.request("textDocument/hover", at(8, 3));
     session.stop();
 
-    let out = trekr()
+    let out = trekr_command()
         .args(["--usage", "--misses", "--json"])
         .env("TREKR_DB", &db)
         .env("TREKR_LOG", log_path(&db))
@@ -828,7 +817,7 @@ fn a_miss_logs_the_character_its_caret_read() {
     );
     session.stop();
 
-    let out = trekr()
+    let out = trekr_command()
         .args(["--usage", "--misses", "--json"])
         .env("TREKR_DB", &db)
         .env("TREKR_LOG", log_path(&db))
@@ -871,7 +860,7 @@ fn references_narrow_to_the_method_asked_about_not_the_name() {
     );
     fs::write(dir.join("app.rb"), source).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -934,7 +923,7 @@ fn references_on_initialize_are_the_news_that_run_it() {
     );
     fs::write(dir.join("app.rb"), source).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -1002,7 +991,7 @@ fn the_unresolved_setting_decides_which_guesses_reach_the_editor() {
     git(&dir, &["init", "-q"]);
     fs::write(dir.join("app.rb"), source).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -1106,7 +1095,7 @@ fn definition_on_an_unresolved_receiver_offers_ranked_guesses() {
     );
     fs::write(dir.join("app.rb"), source).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -1161,7 +1150,7 @@ fn definition_on_an_unresolved_receiver_offers_ranked_guesses() {
     session.stop();
     // A guess is counted as one, in the editor and at the command line alike:
     // `--usage` must not report a residue as a hit, nor as nothing.
-    let cli = trekr()
+    let cli = trekr_command()
         .args(["--def", "app.rb:11:11"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -1195,7 +1184,7 @@ fn a_core_method_lands_on_a_readable_stub_rather_than_nothing() {
     let source = "class W\n  def go\n    puts 1\n  end\nend\n";
     fs::write(dir.join("app.rb"), source).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -1266,7 +1255,7 @@ end
 ";
     fs::write(dir.join("app.rb"), source).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -1277,7 +1266,7 @@ end
     let via: Vec<String> = positions
         .iter()
         .map(|(line, col)| {
-            let out = trekr()
+            let out = trekr_command()
                 .args([
                     "--def",
                     &format!("app.rb:{}:{}", line + 1, col + 1),
@@ -1334,7 +1323,7 @@ fn core_targets_read_as_their_owners_signatures() {
         "class W\n  def go(x)\n    x.downcase\n    x.gsub(/a/, \"\").downcase\n  end\nend\n";
     fs::write(dir.join("app.rb"), source).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -1497,7 +1486,7 @@ fn assert_no_internals(text: &str) {
 fn documented_session(label: &str) -> (PathBuf, Session) {
     let (dir, db) = ruby_scratch(label);
     let source = documented_repo(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -1648,7 +1637,7 @@ fn navigation_keeps_working_inside_a_gem_file() {
     )
     .unwrap();
     commit_all(&dir);
-    let indexed = trekr()
+    let indexed = trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -1738,7 +1727,7 @@ fn a_gem_file_is_answered_from_the_workspaces_own_app() {
         )
         .unwrap();
         commit_all(app);
-        let indexed = trekr()
+        let indexed = trekr_command()
             .args(["--index"])
             .current_dir(app)
             .env("TREKR_DB", &db)
@@ -1822,7 +1811,7 @@ fn a_git_gem_file_is_answered_from_the_app() {
     )
     .unwrap();
     commit_all(&app);
-    let indexed = trekr()
+    let indexed = trekr_command()
         .args(["--index"])
         .current_dir(&app)
         .env("TREKR_DB", &db)
@@ -1909,7 +1898,7 @@ fn hover_on_a_gem_method_shows_the_gems_doc() {
     let source = "class Job\n  def run\n    Shelf.stack(1)\n  end\nend\n";
     fs::write(dir.join("app.rb"), source).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -2301,7 +2290,7 @@ fn ruby_repo(dir: &Path, db: &Path, source: &str) {
     git(dir, &["init", "-q"]);
     fs::write(dir.join("app.rb"), source).unwrap();
     commit_all(dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(dir)
         .env("TREKR_DB", db)
@@ -2505,7 +2494,7 @@ fn a_bundle_moving_to_another_gem_version_is_not_served_stale() {
     .unwrap();
     commit_all(&dir);
     let index = || {
-        trekr()
+        trekr_command()
             .args(["--index"])
             .current_dir(&dir)
             .env("TREKR_DB", &db)
@@ -2557,7 +2546,7 @@ fn an_edit_reindexed_underneath_the_session_is_not_served_stale() {
     fs::write(dir.join("other.rb"), caller).unwrap();
     commit_all(&dir);
     let index = || {
-        trekr()
+        trekr_command()
             .args(["--index"])
             .current_dir(&dir)
             .env("TREKR_DB", &db)
@@ -2625,7 +2614,7 @@ fn implementation_on_an_abstract_method_finds_its_overrides() {
     );
     fs::write(dir.join("app.rb"), source).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -2692,7 +2681,7 @@ fn implementation_finds_an_override_that_lives_in_a_sibling_module() {
     );
     fs::write(dir.join("app.rb"), source).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -2750,7 +2739,7 @@ fn incoming_calls_name_the_method_each_call_sits_in() {
     );
     fs::write(dir.join("app.rb"), source).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -2847,7 +2836,7 @@ fn call_hierarchy_reads_a_new_as_its_initialize() {
     );
     fs::write(dir.join("app.rb"), source).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -2897,7 +2886,7 @@ fn call_hierarchy_reads_a_new_as_its_initialize() {
 /// then replace, which is the whole subject of the hot-reload tests.
 fn start_from(binary: &Path, db: &Path, dir: &Path) -> Session {
     let spawn = || {
-        isolated(binary.to_str().unwrap())
+        on_fixture_ruby(binary)
             .arg("--lsp")
             .current_dir(dir)
             .env("TREKR_DB", db)
@@ -3737,7 +3726,7 @@ fn a_saved_file_is_reindexed_so_other_files_see_its_new_methods() {
     ruby_repo(&dir, &db, "class Widget\n  def save\n  end\nend\n");
     fs::write(dir.join("job.rb"), "w = Widget.new\nw.polish\n").unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -3806,7 +3795,7 @@ fn a_rebuilt_tree_maps_the_kept_holders_until_they_move() {
     let widget = "class Widget\n  include Tracking\n  def helper; end\nend\n";
     fs::write(dir.join("widget.rb"), widget).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -3881,7 +3870,7 @@ fn a_save_during_someone_elses_write_lands_once_the_lock_is_free() {
     ruby_repo(&dir, &db, "class Widget\n  def save\n  end\nend\n");
     fs::write(dir.join("job.rb"), "w = Widget.new\nw.polish\n").unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -4274,7 +4263,7 @@ fn a_hover_while_the_index_refills_after_an_upgrade_says_so() {
             "PRAGMA journal_mode=WAL; CREATE TABLE checkout (x); PRAGMA user_version = 1;",
         )
         .unwrap();
-    trekr()
+    trekr_command()
         .args(["--status"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -4356,7 +4345,7 @@ fn the_background_index_runs_at_lowered_priority_and_a_hand_run_does_not() {
     assert_eq!(lowered["io"], io, "{lowered}");
     session.stop();
 
-    let by_hand = trekr()
+    let by_hand = trekr_command()
         .arg("--index")
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -4382,7 +4371,7 @@ fn a_deleted_file_reported_by_the_watcher_leaves_the_index() {
     ruby_repo(&dir, &db, "class Widget\n  def save\n  end\nend\n");
     fs::write(dir.join("gadget.rb"), "class Gadget\nend\n").unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -5441,7 +5430,7 @@ fn require_repo(dir: &Path, db: &Path) {
     fs::write(dir.join("lib/shelf.rb"), "module Shelf\nend\n").unwrap();
     fs::write(dir.join("app.rb"), REQUIRES).unwrap();
     commit_all(dir);
-    let indexed = trekr()
+    let indexed = trekr_command()
         .args(["--index"])
         .current_dir(dir)
         .env("TREKR_DB", db)
@@ -5608,7 +5597,7 @@ fn many_file_session(label: &str, files: &[(String, String)], limit: u64) -> (Pa
         fs::write(path, source).unwrap();
     }
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -5892,7 +5881,7 @@ fn a_bare_name_reads_only_as_far_as_the_limit() {
 fn requests_are_counted_by_operation_caller_and_outcome() {
     let (dir, db) = ruby_scratch("usage");
     let source = repo(&dir);
-    let indexed = trekr()
+    let indexed = trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -5985,7 +5974,7 @@ fn requests_are_counted_by_operation_caller_and_outcome() {
 fn a_sessions_first_request_counts_the_tree_built_for_it() {
     let (dir, db) = ruby_scratch("usage-built");
     repo(&dir);
-    let indexed = trekr()
+    let indexed = trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -6084,7 +6073,7 @@ fn files_session(label: &str, files: &[(&str, &str)], open: &str) -> (PathBuf, S
         fs::write(path, source).unwrap();
     }
     commit_all(&dir);
-    let indexed = trekr()
+    let indexed = trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -6810,7 +6799,7 @@ fn early_session(label: &str, writer: u32) -> (PathBuf, PathBuf, PathBuf, Sessio
         commit_all(dir);
     };
     let index = |db: &Path| {
-        trekr()
+        trekr_command()
             .args(["--index"])
             .current_dir(&dir)
             .env("TREKR_DB", db)
@@ -6996,7 +6985,7 @@ fn an_early_store_whose_index_died_is_left_and_the_index_finished() {
 fn a_file_opened_behind_anothers_first_index_is_handed_to_it() {
     let (dir, db) = ruby_scratch("handed");
     let source = repo(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -7060,7 +7049,7 @@ fn answers_from_a_partial_index_say_so_and_references_wait_for_the_whole() {
     );
     fs::write(dir.join("app.rb"), source).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -7215,7 +7204,7 @@ fn a_let_and_a_shared_groups_read_of_it_find_each_other() {
     fs::write(dir.join("spec/alpha_spec.rb"), alpha).unwrap();
     fs::write(dir.join("spec/beta_spec.rb"), beta).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -7346,7 +7335,7 @@ fn an_erb_template_is_answered_at_its_own_positions() {
     .unwrap();
     fs::write(dir.join("app/views/widgets/show.html.erb"), template).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
@@ -7930,7 +7919,7 @@ fn a_macro_swapped_in_place_rebuilds_the_tree() {
     let app = "Widget.new.tracked\nWidget.new.audited\n";
     fs::write(dir.join("app.rb"), app).unwrap();
     commit_all(&dir);
-    trekr()
+    trekr_command()
         .args(["--index"])
         .current_dir(&dir)
         .env("TREKR_DB", &db)
