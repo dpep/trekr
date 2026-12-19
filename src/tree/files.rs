@@ -96,8 +96,9 @@ pub(super) fn stamped(store: &Store, roots: &Roots, key: &Key) -> anyhow::Result
 
 /// The code every kept file is a function of: every source of the tree and
 /// of core, which is where assembly, lookups, chains, memos, placing and the
-/// layouts live, and the store's reads. A test holds the list to the
-/// directories, so a new source joins every key.
+/// layouts live; the store's reads, its overlays' included; and what the
+/// tree calls outside them. A test holds the list to the directories and
+/// those files, so a new source joins every key.
 const SOURCES: &[(&str, &str)] = &[
     ("tree/activerecord.rb", include_str!("activerecord.rb")),
     ("tree/corelib.rs", include_str!("corelib.rs")),
@@ -116,6 +117,11 @@ const SOURCES: &[(&str, &str)] = &[
     ("core/ruby.rs", include_str!("../core/ruby.rs")),
     ("core/text.rs", include_str!("../core/text.rs")),
     ("store/mod.rs", include_str!("../store/mod.rs")),
+    ("store/overlay.rs", include_str!("../store/overlay.rs")),
+    ("extract/macros.rs", include_str!("../extract/macros.rs")),
+    ("inflect.rs", include_str!("../inflect.rs")),
+    ("scan/mod.rs", include_str!("../scan/mod.rs")),
+    ("scan/near.rs", include_str!("../scan/near.rs")),
 ];
 
 /// This binary's code, as a digest: the part of every key that never
@@ -887,10 +893,21 @@ mod tests {
 
     /// Every source of the tree and of core is in the code every key
     /// holds, so a build whose code differs never maps another's file.
+    /// Outside them: the store's reads, and what the tree calls
+    /// (`table_to_class`, `plural`, `underscore`, `is_template`).
     #[test]
     fn the_code_digest_reads_every_tree_and_core_source() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut found = vec!["store/mod.rs".to_string()];
+        let mut found: Vec<String> = [
+            "store/mod.rs",
+            "store/overlay.rs",
+            "extract/macros.rs",
+            "inflect.rs",
+            "scan/mod.rs",
+            "scan/near.rs",
+        ]
+        .map(String::from)
+        .to_vec();
         for dir in ["tree", "core"] {
             for entry in std::fs::read_dir(src.join(dir)).unwrap().flatten() {
                 let name = entry.file_name().to_string_lossy().into_owned();

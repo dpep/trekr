@@ -366,8 +366,9 @@ in it; they stay demand-loaded from SQL.
   (DEC-194) — and path in tree order (checkout plus every gem), the key of
   the signatures core is stubbed from (DEC-240), the schema version, the
   format number, and the source text of every file under `tree/` and `core/`
-  and of `store/mod.rs` (`files::SOURCES`, held to the directories by a
-  test) — so a rebuilt binary never reads a namespace an older build
+  and of the store's reads (`store/mod.rs`, `store/overlay.rs`) and what
+  the tree calls outside them (`extract/macros.rs`, `inflect.rs`, `scan/`)
+  (`files::SOURCES`, held to that list by a test) — so a rebuilt binary never reads a namespace an older build
   produced. Every file kept beside a snapshot carries this key in its own,
   so the one list covers them all.
 - **Never written in place.** A snapshot is written to a temporary name,
