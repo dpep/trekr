@@ -264,7 +264,15 @@ impl Tree {
         let key = self.held_key(side);
         let build = || self.lay_out(holds, &key);
         match &self.beside {
-            Some(beside) => beside.derived(side.name(), &key, Held::parse, build),
+            Some(beside) => beside
+                .derived(
+                    side.name(),
+                    &key,
+                    Held::parse,
+                    Some("holders-built"),
+                    || Ok(build()),
+                )
+                .expect("laying out holders cannot fail"),
             None => {
                 Held::parse(Bytes::Owned(build()), &key).expect("an index just laid out parses")
             }

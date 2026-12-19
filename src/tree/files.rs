@@ -246,48 +246,73 @@ impl Beside {
     }
 
     /// The `what` file under `key`, mapped when one checks out; otherwise
-    /// built, written in place of the checkout's previous one, and mapped.
-    /// Best effort, as a snapshot is: one that cannot be written is held on
-    /// the heap.
+    /// built, kept, and mapped, with the query counted as `built` in its
+    /// usage when that is named. Best effort, as a snapshot is: one that
+    /// cannot be written is held on the heap.
     pub(super) fn derived<T>(
         &self,
         what: &str,
         key: &Key,
         parse: fn(Bytes, &Key) -> Result<T, Invalid>,
-        build: impl FnOnce() -> Vec<u8>,
-    ) -> T {
-        let name = format!(
+        built: Option<&'static str>,
+        build: impl FnOnce() -> anyhow::Result<Vec<u8>>,
+    ) -> anyhow::Result<T> {
+        if let Some(found) = self.mapped(what, key, parse) {
+            return Ok(found);
+        }
+        let started = std::time::Instant::now();
+        let bytes = build()?;
+        note_built(what, built, started);
+        if self.keep(what, key, &bytes)
+            && let Some(found) = self.mapped(what, key, parse)
+        {
+            return Ok(found);
+        }
+        Ok(parse(Bytes::Owned(bytes), key).expect("a file just encoded parses"))
+    }
+
+    /// The `what` file under `key`, when one checks out.
+    pub(super) fn mapped<T>(
+        &self,
+        what: &str,
+        key: &Key,
+        parse: fn(Bytes, &Key) -> Result<T, Invalid>,
+    ) -> Option<T> {
+        parse(map(&self.dir.join(self.name(what, key))).ok()?, key).ok()
+    }
+
+    /// Write the `what` file under `key` in place of the checkout's previous
+    /// one. Whether it was written.
+    pub(super) fn keep(&self, what: &str, key: &Key, bytes: &[u8]) -> bool {
+        let name = self.name(what, key);
+        if write(&self.dir, &self.dir.join(&name), bytes).is_err() {
+            return false;
+        }
+        let kind = format!(".{what}");
+        retire(&self.dir, &prefix(&self.root, self.slot), |file| {
+            file == name || !file.ends_with(&kind)
+        });
+        true
+    }
+
+    fn name(&self, what: &str, key: &Key) -> String {
+        format!(
             "{}.{}.{what}",
             stem(&self.root, &self.tree, self.slot),
             hex(key)
-        );
-        let path = self.dir.join(&name);
-        if let Ok(bytes) = map(&path)
-            && let Ok(found) = parse(bytes, key)
-        {
-            return found;
-        }
-        let started = std::time::Instant::now();
-        let bytes = build();
-        // How often a query pays for it: the evidence for building it in
-        // `--index` instead (DEC-922). Often a worker thread's build.
-        crate::usage::flag_from_any_thread("holders-built");
-        if super::profiling() {
-            let ms = started.elapsed().as_secs_f64() * 1000.0;
-            eprintln!("{what}: built {ms:.0}ms");
-        }
-        if write(&self.dir, &path, &bytes).is_ok() {
-            let kind = format!(".{what}");
-            retire(&self.dir, &prefix(&self.root, self.slot), |file| {
-                file == name || !file.ends_with(&kind)
-            });
-            if let Ok(mapped) = map(&path)
-                && let Ok(found) = parse(mapped, key)
-            {
-                return found;
-            }
-        }
-        parse(Bytes::Owned(bytes), key).expect("a file just encoded parses")
+        )
+    }
+}
+
+/// How often a query pays for a derived file: the evidence for building it
+/// in `--index` instead (DEC-922). Often a worker thread's build.
+pub(super) fn note_built(what: &str, built: Option<&'static str>, started: std::time::Instant) {
+    if let Some(built) = built {
+        crate::usage::flag_from_any_thread(built);
+    }
+    if super::profiling() {
+        let ms = started.elapsed().as_secs_f64() * 1000.0;
+        eprintln!("{what}: built {ms:.0}ms");
     }
 }
 

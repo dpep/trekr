@@ -1308,22 +1308,23 @@ impl Tree {
                     calls.insert(mixin.method, found);
                 }
             }
-            tree.place_macro_mixins(macros, &calls);
+            let mixins = tree.place_macro_mixins(macros, &calls);
+            tree.set_macro_mixins(mixins);
             phases.mark("macro-mixins");
         }
         phases.report();
         Ok(tree)
     }
 
-    /// Put each class macro's mixin on every class whose body calls the
-    /// macro, where that class's class-side lookup of it lands on the macro
+    /// Each class macro's mixin on every class whose body calls the macro,
+    /// where that class's class-side lookup of it lands on the macro
     /// (DEC-313), as DEC-162 places a macro's markers. Chains and lookups
-    /// made while placing are made without them, and are dropped after.
+    /// are made without them: `set_macro_mixins` drops them.
     fn place_macro_mixins(
-        &mut self,
+        &self,
         rows: Vec<EdgeRow>,
         calls: &HashMap<String, Vec<crate::store::BodyCallRow>>,
-    ) {
+    ) -> HashMap<String, Vec<(crate::core::Relation, Target)>> {
         let mut placed: HashMap<String, Vec<(crate::core::Relation, Target)>> = HashMap::new();
         for row in rows {
             let Some(mixin) = crate::core::MacroMixin::parse(&row.target) else {
@@ -1364,6 +1365,12 @@ impl Tree {
                 }
             }
         }
+        placed
+    }
+
+    /// Give classes the macro mixins placed, and drop what was worked out
+    /// without them.
+    fn set_macro_mixins(&mut self, placed: HashMap<String, Vec<(crate::core::Relation, Target)>>) {
         if placed.is_empty() {
             return;
         }
