@@ -6084,6 +6084,36 @@ fn processes_opening_an_old_store_at_once_rebuild_it_once() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// Opening an older trekr's store rebuilds it empty, so a dry run refuses
+/// rather than open it; `--gc` itself still rebuilds and collects.
+#[test]
+fn a_gc_dry_run_leaves_an_older_trekrs_store_as_it_is() {
+    let (dir, db) = ruby_scratch("gc-dry-old");
+    repo(&dir);
+    trekr(&db, &dir, &["--index", "--no-gems"]);
+    let version = count(&db, "PRAGMA user_version");
+    let older = version - 1;
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .pragma_update(None, "user_version", older)
+        .unwrap();
+    let files = count(&db, "SELECT COUNT(*) FROM file");
+    assert!(files > 0);
+
+    for args in [&["--gc", "--dry-run"][..], &["--gc", "--dry-run", "--json"]] {
+        let dry = trekr(&db, &dir, args);
+        assert_eq!(dry.status.code(), Some(64), "{args:?}");
+        let stderr = String::from_utf8_lossy(&dry.stderr);
+        assert!(stderr.contains(&format!("store v{older}")), "{stderr}");
+        assert_eq!(count(&db, "PRAGMA user_version"), older, "{args:?}");
+        assert_eq!(count(&db, "SELECT COUNT(*) FROM file"), files, "{args:?}");
+    }
+
+    trekr(&db, &dir, &["--gc"]);
+    assert_eq!(count(&db, "PRAGMA user_version"), version);
+    let _ = fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_checkout_missing_after_an_upgrade_says_so() {
     let (dir, db) = ruby_scratch("upgraded");

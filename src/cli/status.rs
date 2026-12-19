@@ -541,6 +541,21 @@ fn status_not_indexed(
 
 pub(super) fn cmd_gc(out: Output, older_than: u64, dry_run: bool) -> anyhow::Result<ExitCode> {
     let retention = configured_retention()?;
+    // Opening an older trekr's store rebuilds it empty, which is no dry run.
+    if dry_run {
+        let db = crate::store::default_path()?;
+        if let Some(from) = crate::store::version_at(&db).tag(Failure::Database)?
+            && (1..crate::store::VERSION).contains(&from)
+        {
+            return Err(Failure::Usage.error(format!(
+                "{} is an older trekr's index (store v{from}; this trekr reads v{}), so a dry \
+                 run cannot read it. Any other command rebuilds it, dropping what it holds; \
+                 `trekr --gc` does that, then collects",
+                paths::pretty(&db.to_string_lossy()),
+                crate::store::VERSION
+            )));
+        }
+    }
     let mut store = open_store()?;
     store.wait_as_writer(writer_waiting)?;
     let now = std::time::SystemTime::now()

@@ -66,9 +66,10 @@
   counted as `tree-built`, and holders or markers built beside one were
   credited to whichever request came next. Each now counts with the
   request that uses it (DEC-950).
-- **`--gc --dry-run` changes nothing**: it added an index the store lacked
-  and stamped versions no checkout maps, and now names the indexes it
-  would add instead.
+- **`--gc --dry-run` adds no index and stamps nothing**: it added an index
+  the store lacked and stamped versions no checkout maps, and now names the
+  indexes it would add instead. On an older trekr's index it refuses (exit
+  64) rather than rebuild it, which dropped it whole.
 
 ### Changed
 

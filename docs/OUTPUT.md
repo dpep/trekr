@@ -963,7 +963,8 @@ back reuses them (DEC-651):
 by the retention (DEC-651). Its fields:
 
 - `older_than` and `retention`, in seconds (`retention` is `null` for
-  `never`); `dry_run` says nothing was removed.
+  `never`); `dry_run` says nothing was removed. A dry run on an older
+  trekr's index, which opening rebuilds, is a `usage` error instead.
 - `checkouts`, each checkout collected (`repo`, `kind`, `reason`:
   `vanished` or `unclaimed`, `last_seen`), and `files`, their file-map rows.
 - `blobs`, every blob removed (a collected checkout's, and `expired`: those

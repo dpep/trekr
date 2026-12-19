@@ -219,7 +219,8 @@ struct Cli {
     gc: bool,
 
     /// With `--gc`: report what would be removed, and the space it would free,
-    /// without removing or changing anything.
+    /// without removing or changing anything. An older trekr's index, which
+    /// any other command rebuilds, it refuses.
     #[arg(long, requires = "gc")]
     dry_run: bool,
 

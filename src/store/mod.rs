@@ -277,6 +277,17 @@ pub(crate) fn open_default() -> anyhow::Result<Store> {
     })
 }
 
+/// The schema version of the store at `path`, read without opening it as a
+/// store, which rebuilds one an older trekr wrote. `None` when there is no
+/// file.
+pub(crate) fn version_at(path: &Path) -> Result<Option<i64>> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    schema_version(&conn).map(Some)
+}
+
 /// An error's chain, each part said once. SQLite's open error names the path
 /// again, and rusqlite gives each failure its own code's text as its source:
 /// `unable to open database file: P: Error code 14: unable to open database
