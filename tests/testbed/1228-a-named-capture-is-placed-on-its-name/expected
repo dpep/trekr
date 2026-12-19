@@ -1,0 +1,6 @@
+# A regex literal's named captures bind locals, and each was placed at the
+# regex's start: the caret on `who` answered `what`, and on `what` the
+# `=~`. Each is placed on its name in the group.
+def app.rb:3:12 name=who variable=local
+def app.rb:3:24 name=what variable=local
+def app.rb:4:7 name=who variable=local

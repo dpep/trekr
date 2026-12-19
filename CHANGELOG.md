@@ -15,6 +15,10 @@
 
 ### Fixed
 
+- **A named capture's local is placed on its name**: in
+  `/(?<who>\w+)-(?<what>\d+)/ =~ s`, each local was placed at the regex's
+  start, so Go to Definition on `who` answered `what`, and on `what` the
+  `=~`. Each now answers its own local.
 - **A module's call on `self` that its includers override is not the
   module's method**: `--refs Greets#name` confirmed `greet`'s bare `name`
   though the one class including `Greets` defines its own, which is what
