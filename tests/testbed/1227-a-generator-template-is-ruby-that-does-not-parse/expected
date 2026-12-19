@@ -1,0 +1,5 @@
+# A generator's template is ERB in a `.rb` file: it is indexed as Ruby and
+# does not parse. Its facts are whatever Prism's recovery makes of it, so the
+# extraction golden moves with Prism; the app beside it answers as ever.
+refs Widget#track confirmed=1 possible=0
+symbols app/models/widget.rb Widget,track,run

@@ -491,6 +491,8 @@ ruby tests/testbed/1225-an-rbi-mixin-the-source-makes-at-runtime-counts/tracking
 ruby tests/testbed/1225-an-rbi-mixin-the-source-makes-at-runtime-counts/widget.rb 05484706f38d2cfa
 ruby tests/testbed/1226-a-source-concern-dependency-survives-an-rbi/concerns.rb 1b635e0d1f1deeaf
 ruby tests/testbed/1226-a-source-concern-dependency-survives-an-rbi/sorbet/rbi/gems/lib@1.0.rbi 70bc6aaf4e5f7de8
+ruby tests/testbed/1227-a-generator-template-is-ruby-that-does-not-parse/app/models/widget.rb f68d8e558b23e1f4
+ruby tests/testbed/1227-a-generator-template-is-ruby-that-does-not-parse/lib/generators/widget/templates/widget_spec.rb 863e4517e2540333
 ruby tests/testbed/123-a-custom-new-makes-what-it-returns/app.rb 31112511ee937775
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/active_record.rb bf77279fa4459529
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/app.rb 27d0dd0659bb3d47
