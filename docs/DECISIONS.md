@@ -20482,6 +20482,10 @@ transient and bounded by the files one name is called from.
   immediate purge. A steadier, not a smaller, footprint, for instructions
   on every parse, CLI included: left to the allocator's own decision
   (DEC-924), with Linux unmeasured.
+  A slower purge does not rescue it (DEC-940): `dirty_decay_ms` at
+  100–5000 recovers about 2 of the 5 points but applies to Rust's
+  allocations too, undoing DEC-924 (discourse steady 130–184 MB);
+  `background_thread` is unavailable on macOS.
 - **The tree's memos** (29 MB): DEC-045's interning estimate stands.
 - **The listing's constants** keep their kind as a `String` and its
   name pool a 40-byte stride from the sort: 1–3 MB.
@@ -20614,3 +20618,49 @@ method", so `--refs`' confirmation of a concern's self call its only
 includer overrides painted a call Ruby never sends there. `--dead` reads the
 same tiers. Testbed 1201.
 
+## DEC-940 — SQLite allocates through jemalloc; Prism stays on the system allocator
+
+**Decided.** `src/main.rs` hands SQLite jemalloc's `mallocx` family through
+`sqlite3_config(SQLITE_CONFIG_MALLOC)` before SQLite's first use, thread
+caches on. Prism's allocations stay on the system allocator.
+
+**Why.** About 30 MB of a resident LSP's footprint on macOS is the system
+malloc zone keeping pages Prism and SQLite freed (DEC-939), split roughly
+evenly between the two (`vmmap`, discourse: 23 → 9 MB dirty at 2 → 10 s
+idle; with SQLite moved 14 → 9, with Prism moved 19.5 → 11). trekr's
+latency is bound by CPU, not memory, so the variant taken is the one that
+costs no instructions.
+
+**Measured** against 0.12.1 (lane copy of `script/resources.py` with a
+second steady sample at 10 s idle; interleaved, medians of 3–5 CLI runs and
+3–4 LSP sessions, load 5–130; CLI stdout hashes identical; a 60-file
+discourse session's 663 responses identical), discourse / rails:
+
+| variant | CLI instructions | LSP instructions | LSP steady (10 s) | LSP peak |
+| --- | --- | --- | --- | --- |
+| **thread caches on (taken)** | −1 to +1 % | −0.7 / −1 % | +7 MB / +7 MB | −11 / −17 MB |
+| thread caches off (`MALLOCX_TCACHE_NONE`) | ±1 %; rails `--dead` +2.3–2.8 % | 0 / +0.4–1.7 % | −3 / −1 MB | −11 / −24.5 MB |
+
+The idle +7 MB is jemalloc's per-thread caches holding SQLite's memory;
+cutting cache slots to 20 or bypassing them only at 4 KB and up did not
+remove it.
+
+**Left.**
+- **Prism through a per-parse arena** (32 KiB chunks, freed with the parse):
+  `--refs` −7 to −8 %, `--dead` −3 to −6 %, cold index −4 to −8 %
+  instructions; with SQLite on jemalloc, an LSP flat at 63–78 MB. It needs
+  Prism compiled with `PRISM_XALLOCATOR`, which ruby-prism-sys 1.9.0 offers
+  only through cc's `CFLAGS_<target>`, so cargo and Homebrew installs
+  cannot have it. Taken when the crate offers it; not forked.
+- **Capping SQLite's page cache** (2 MB): nothing for the LSP; cold index
+  peak on rails 173 → 122 MB for +1.9 % instructions. An indexer decision.
+
+**Linux unmeasured.** glibc's malloc keeps freed memory in per-thread
+arenas and returns it only when a heap's top can be trimmed, so the C
+residue there is likely larger and lasting, and moving SQLite off it likely
+helps more than on macOS.
+
+**Reverses if** a measured Linux run shows a cost on CLI instructions, or
+the idle +7 MB is found to grow with threads.
+
+Test: `sqlite_allocates_through_jemalloc` (src/main.rs).

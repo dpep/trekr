@@ -33,6 +33,9 @@
 
 ### Changed
 
+- **SQLite's memory goes through jemalloc too**: the language server's
+  peak falls by 11 MB on discourse and 17 MB on rails (macOS), at no cost in
+  instructions.
 - **The language server holds less memory**: completion's listing keeps
   each method name once, and hover keeps the 64 files it read most recently
   rather than up to 256. On macOS a scripted session holds 93 MB on
