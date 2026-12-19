@@ -20144,6 +20144,20 @@ store, in blob order, sizes of facts and their indexes, base 123.1 MB):
   columns joins, the writer keeps a text → id map, `--gc` has to sweep
   stacks nothing names, and the extraction golden must read the text back
   or its hashes would depend on insertion order across files.
+  **Built and measured, then parked.** Store version 94 with the table,
+  a writer map per savepoint, joins in every reader, a `--gc` sweep, and a
+  golden that reads the text back (only its version line moved). Store:
+  gq 27.8 → 24.0 MB, rails 72.6 → 63.4, discourse 120.7 → 105.7 (−12 to
+  −14 %), k32 13.7 → 14.3 (+4 %: its stacks do not repeat). CLI queries
+  within ±2 %, but LSP sessions +11 % instructions on rails (three
+  sessions), +3 to +6 % on the others (one each): completion's listing
+  (`each_method`) joins on every row, SQLite there 162 → 198 ms. An id →
+  text memo in `each_method` alone brought rails to +1.2 %; taking it
+  everywhere needs a per-store memo and ids that a sweep can never reuse
+  for other text. Parked because latency is the constraint and disk is
+  not: about 15 MB per large app does not buy 3–11 % of an editor
+  session. Reverses if disk becomes the constraint, or the memo is shown
+  within 2 % everywhere.
 
 **Reverses if** a query is measured to need the rowid order of
 `call_name`, or reads `calls`/`symbols` by name often enough that the
