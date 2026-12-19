@@ -1,6 +1,351 @@
-//! Where macro mixins (DEC-313) and dynamic markers (DEC-162) land, as a
-//! function of the tree's stamp: two trees whose stamps agree place the
-//! same edges and markers on the same classes.
+//! Where macro mixins (DEC-313) and dynamic markers (DEC-162) land, kept
+//! beside the tree snapshot under a key over the tree's stamp (DEC-942).
+//!
+//! Placing reads method rows and body calls through lookups, which no
+//! snapshot key covers; the stamp covers them, as each root's surface, and
+//! the tests below pin that two states under one stamp place alike. Each
+//! kind is its own file, built on first need: macro mixins by every tree,
+//! markers by a query that asks what may have made a name.
+
+use super::frame::{self, Bytes, Frame, Invalid, Key, NONE};
+use super::{Dynamic, Markers, Placed, Target, Tree};
+use crate::core::{Maker, Relation};
+use sha1::{Digest, Sha1};
+use std::collections::HashMap;
+
+/// Bumped whenever either layout below changes shape.
+const FORMAT: u32 = 1;
+const MIXINS: frame::Kind = frame::Kind {
+    magic: b"trekrmix",
+    format: FORMAT,
+    sections: 4,
+};
+const MARKERS: frame::Kind = frame::Kind {
+    magic: b"trekrmrk",
+    format: FORMAT,
+    sections: 4,
+};
+// Section 0 is every string's bytes.
+/// Where each string starts, and one past the last.
+const STRINGS: usize = 1;
+/// A mixin per `EDGE` words: class, relation, target, and its nesting's
+/// start and end in `NESTING`.
+const EDGES: usize = 2;
+const EDGE: usize = 5;
+const NESTING: usize = 3;
+/// Every marker, then every placed one, `MARKER` words each: the owner,
+/// then the maker's `by`, side, shape, `via` and block, the path and line.
+const LISTED: usize = 2;
+const PLACED: usize = 3;
+const MARKER: usize = 8;
+
+/// What each class gains by calling a class macro (DEC-313).
+pub(super) type Mixins = HashMap<String, Vec<(Relation, Target)>>;
+
+/// A markers file, read back: every marker, and where each was placed.
+pub(super) struct Kept {
+    pub(super) markers: Markers,
+    pub(super) placed: Placed,
+}
+
+impl Tree {
+    /// The macro mixins: mapped when a file answers to the stamp, placed by
+    /// `place` and kept otherwise.
+    pub(super) fn kept_mixins(
+        &self,
+        place: impl FnOnce() -> anyhow::Result<Mixins>,
+    ) -> anyhow::Result<Mixins> {
+        let Some(beside) = &self.beside else {
+            return place();
+        };
+        let key = key(beside.stamp(), "mixins");
+        beside.derived("mixins", &key, parse_mixins, None, || {
+            Ok(encode_mixins(&place()?, &key))
+        })
+    }
+
+    /// The markers file, when one answers to the stamp. Never built here:
+    /// only `placed` pays for placing.
+    pub(super) fn kept_markers(&self) -> Option<&Kept> {
+        self.kept
+            .get_or_init(|| {
+                let beside = self.beside.as_ref()?;
+                beside.mapped("markers", &key(beside.stamp(), "markers"), parse_markers)
+            })
+            .as_ref()
+    }
+
+    /// Keep the markers this tree placed, for the next process under its
+    /// stamp.
+    pub(super) fn keep_markers(&self, placed: &Placed) {
+        if let Some(beside) = &self.beside {
+            let key = key(beside.stamp(), "markers");
+            let bytes = encode_markers(&self.markers(), &placed.by_owner, &key);
+            beside.keep("markers", &key, &bytes);
+        }
+    }
+}
+
+/// Everything a placement is a function of: the stamp (each root's surface,
+/// and the snapshot's key with the tree's own code), the code placing reads
+/// besides — makers' shapes and the macro mixins' encoding — and this file.
+fn key(stamp: &Key, kind: &str) -> Key {
+    let mut hash = Sha1::new();
+    let mut eat = |bytes: &[u8]| {
+        hash.update((bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
+    };
+    eat(b"trekr placed");
+    eat(&FORMAT.to_le_bytes());
+    eat(kind.as_bytes());
+    eat(include_str!("placed.rs").as_bytes());
+    eat(include_str!("../core/mod.rs").as_bytes());
+    eat(stamp);
+    hash.finalize().into()
+}
+
+/// The markers placed in each file, in the markers' order.
+pub(super) fn by_file(markers: &[(String, Dynamic)]) -> HashMap<String, Vec<Dynamic>> {
+    let mut by_file: HashMap<String, Vec<Dynamic>> = HashMap::new();
+    for (_, how) in markers {
+        by_file
+            .entry(how.path.clone())
+            .or_default()
+            .push(how.clone());
+    }
+    by_file
+}
+
+/// Strings, each stored once.
+struct Strings {
+    bytes: Vec<u8>,
+    offs: Vec<u32>,
+    ids: HashMap<String, u32>,
+}
+
+impl Strings {
+    fn new() -> Strings {
+        Strings {
+            bytes: Vec::new(),
+            offs: vec![0],
+            ids: HashMap::new(),
+        }
+    }
+
+    fn id(&mut self, s: &str) -> u32 {
+        if let Some(&id) = self.ids.get(s) {
+            return id;
+        }
+        let id = offset(self.offs.len() - 1);
+        self.bytes.extend_from_slice(s.as_bytes());
+        self.offs.push(offset(self.bytes.len()));
+        self.ids.insert(s.to_string(), id);
+        id
+    }
+
+    fn maybe(&mut self, s: Option<&str>) -> u32 {
+        s.map_or(NONE, |s| self.id(s))
+    }
+
+    /// A marker as `MARKER` words.
+    fn marker(&mut self, owner: &str, how: &Dynamic) -> [u32; MARKER] {
+        let maker = &how.maker;
+        let side = match maker.singleton {
+            None => 0,
+            Some(false) => 1,
+            Some(true) => 2,
+        };
+        [
+            self.id(owner),
+            self.id(&maker.by),
+            side,
+            self.maybe(maker.shape.as_deref()),
+            self.maybe(maker.via.as_deref()),
+            u32::from(maker.block),
+            self.id(&how.path),
+            how.line,
+        ]
+    }
+}
+
+/// A file's strings, read back.
+struct Read {
+    strings: Vec<String>,
+}
+
+impl Read {
+    fn of(frame: &Frame) -> Result<Read, Invalid> {
+        let offsets = frame.count(STRINGS, 1);
+        if offsets == 0 {
+            return Err(Invalid::Layout);
+        }
+        let mut strings = Vec::with_capacity(offsets - 1);
+        for at in 0..offsets - 1 {
+            let (start, end) = (frame.word(STRINGS, at), frame.word(STRINGS, at + 1));
+            if start > end {
+                return Err(Invalid::Layout);
+            }
+            let text = std::str::from_utf8(frame.raw(start, end)).map_err(|_| Invalid::Layout)?;
+            strings.push(text.to_string());
+        }
+        Ok(Read { strings })
+    }
+
+    fn get(&self, id: u32) -> Result<String, Invalid> {
+        self.strings
+            .get(id as usize)
+            .cloned()
+            .ok_or(Invalid::Layout)
+    }
+
+    fn maybe(&self, id: u32) -> Result<Option<String>, Invalid> {
+        match id {
+            NONE => Ok(None),
+            id => self.get(id).map(Some),
+        }
+    }
+
+    /// The marker at record `at` of `section`, with its owner.
+    fn marker(
+        &self,
+        frame: &Frame,
+        section: usize,
+        at: usize,
+    ) -> Result<(String, Dynamic), Invalid> {
+        let word = |k: usize| frame.word(section, at * MARKER + k);
+        let singleton = match word(2) {
+            0 => None,
+            1 => Some(false),
+            2 => Some(true),
+            _ => return Err(Invalid::Layout),
+        };
+        let maker = Maker {
+            by: self.get(word(1))?,
+            singleton,
+            shape: self.maybe(word(3))?,
+            via: self.maybe(word(4))?,
+            block: word(5) != 0,
+        };
+        let how = Dynamic {
+            maker,
+            path: self.get(word(6))?,
+            line: word(7),
+        };
+        Ok((self.get(word(0))?, how))
+    }
+}
+
+fn encode_mixins(mixins: &Mixins, key: &Key) -> Vec<u8> {
+    let mut strings = Strings::new();
+    let (mut edges, mut nesting) = (Vec::new(), Vec::new());
+    let mut classes: Vec<&String> = mixins.keys().collect();
+    classes.sort();
+    for class in classes {
+        for (how, target) in &mixins[class] {
+            let start = offset(nesting.len());
+            for scope in &target.nesting {
+                nesting.push(strings.id(scope));
+            }
+            edges.extend([
+                strings.id(class),
+                strings.id(how.as_str()),
+                strings.id(&target.name),
+                start,
+                offset(nesting.len()),
+            ]);
+        }
+    }
+    frame::encode(
+        &MIXINS,
+        key,
+        &strings.bytes,
+        &[&strings.offs, &edges, &nesting],
+    )
+}
+
+fn parse_mixins(bytes: Bytes, key: &Key) -> Result<Mixins, Invalid> {
+    let frame = Frame::parse(bytes, &MIXINS, key)?;
+    let read = Read::of(&frame)?;
+    if !frame.whole(EDGES, EDGE) {
+        return Err(Invalid::Layout);
+    }
+    let mut mixins: Mixins = HashMap::new();
+    for at in 0..frame.count(EDGES, EDGE) {
+        let word = |k: usize| frame.word(EDGES, at * EDGE + k);
+        let how = Relation::parse(&read.get(word(1))?).ok_or(Invalid::Layout)?;
+        let (start, end) = (word(3) as usize, word(4) as usize);
+        if start > end || end > frame.count(NESTING, 1) {
+            return Err(Invalid::Layout);
+        }
+        let nesting = (start..end)
+            .map(|i| read.get(frame.word(NESTING, i)))
+            .collect::<Result<_, _>>()?;
+        let target = Target {
+            name: read.get(word(2))?,
+            nesting,
+        };
+        mixins
+            .entry(read.get(word(0))?)
+            .or_default()
+            .push((how, target));
+    }
+    Ok(mixins)
+}
+
+fn encode_markers(
+    markers: &[(String, Dynamic)],
+    by_owner: &HashMap<String, Vec<Dynamic>>,
+    key: &Key,
+) -> Vec<u8> {
+    let mut strings = Strings::new();
+    let mut listed = Vec::with_capacity(markers.len() * MARKER);
+    for (owner, how) in markers {
+        listed.extend(strings.marker(owner, how));
+    }
+    let mut placed = Vec::new();
+    let mut owners: Vec<&String> = by_owner.keys().collect();
+    owners.sort();
+    for owner in owners {
+        for how in &by_owner[owner] {
+            placed.extend(strings.marker(owner, how));
+        }
+    }
+    frame::encode(
+        &MARKERS,
+        key,
+        &strings.bytes,
+        &[&strings.offs, &listed, &placed],
+    )
+}
+
+fn parse_markers(bytes: Bytes, key: &Key) -> Result<Kept, Invalid> {
+    let frame = Frame::parse(bytes, &MARKERS, key)?;
+    let read = Read::of(&frame)?;
+    if !frame.whole(LISTED, MARKER) || !frame.whole(PLACED, MARKER) {
+        return Err(Invalid::Layout);
+    }
+    let markers: Vec<(String, Dynamic)> = (0..frame.count(LISTED, MARKER))
+        .map(|at| read.marker(&frame, LISTED, at))
+        .collect::<Result<_, _>>()?;
+    let mut by_owner: HashMap<String, Vec<Dynamic>> = HashMap::new();
+    for at in 0..frame.count(PLACED, MARKER) {
+        let (owner, how) = read.marker(&frame, PLACED, at)?;
+        by_owner.entry(owner).or_default().push(how);
+    }
+    let placed = Placed {
+        by_file: by_file(&markers),
+        by_owner,
+    };
+    Ok(Kept {
+        markers: markers.into(),
+        placed,
+    })
+}
+
+/// An offset in a file's layout. Past `u32` would be billions of strings.
+fn offset(n: usize) -> u32 {
+    u32::try_from(n).expect("a placements file fits u32 offsets")
+}
 
 #[cfg(test)]
 mod tests {
@@ -86,10 +431,24 @@ mod tests {
         }
 
         /// This state's placements, after checking them against an earlier
-        /// state's under the same stamp.
+        /// state's under the same stamp, and checking that a tree mapping
+        /// the files the first kept places as one placing afresh does.
         fn check(&mut self, store: &Store, what: &str) -> String {
             let stamp = Tree::stamp(store, ROOT).unwrap();
             let placed = placements(&Tree::build(store, ROOT).unwrap());
+            let mapped = Tree::build(store, ROOT).unwrap();
+            assert!(mapped.kept_markers().is_some(), "{what}: kept");
+            assert_eq!(placements(&mapped), placed, "{what}: mapped");
+            let trees = super::super::files::dir(store).unwrap();
+            for entry in std::fs::read_dir(&trees).unwrap().flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.ends_with(".mixins") || name.ends_with(".markers") {
+                    std::fs::remove_file(entry.path()).unwrap();
+                }
+            }
+            let fresh = Tree::build(store, ROOT).unwrap();
+            assert!(fresh.kept_markers().is_none());
+            assert_eq!(placements(&fresh), placed, "{what}: fresh");
             match self.seen.get(&stamp) {
                 Some((was, when)) => {
                     self.revisits += 1;

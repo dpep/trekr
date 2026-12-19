@@ -2670,8 +2670,9 @@ fn usage_counts_each_command_by_caller_and_outcome() {
     );
     assert_eq!(def["count"], 1);
     assert!(def["latency"].as_str().unwrap().starts_with('<'));
-    // The bare grammar is counted as what it dispatched to, marked as bare.
-    assert_eq!(find("card", "empty")["flags"], "bare");
+    // The bare grammar is counted as what it dispatched to, marked as bare;
+    // a name defined nowhere has the markers placed, the first time kept.
+    assert_eq!(find("card", "empty")["flags"], "bare,placed-built");
     assert_eq!(find("ancestors", "hit")["origin"], "piped");
     assert_eq!(find("index", "hit")["origin"], "claude-code");
     // `--usage` itself is not a use of the engine.

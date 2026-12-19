@@ -567,6 +567,9 @@ pub(crate) struct Tree {
     /// Every marker with its owner resolved, in the store's order: what
     /// placing reads, and what `made_for` reads without placing (DEC-235).
     markers: OnceLock<Markers>,
+    /// The markers and their placing as an earlier process kept them under
+    /// this tree's stamp, when one did (DEC-942).
+    kept: OnceLock<Option<placed::Kept>>,
     /// The classes whose body runs each macro, with the names each hands
     /// it and its file, by (owner, macro).
     callers: Memo<(String, String), Callers>,
@@ -1213,7 +1216,8 @@ impl Tree {
         let snapshot = match files::dir(store) {
             Some(dir) => {
                 let key = files::key(store, &roots)?;
-                beside = Some(files::Beside::new(dir.clone(), root, slot, key));
+                let stamp = files::stamped(store, &roots, &key)?;
+                beside = Some(files::Beside::new(dir.clone(), root, slot, key, stamp));
                 let path = dir.join(files::name(root, &key, slot));
                 match phases.time("snapshot-load", || files::open(&path, &key)) {
                     Ok(snapshot) => snapshot,
@@ -1297,8 +1301,8 @@ impl Tree {
                 phases.mark("index-methods");
             }
         }
-        let macros = store.macro_mixins(&roots)?;
-        if !macros.is_empty() {
+        let mixins = tree.kept_mixins(|| {
+            let macros = store.macro_mixins(&roots)?;
             let mut calls = HashMap::new();
             for row in &macros {
                 if let Some(mixin) = crate::core::MacroMixin::parse(&row.target)
@@ -1308,10 +1312,10 @@ impl Tree {
                     calls.insert(mixin.method, found);
                 }
             }
-            let mixins = tree.place_macro_mixins(macros, &calls);
-            tree.set_macro_mixins(mixins);
-            phases.mark("macro-mixins");
-        }
+            Ok(tree.place_macro_mixins(macros, &calls))
+        })?;
+        tree.set_macro_mixins(mixins);
+        phases.mark("macro-mixins");
         phases.report();
         Ok(tree)
     }
@@ -1324,8 +1328,8 @@ impl Tree {
         &self,
         rows: Vec<EdgeRow>,
         calls: &HashMap<String, Vec<crate::store::BodyCallRow>>,
-    ) -> HashMap<String, Vec<(crate::core::Relation, Target)>> {
-        let mut placed: HashMap<String, Vec<(crate::core::Relation, Target)>> = HashMap::new();
+    ) -> placed::Mixins {
+        let mut placed = placed::Mixins::new();
         for row in rows {
             let Some(mixin) = crate::core::MacroMixin::parse(&row.target) else {
                 continue;
@@ -1370,7 +1374,7 @@ impl Tree {
 
     /// Give classes the macro mixins placed, and drop what was worked out
     /// without them.
-    fn set_macro_mixins(&mut self, placed: HashMap<String, Vec<(crate::core::Relation, Target)>>) {
+    fn set_macro_mixins(&mut self, placed: placed::Mixins) {
         if placed.is_empty() {
             return;
         }
@@ -1383,6 +1387,8 @@ impl Tree {
         self.extenders = OnceLock::new();
         self.mixers = OnceLock::new();
         self.agreed_returns = Memo::new();
+        self.callers = Memo::new();
+        self.made = Memo::new();
     }
 
     /// Whether `fqn`'s class-side chain holds `owner` on side `singleton` —
@@ -1536,6 +1542,7 @@ impl Tree {
             macro_mixins: HashMap::new(),
             dynamic: OnceLock::new(),
             markers: OnceLock::new(),
+            kept: OnceLock::new(),
             callers: Memo::new(),
             made: Memo::new(),
             hooks: OnceLock::new(),
@@ -4955,23 +4962,27 @@ impl Tree {
             .join("; ")
     }
 
-    /// Every marker placed, once: a thread that asks meanwhile waits.
+    /// Every marker placed, once: a thread that asks meanwhile waits. Kept
+    /// for the next process under this stamp.
     fn placed(&self) -> &Placed {
-        self.dynamic
-            .get_or_init(|| self.as_placing(|| self.place_dynamic()))
+        if let Some(kept) = self.kept_markers() {
+            return &kept.placed;
+        }
+        self.dynamic.get_or_init(|| {
+            let started = std::time::Instant::now();
+            let placed = self.as_placing(|| self.place_dynamic());
+            files::note_built("markers", Some("placed-built"), started);
+            self.keep_markers(&placed);
+            placed
+        })
     }
 
     fn place_dynamic(&self) -> Placed {
         let markers = self.markers();
         let mut placed: HashMap<String, Vec<Dynamic>> = HashMap::new();
-        let mut by_file: HashMap<String, Vec<Dynamic>> = HashMap::new();
         let mut macros: Vec<&(String, Dynamic)> = Vec::new();
         for marker in markers.iter() {
             let (owner, how) = marker;
-            by_file
-                .entry(how.path.clone())
-                .or_default()
-                .push(how.clone());
             match how.maker.via.is_some() {
                 true => macros.push(marker),
                 false => placed.entry(owner.clone()).or_default().push(how.clone()),
@@ -5008,7 +5019,7 @@ impl Tree {
         }
         Placed {
             by_owner: placed,
-            by_file,
+            by_file: placed::by_file(&markers),
         }
     }
 
@@ -5053,7 +5064,12 @@ impl Tree {
 
     /// Every marker, read once, with the class or module it marks.
     fn markers(&self) -> Markers {
-        self.markers.get_or_init(|| self.read_markers()).clone()
+        self.markers
+            .get_or_init(|| match self.kept_markers() {
+                Some(kept) => kept.markers.clone(),
+                None => self.read_markers(),
+            })
+            .clone()
     }
 
     fn read_markers(&self) -> Markers {

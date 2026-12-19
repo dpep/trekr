@@ -73,8 +73,13 @@ pub(super) fn key(store: &Store, roots: &Roots) -> anyhow::Result<Key> {
 /// resident tree is rebuilt when this moves, and maps the snapshot again
 /// unless the key moved too.
 pub(super) fn stamp(store: &Store, roots: &Roots) -> anyhow::Result<Key> {
+    stamped(store, roots, &key(store, roots)?)
+}
+
+/// `stamp`, given the snapshot's key.
+pub(super) fn stamped(store: &Store, roots: &Roots, key: &Key) -> anyhow::Result<Key> {
     let mut hash = Sha1::new();
-    hash.update(key(store, roots)?);
+    hash.update(key);
     for surface in store.surface_keys(&roots.list)? {
         hash.update(surface.to_le_bytes());
     }
@@ -228,21 +233,28 @@ pub(super) struct Beside {
     root: String,
     slot: Slot,
     tree: Key,
+    stamp: Key,
 }
 
 impl Beside {
-    pub(super) fn new(dir: PathBuf, root: &str, slot: Slot, tree: Key) -> Beside {
+    pub(super) fn new(dir: PathBuf, root: &str, slot: Slot, tree: Key, stamp: Key) -> Beside {
         Beside {
             dir,
             root: root.to_string(),
             slot,
             tree,
+            stamp,
         }
     }
 
     /// The snapshot's key.
     pub(super) fn tree(&self) -> &Key {
         &self.tree
+    }
+
+    /// The whole tree's stamp: the snapshot's key and each root's surface.
+    pub(super) fn stamp(&self) -> &Key {
+        &self.stamp
     }
 
     /// The `what` file under `key`, mapped when one checks out; otherwise
@@ -497,6 +509,13 @@ mod tests {
 
     /// The snapshot files in the store's directory, by name.
     fn snapshots(store: &Store) -> Vec<String> {
+        let mut names = listed(store);
+        names.retain(|name| name.ends_with(SUFFIX) || name.ends_with(TEMP));
+        names
+    }
+
+    /// Every file in the store's snapshot directory, by name.
+    fn listed(store: &Store) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(dir(store).unwrap())
             .map(|entries| {
                 entries
@@ -649,7 +668,10 @@ mod tests {
         assert_eq!(snapshots(&store).len(), 4);
 
         let dry = sweep(&store, &["/other"], Overlays::Sweep, true).unwrap();
-        assert_eq!(dry.files, 2, "/other's tree and the dead writer's file");
+        assert_eq!(
+            dry.files, 3,
+            "/other's tree, its macro mixins, and the dead writer's file"
+        );
         assert_eq!(snapshots(&store).len(), 4, "a dry run removes nothing");
 
         let done = sweep(&store, &[], Overlays::Sweep, false).unwrap();
@@ -668,7 +690,7 @@ mod tests {
         let tree = Tree::build(&store, ROOT).unwrap();
         assert_eq!(tree.includers_of("Named"), ["Parts::Widget"]);
         let derived = |store: &Store| -> Vec<String> {
-            let names = snapshots(store).into_iter();
+            let names = listed(store).into_iter();
             names.filter(|n| n.ends_with(".includers")).collect()
         };
         assert_eq!(derived(&store).len(), 1);

@@ -390,9 +390,17 @@ computed in the process that asks: placing a macro mixin reads method lookups
 and body calls, which the snapshot's key leaves out, so a key over the placed
 edges is fresh by construction, whatever a store digest covers. Modules are sorted names, holders snapshot name ids; a module most classes hold lists those that do not. A
 new snapshot retires the files named from its predecessor, and `--gc` keeps
-only those whose snapshot key is live. Macro-mixin and dynamic-marker
-placement are not kept: their only cheap key is the LSP's stamp, which is as
-fresh as `surface` is complete.
+only those whose snapshot key is live.
+
+**Where macro mixins and markers land is kept beside it too** (DEC-942,
+[`tree/placed.rs`](../src/tree/placed.rs)): `….mixins`, placed by every tree
+build, and `….markers` — every marker read and the markers placed on each
+class — placed by the first query that asks what may have made a name. Both
+are keyed by the tree's stamp, the snapshot's key and every root's surface
+key, which is what placing reads: methods, body calls, `macro` and `dynamic`
+edges. `tree/placed.rs`'s tests pin that: across scripted and seeded random
+edits, no two states under one stamp place differently, and a tree that maps
+the files places as one that places afresh.
 
 ### `resolve/` — which method does this call site run?
 
@@ -1142,9 +1150,10 @@ either (DEC-932).
   bundle file, `scoped` for `--dead` on less than a whole checkout, `all`
   for `--status --all`, `older-than`, `jobs`, `core` when a definition's
   answer lands in Ruby's own signatures, `tree-built` when the operation had
-  to assemble the tree rather than map its snapshot, and `holders-built` when
+  to assemble the tree rather than map its snapshot, `holders-built` when
   it built a kept holders index rather than map it, wherever its workers
-  did), never their values.
+  did, and `placed-built` when it placed markers rather than map them),
+  never their values.
 - `origin` is rq's caller taxonomy (`claude-code`, `cursor`, `ci`, `human`,
   `piped`); an LSP session with no agent in its environment is labelled by the
   client's `clientInfo.name`.

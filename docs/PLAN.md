@@ -377,10 +377,6 @@ From the 0.12.0 freeze hunts (2026-12-18), deferred with their repro:
   different placed macro mixins evict each other's file (correct, at the
   first-query price); `--gc` judges any file in `trekr.trees/` by the stem
   before its first `.`, whatever its suffix.
-- **Performance: keep macro-mixin and dynamic-marker placement beside the
-  snapshot** (DEC-922 left them out): 25 % of a rails `--def`, 17 % of a rails
-  module-self miss. `surface` covers body calls since DEC-920; first a test
-  that a placement mapped under the stamp equals a fresh one across edits.
 
 After 0.12.0 ships, rerun the comparison (COMPARISON.md) on discourse and
 mastodon, and add two corpora:

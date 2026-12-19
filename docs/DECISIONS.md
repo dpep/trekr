@@ -20875,3 +20875,114 @@ efficiency cores; not profiled further.
 
 Test: `a_file_asked_for_by_several_workers_is_read_once`
 (src/cli/entry_points.rs).
+## DEC-942 — Where macro mixins and markers land is kept beside the snapshot, keyed by the stamp
+
+**Decided.** Revisiting DEC-922's "not kept": DEC-313's macro mixins and
+DEC-162's placed markers are kept beside the checkout's tree snapshot, as
+`trekr.trees/<checkout>-<tree key>.<key>.mixins` and `….markers`, in the
+snapshot's frame, and a process maps what an earlier one kept rather than
+placing again. Each is built on its own first need: every tree build places
+macro mixins; only a query that asks what may have made a name
+(`resolve::nowhere`, `dynamic_in_chain`, a lookup's miss through
+`made_for`) reads markers and places them. The markers file holds every
+marker as read, with its owner, and the markers placed on each class;
+`made_for` (DEC-212) still finds a string macro's callers in process, from
+the markers mapped. A tree with no file store places in process, as before.
+
+**The key is the tree's stamp** — the snapshot's key and each root's
+surface key, what the language server rebuilds its tree on (DEC-065,
+DEC-194) — with this file's source, `core/mod.rs`'s (makers' shapes, the
+macro mixin's encoding), the kind and a format number. Placing reads the
+namespace, method rows (through lookups), body calls, and `macro` and
+`dynamic` edges; `surface` digests each of them with its file's path
+(DEC-920 added the body calls). The one input outside it is the stdlib's
+`compiled` rows (DEC-181), rewritten only when the stdlib's files are
+indexed again, that is when they changed, which moves its surface. The key
+costs the stamp's one `surface_keys` read per tree.
+
+**Proved, not assumed.** `tree/placed.rs`'s tests build every state's tree
+three ways — first, mapping what the first kept, and afresh with the kept
+files removed — and require all three to place alike, and every two states
+under one stamp to place alike:
+- scripted edits, each of which must move a placement: a macro's body, a
+  caller dropping and regaining its call, the marker's shape, a caller's
+  superclass resolving to another `Base` and back, a macro swapped in
+  place, a nearer class method of the macro's name, the marker's file
+  moved; then a call in a method body (stamp and placement both still), and
+  a branch switched away and back;
+- seeded random edits (lines dropped, copied, moved between files, a word
+  or a body call's name swapped, a file renamed, a comment appended, an
+  earlier state restored) of the 136 testbed cases that make or call
+  macros; a quarter of them at 12 edits in the gate, every one at 30 edits
+  under three seeds here, and rails as one case under
+  `TREKR_PLACED_ORACLE` at 30 edits (release).
+
+Checked against two seeded gaps: a surface without body calls fails the
+scripted test at the dropped call (and the random one on one seed of five
+at the gate's size, and at 30 edits on the one seed tried); files keyed by
+the snapshot key alone fail it at the macro's body.
+
+**Equal by construction, made so.** Lookups made while placing macro
+mixins could fill `callers` and `made` (a lookup that misses asks
+`made_for`) without the mixins; a tree that maps its mixins makes none, so
+`set_macro_mixins` drops both with the chains it already dropped.
+
+**Lifecycle, DEC-922's**: temp → fsync → rename; checked whole on open;
+named from the snapshot's stem, so a new snapshot, `--gc` and `--drop`
+take them with it, and 0.12.1's `retire` and sweep, which judge by stem,
+collect them too. Every tree writes a `.mixins` file, empty or not (a few
+hundred bytes), so mapping is the one path. `--usage` counts a query that
+placed markers as `placed-built`, not one that placed mixins: every first
+tree under a stamp does that, so the flag would mark nearly every query
+after an index. `--profile` prints `mixins: built` or `markers: built`.
+
+**Where the time went** (rails `--def` on `callbacks.rb:479`, a module's
+self call nothing defines, release, in-process timers): 66 ms, of which
+macro-mixin placement 12 ms (9 macro rows, 396 body calls; 2 ms of SQL, the
+rest lookups and chains that are then dropped), reading markers 3 ms,
+`made_for` 2.5 ms, and placing markers 32 ms — 23 of them one macro,
+`ActiveSupport::Testing::Declarative#test`'s `define_method`, whose 9,264
+body calls took 11 ms of SQL and 12 ms of lookups.
+
+**Measured.** `script/resources.py`, macOS, interleaved medians of 5, load
+9–20; every CLI stdout hash identical; instructions M / peak footprint MB.
+"First" deletes the kept `.mixins`/`.markers` before each run (5 runs),
+so it pays placing, encoding and writing:
+
+| query | base | kept | first |
+|---|---|---|---|
+| rails `--def` module self (callbacks.rb:479) | 728 / 22.4 | **274 / 13.3** | 749 / 22.3 |
+| rails `--def` implicit (persistence.rb:361) | 372 / 13.1 | **303 / 11.3** | 381 / 13.0 |
+| rails `--refs Persistence#save` | 1,792 / 33.8 | 1,722 / 32.6 | 1,796 / 32.8 |
+| rails `--dead` associations | 20,339 / 304 | 19,954 / 300 | 20,409 / 302 |
+| discourse `--def` trashable.rb:35 (concern self) | 346 / 16.2 | 334 / 13.3 | 356 / 16.2 |
+| discourse `--refs Topic#title` | 9,466 / 65.4 | 8,945 / 62.6 | 9,512 / 67.5 |
+| 32k classes `--def` concern self | 318 / 13.0 | **256 / 12.8** | 330 / 13.1 |
+| graphql `--refs HasFields#field` | 1,473 / 24.0 | 1,459 / 23.5 | 1,500 / 24.6 |
+
+The language server, a scripted session per corpus: rails 6,621 → 6,128 M
+instructions, steady 50.0 → 41.9 MB, peak 67.1 → 60.1; discourse peak
+133.7 → 121.6, the rest within 2 %; graphql and k32 within 5 %. Disk per
+checkout: rails' markers 0.17 MB and mixins 320 bytes; k32's 0.03 MB. A
+cold index, which places nothing, measured three more times each: peak
+145–176 MB on either binary, instructions within 2 %.
+
+**Rejected.**
+- **A key over the inputs, computed in process** (DEC-922's choice for the
+  holders): reading them is half the cost — rails' `test` macro alone is
+  9,264 body calls, 11 ms of SQL.
+- **Keyed by the snapshot key**: stale after a macro's body edit (the
+  scripted test fails).
+- **Both kinds in one file**: every tree would place markers, 32 ms on
+  rails, on the first query after a method edit, whether it asks or not.
+- **`made_for`'s callers kept too**: per name, only string macros whose
+  shape could spell it, 2.5 ms on rails' worst measured; keeping them all
+  would store every call's literal arguments (rails' test names).
+
+**Reverses if** a fact placing reads is found outside `surface` (the
+random test widened by `TREKR_PLACED_STEPS`/`_SEED`/`_ORACLE` is where to
+look), or writing a file per stamp shows up in the language server's
+rebuilds.
+
+Tests: `a_placement_moves_only_with_the_stamp`,
+`random_edits_place_by_the_stamp` (src/tree/placed.rs).
