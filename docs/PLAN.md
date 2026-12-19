@@ -306,8 +306,8 @@ Each ends in something runnable; earlier phases don't assume later ones.
 - **Highlight's quiet spots, from its hunt (2026-12-18).** A core class call
   in a `def self.` body (`Account.new.balance` inside `def self.audit`)
   answers `null` where the same call in an instance method is marked; Find
-  References there lists no call sites either. The `Shop` of a compact
-  `module Shop::Deep` is never marked, and `--refs Shop` omits it. Under
+  References there lists no call sites either. `--refs Shop` omits the
+  `Shop` of a compact `module Shop::Deep`, which highlight marks. Under
   load a common name's first ask can pass the 5 ms budget and the same
   caret flips between marks and the word match (3 % of carets over three
   passes of a large spec); caching an answer per edit would settle it.
@@ -375,6 +375,35 @@ From the 0.12.0 freeze hunts (2026-12-18), deferred with their repro:
   `retire` and `--gc` match only `*.tree` (bounded: two per checkout, and the
   next new trekr cleans them); `--gc` judges any file in `trekr.trees/` by
   the stem before its first `.`, whatever its suffix.
+
+From the 0.12.1 editor user test on discourse (2026-12-19), deferred with
+their repro:
+
+- **An unsaved method in the open file is ignored by definition, hover and
+  highlight until save.** Open `app/models/ut_widget.rb`, a class that gets
+  `UtConcernB#ut_hello` through a macro; `didChange` a `def ut_hello` above
+  `def go` and leave it unsaved. Definition and hover at the `ut_hello` call
+  in `go` answer `UtConcernB#ut_hello`, and highlight marks only the call;
+  after `didSave` all three answer the local `def`. The position lookup
+  reads the buffer but the tree follows the last save (DEC-321), and VS
+  Code's autosave is off by default.
+- **Find All References on `def initialize` is a wall, and slow.**
+  `lib/quote_rewriter.rb:4:7` answers 214 locations: the 3 `QuoteRewriter.new`
+  calls (confirmed) first, then 211 possible (`Extralite::Database.new(…)`,
+  `Discourse.current_user_provider.new(…)`, an unrelated `super()`). The
+  editor cannot tell the tiers apart; the CLI says "3 confirmed, 210
+  possible". It takes 1.2–1.5 s every time, uncached; 8 % of references
+  requests passed 200 ms, up to 2.2 s, all on `initialize` and common names
+  (`data`, `execute`, `create`, `name`, `post`).
+- **The server answers one request at a time.** A hover sent 50 ms after a
+  slow references request waited 1.5 s behind it; `$/cancelRequest` on the
+  references returned `-32800` in 61 ms, but nothing else runs meanwhile.
+- **Resident memory reads larger than the footprint measured.** RSS ran
+  240–300 MB while answering and settled at 165–196 MB idle over 480 files
+  (`footprint` 178–216 MB, peak 291–335 MB). `footprint` labels about
+  173 MB of the dirty memory "CoreMedia Capture Data", a macOS VM tag of
+  the allocator's mappings, which will confuse someone reading Activity
+  Monitor.
 
 After 0.12.0 ships, rerun the comparison (COMPARISON.md) on discourse and
 mastodon, and add two corpora:
