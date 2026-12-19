@@ -2,9 +2,15 @@
 //! saying what the bytes are and which inputs they answer to, then sections
 //! of interned strings and `u32` words.
 //!
-//! Section 0 holds string bytes; every other section is little-endian `u32`
-//! words, 8-byte aligned. A file is checked whole on open, so a reader never
-//! acts on a torn, rotted or foreign one.
+//! Section 0 holds string bytes and section 1 where each starts (`Strings`);
+//! every other section is little-endian `u32` words, 8-byte aligned. A file
+//! is checked whole on open, so a reader never acts on a torn, rotted or
+//! foreign one, and never slices a string out of bounds.
+
+use std::collections::HashMap;
+
+/// Where each string starts in section 0, and one past the last.
+pub(super) const OFFSETS: usize = 1;
 
 /// No value: an absent target, an empty slot.
 pub(super) const NONE: u32 = u32::MAX;
@@ -60,6 +66,57 @@ pub(super) struct Frame {
     sections: Vec<(usize, usize)>,
 }
 
+/// A file's strings as they are written: each stored once, its id the order
+/// it was first met in.
+pub(super) struct Strings<'a> {
+    bytes: Vec<u8>,
+    offsets: Vec<u32>,
+    ids: HashMap<&'a str, u32, Fx>,
+}
+
+impl Default for Strings<'_> {
+    fn default() -> Self {
+        Strings::new()
+    }
+}
+
+impl<'a> Strings<'a> {
+    pub(super) fn new() -> Strings<'a> {
+        Strings {
+            bytes: Vec::new(),
+            offsets: vec![0],
+            ids: HashMap::default(),
+        }
+    }
+
+    pub(super) fn id(&mut self, s: &'a str) -> anyhow::Result<u32> {
+        if let Some(&id) = self.ids.get(s) {
+            return Ok(id);
+        }
+        let next = id(self.offsets.len() - 1)?;
+        self.bytes.extend_from_slice(s.as_bytes());
+        self.offsets.push(id(self.bytes.len())?);
+        self.ids.insert(s, next);
+        Ok(next)
+    }
+
+    /// Strings laid out as given, offsets and all: how a test writes a file
+    /// whose checksum passes and whose layout is wrong.
+    #[cfg(test)]
+    pub(super) fn laid_out(bytes: &[u8], offsets: &[u32]) -> Strings<'a> {
+        Strings {
+            bytes: bytes.to_vec(),
+            offsets: offsets.to_vec(),
+            ids: HashMap::default(),
+        }
+    }
+
+    /// `id`, or `NONE` for no string.
+    pub(super) fn maybe(&mut self, s: Option<&'a str>) -> anyhow::Result<u32> {
+        s.map_or(Ok(NONE), |s| self.id(s))
+    }
+}
+
 impl Frame {
     /// Check a file's bytes against its kind and the key it should answer
     /// to. Reads every byte once, for the checksum: a mapped file's pages are
@@ -93,7 +150,32 @@ impl Frame {
             }
             sections.push((off, len));
         }
-        Ok(Frame { bytes, sections })
+        let frame = Frame { bytes, sections };
+        if !frame.strings_fit() {
+            return Err(Invalid::Layout);
+        }
+        Ok(frame)
+    }
+
+    /// Whether the string offsets bound section 0: then no string's slice
+    /// can fall outside it.
+    fn strings_fit(&self) -> bool {
+        self.ascending(OFFSETS, self.sections[0].1)
+    }
+
+    /// Whether a section of offsets starts at 0, never goes back, and ends
+    /// at `end`: each consecutive pair then bounds a run of `0..end`.
+    pub(super) fn ascending(&self, section: usize, end: usize) -> bool {
+        let count = self.count(section, 1);
+        let mut last = 0;
+        for at in 0..count {
+            let offset = self.word(section, at);
+            if (at == 0 && offset != 0) || offset < last {
+                return false;
+            }
+            last = offset;
+        }
+        count > 0 && last as usize == end
     }
 
     /// Whether this one is a file mapping rather than bytes on the heap.
@@ -116,16 +198,31 @@ impl Frame {
         u32_at(&self.bytes, self.sections[section].0 + 4 * i)
     }
 
-    /// The string bytes from `start` to `end` of section 0.
-    pub(super) fn raw(&self, start: u32, end: u32) -> &[u8] {
+    /// How many strings the file holds.
+    pub(super) fn strings(&self) -> usize {
+        self.count(OFFSETS, 1) - 1
+    }
+
+    /// String `at`'s bytes; `None` past the last.
+    pub(super) fn string(&self, at: usize) -> Option<&[u8]> {
+        if at >= self.strings() {
+            return None;
+        }
         let base = self.sections[0].0;
-        &self.bytes[base + start as usize..base + end as usize]
+        let (start, end) = (self.word(OFFSETS, at), self.word(OFFSETS, at + 1));
+        Some(&self.bytes[base + start as usize..base + end as usize])
     }
 }
 
-/// Lay out a file: `strings` as section 0, then each of `words` in turn.
-pub(super) fn encode(kind: &Kind, key: &Key, strings: &[u8], words: &[&[u32]]) -> Vec<u8> {
-    debug_assert_eq!(words.len() + 1, kind.sections);
+/// Lay out a file: `strings` as sections 0 and 1, then each of `words` in
+/// turn.
+pub(super) fn encode(kind: &Kind, key: &Key, strings: &Strings, words: &[&[u32]]) -> Vec<u8> {
+    debug_assert_eq!(words.len() + 2, kind.sections);
+    let offsets: &[u32] = &strings.offsets;
+    let words: Vec<&[u32]> = std::iter::once(offsets)
+        .chain(words.iter().copied())
+        .collect();
+    let strings = &strings.bytes;
     let head = header(kind);
     let total = head + strings.len() + words.iter().map(|v| 4 * v.len() + 8).sum::<usize>() + 8;
     let mut out = Vec::with_capacity(total);
@@ -171,6 +268,52 @@ fn u64_at(b: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(b[at..at + 8].try_into().expect("an eight-byte slice"))
 }
 
+/// rustc's Fx hash. A writer interns every string it lays out, and SipHash's
+/// DoS resistance buys nothing over names the store already holds. Only
+/// lookups go through it: ids are assigned in first-met order, so the
+/// encoded bytes do not depend on it.
+#[derive(Default, Clone, Copy)]
+pub(super) struct Fx;
+
+impl std::hash::BuildHasher for Fx {
+    type Hasher = FxHasher;
+    fn build_hasher(&self) -> FxHasher {
+        FxHasher(0)
+    }
+}
+
+pub(super) struct FxHasher(u64);
+
+impl std::hash::Hasher for FxHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        let (words, rest) = bytes.as_chunks::<8>();
+        for word in words {
+            self.add(u64::from_le_bytes(*word));
+        }
+        for byte in rest {
+            self.add(*byte as u64);
+        }
+    }
+    fn write_u32(&mut self, n: u32) {
+        self.add(n as u64);
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.add(n);
+    }
+    fn write_usize(&mut self, n: usize) {
+        self.add(n as u64);
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+impl FxHasher {
+    fn add(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+}
+
 /// A tripwire for a torn or rotted file, not a defence against a crafted one.
 /// Four independent lanes, so it runs at memory speed rather than one
 /// multiply per byte.
@@ -193,4 +336,45 @@ fn checksum(bytes: &[u8]) -> u64 {
         hash = (hash ^ *byte as u64).wrapping_mul(K);
     }
     hash ^ (hash >> 32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KIND: Kind = Kind {
+        magic: b"trekrtst",
+        format: 1,
+        sections: 3,
+    };
+
+    /// A file whose checksum passes and whose string offsets are wrong is
+    /// refused on open, so no reader slices past its strings.
+    #[test]
+    fn string_offsets_that_do_not_bound_the_strings_are_refused() {
+        let key = [7; 20];
+        let open = |bytes: &[u8], offsets: &[u32]| {
+            let strings = Strings::laid_out(bytes, offsets);
+            Frame::parse(
+                Bytes::Owned(encode(&KIND, &key, &strings, &[&[]])),
+                &KIND,
+                &key,
+            )
+        };
+        let bad: [(&str, &[u32]); 5] = [
+            ("none", &[]),
+            ("past the end", &[0, 5]),
+            ("short of the end", &[0, 1]),
+            ("going back", &[0, 2, 1, 3]),
+            ("not from 0", &[1, 3]),
+        ];
+        for (what, offsets) in bad {
+            assert_eq!(open(b"abc", offsets).err(), Some(Invalid::Layout), "{what}");
+        }
+        let good = open(b"abc", &[0, 1, 3]).expect("bounded");
+        assert_eq!(good.strings(), 2);
+        assert_eq!(good.string(0), Some(&b"a"[..]));
+        assert_eq!(good.string(1), Some(&b"bc"[..]));
+        assert_eq!(good.string(2), None);
+    }
 }

@@ -26,9 +26,7 @@ const KIND: frame::Kind = frame::Kind {
     format: FORMAT,
     sections: 6,
 };
-// Section 0 is the modules' names, sorted.
-/// Where each module's name starts, and one past the last.
-const NAME_OFFS: usize = 1;
+// Sections 0 and 1 are the modules' names, sorted: the frame's strings.
 /// Where each module's holders start in `HOLDERS`, and one past the last.
 const HOLDER_OFFS: usize = 2;
 /// Snapshot name ids, ascending per module.
@@ -65,10 +63,8 @@ pub(super) struct Held {
 impl Held {
     fn parse(bytes: Bytes, key: &Key) -> Result<Held, Invalid> {
         let frame = Frame::parse(bytes, &KIND, key)?;
-        let offsets = frame.count(NAME_OFFS, 1);
-        if offsets == 0
-            || frame.count(HOLDER_OFFS, 1) != offsets
-            || frame.word(HOLDER_OFFS, offsets - 1) as usize != frame.count(HOLDERS, 1)
+        if frame.count(HOLDER_OFFS, 1) != frame.strings() + 1
+            || !frame.ascending(HOLDER_OFFS, frame.count(HOLDERS, 1))
         {
             return Err(Invalid::Layout);
         }
@@ -76,14 +72,13 @@ impl Held {
     }
 
     fn modules(&self) -> usize {
-        self.frame.count(NAME_OFFS, 1) - 1
+        self.frame.strings()
     }
 
     fn module(&self, at: usize) -> &[u8] {
-        self.frame.raw(
-            self.frame.word(NAME_OFFS, at),
-            self.frame.word(NAME_OFFS, at + 1),
-        )
+        self.frame
+            .string(at)
+            .expect("a module's position is one of its strings")
     }
 
     fn position(&self, module: &str) -> Option<usize> {
@@ -131,7 +126,8 @@ impl Held {
 
     /// Does the module at `at` list the classes that do not hold it?
     fn complemented(&self, at: usize) -> bool {
-        self.lists(COMPLEMENT, 0..self.frame.count(COMPLEMENT, 1), offset(at))
+        u32::try_from(at)
+            .is_ok_and(|at| self.lists(COMPLEMENT, 0..self.frame.count(COMPLEMENT, 1), at))
     }
 
     /// Is `value` in this ascending run of a section's words?
@@ -265,14 +261,13 @@ impl Tree {
     fn held(&self, side: Side, holds: &dyn Fn(&str) -> Vec<Fqn>) -> Held {
         let key = self.held_key(side);
         let build = || self.lay_out(holds, &key);
-        match &self.beside {
-            Some(beside) => beside
-                .derived(side.kind(), &key, Held::parse, || Ok(build()))
-                .expect("laying out holders cannot fail"),
-            None => {
-                Held::parse(Bytes::Owned(build()), &key).expect("an index just laid out parses")
-            }
-        }
+        let held = match &self.beside {
+            Some(beside) => beside.derived(side.kind(), &key, Held::parse, build),
+            None => build().map(|bytes| {
+                Held::parse(Bytes::Owned(bytes), &key).expect("an index just laid out parses")
+            }),
+        };
+        held.expect("a holders index fits u32 offsets")
     }
 
     /// Everything one side's index is a function of: the snapshot (whose key
@@ -312,7 +307,7 @@ impl Tree {
     ///
     /// A module most classes hold — Kernel on the instance side, Class's
     /// ancestry on the class side — lists those that do not, the shorter.
-    fn lay_out(&self, holds: &dyn Fn(&str) -> Vec<Fqn>, key: &Key) -> Vec<u8> {
+    fn lay_out(&self, holds: &dyn Fn(&str) -> Vec<Fqn>, key: &Key) -> anyhow::Result<Vec<u8>> {
         let classes: Vec<u32> = self
             .snapshot()
             .names()
@@ -327,30 +322,32 @@ impl Tree {
         }
         let mut modules: Vec<(Fqn, Vec<u32>)> = by_module.into_iter().collect();
         modules.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        let mut names = Vec::new();
-        let (mut name_offs, mut holder_offs) = (vec![0], vec![0]);
-        let (mut holders, mut complement) = (Vec::new(), Vec::new());
-        for (at, (module, mut ids)) in modules.into_iter().enumerate() {
-            // In class order already; a module both included and prepended
-            // is in a chain twice.
+        // In class order already; a module both included and prepended is
+        // in a chain twice.
+        for (_, ids) in &mut modules {
             ids.dedup();
-            names.extend_from_slice(module.as_bytes());
-            name_offs.push(offset(names.len()));
+        }
+        let mut names = frame::Strings::new();
+        let mut holder_offs = vec![0];
+        let (mut holders, mut complement) = (Vec::new(), Vec::new());
+        for (module, ids) in &modules {
+            // Each name once, so its id is its position.
+            let at = names.id(module)?;
             if ids.len() * 2 > classes.len() {
-                let mut held = ids.into_iter().peekable();
-                holders.extend(classes.iter().filter(|&&id| held.next_if_eq(&id).is_none()));
-                complement.push(offset(at));
+                let mut held = ids.iter().peekable();
+                holders.extend(classes.iter().filter(|&id| held.next_if_eq(&id).is_none()));
+                complement.push(at);
             } else {
                 holders.extend(ids);
             }
-            holder_offs.push(offset(holders.len()));
+            holder_offs.push(frame::id(holders.len())?);
         }
-        frame::encode(
+        Ok(frame::encode(
             &KIND,
             key,
             &names,
-            &[&name_offs, &holder_offs, &holders, &complement, &classes],
-        )
+            &[&holder_offs, &holders, &complement, &classes],
+        ))
     }
 
     /// The namespace, laid out: only an assembled tree is asked who holds a
@@ -361,12 +358,6 @@ impl Tree {
             Names::Building(_) => unreachable!("holders are asked of an assembled tree"),
         }
     }
-}
-
-/// An offset in the index's layout. Past `u32` would be billions of
-/// entries, well past any namespace measured.
-fn offset(n: usize) -> u32 {
-    u32::try_from(n).expect("a holders index fits u32 offsets")
 }
 
 #[cfg(test)]
@@ -532,6 +523,21 @@ mod tests {
             }
         }
         modules.len()
+    }
+
+    /// A file whose checksum passes and whose layout is wrong — names past
+    /// their bytes, holders past their section — is refused, never read.
+    #[test]
+    fn a_holders_file_laid_out_wrong_is_refused() {
+        let key = [3; 20];
+        let file = |offsets: &[u32], holder_offs: &[u32], holders: &[u32]| {
+            let names = frame::Strings::laid_out(b"Mod", offsets);
+            let bytes = frame::encode(&KIND, &key, &names, &[holder_offs, holders, &[], &[]]);
+            Held::parse(Bytes::Owned(bytes), &key)
+        };
+        assert!(file(&[0, 3], &[0, 1], &[4]).is_ok_and(|held| held.module(0) == b"Mod"));
+        assert!(matches!(file(&[0, 9], &[0, 0], &[]), Err(Invalid::Layout)));
+        assert!(matches!(file(&[0, 3], &[0, 2], &[4]), Err(Invalid::Layout)));
     }
 
     /// Every class side, walked alone or after others, is what it was; and the

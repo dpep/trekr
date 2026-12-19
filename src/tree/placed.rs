@@ -26,9 +26,7 @@ const MARKERS: frame::Kind = frame::Kind {
     format: FORMAT,
     sections: 4,
 };
-// Section 0 is every string's bytes.
-/// Where each string starts, and one past the last.
-const STRINGS: usize = 1;
+// Sections 0 and 1 are the frame's strings.
 /// A mixin per `EDGE` words: class, relation, target, and its nesting's
 /// start and end in `NESTING`.
 const EDGES: usize = 2;
@@ -61,7 +59,7 @@ impl Tree {
         };
         let key = key(beside.stamp(), Derived::Mixins);
         beside.derived(Derived::Mixins, &key, parse_mixins, || {
-            Ok(encode_mixins(&place()?, &key))
+            encode_mixins(&place()?, &key)
         })
     }
 
@@ -82,8 +80,11 @@ impl Tree {
     pub(super) fn keep_markers(&self, placed: &Placed) {
         if let Some(beside) = &self.beside {
             let key = key(beside.stamp(), Derived::Markers);
-            let bytes = encode_markers(&self.markers(), &placed.by_owner, &key);
-            beside.keep(Derived::Markers, &key, &bytes);
+            // One too large to lay out answers this query, and is kept for
+            // none.
+            if let Ok(bytes) = encode_markers(&self.markers(), &placed.by_owner, &key) {
+                beside.keep(Derived::Markers, &key, &bytes);
+            }
         }
     }
 }
@@ -112,56 +113,28 @@ pub(super) fn by_file(markers: &[(String, Dynamic)]) -> HashMap<String, Vec<Dyna
     by_file
 }
 
-/// Strings, each stored once.
-struct Strings {
-    bytes: Vec<u8>,
-    offs: Vec<u32>,
-    ids: HashMap<String, u32>,
-}
-
-impl Strings {
-    fn new() -> Strings {
-        Strings {
-            bytes: Vec::new(),
-            offs: vec![0],
-            ids: HashMap::new(),
-        }
-    }
-
-    fn id(&mut self, s: &str) -> u32 {
-        if let Some(&id) = self.ids.get(s) {
-            return id;
-        }
-        let id = offset(self.offs.len() - 1);
-        self.bytes.extend_from_slice(s.as_bytes());
-        self.offs.push(offset(self.bytes.len()));
-        self.ids.insert(s.to_string(), id);
-        id
-    }
-
-    fn maybe(&mut self, s: Option<&str>) -> u32 {
-        s.map_or(NONE, |s| self.id(s))
-    }
-
-    /// A marker as `MARKER` words.
-    fn marker(&mut self, owner: &str, how: &Dynamic) -> [u32; MARKER] {
-        let maker = &how.maker;
-        let side = match maker.singleton {
-            None => 0,
-            Some(false) => 1,
-            Some(true) => 2,
-        };
-        [
-            self.id(owner),
-            self.id(&maker.by),
-            side,
-            self.maybe(maker.shape.as_deref()),
-            self.maybe(maker.via.as_deref()),
-            u32::from(maker.block),
-            self.id(&how.path),
-            how.line,
-        ]
-    }
+/// A marker as `MARKER` words.
+fn marker<'a>(
+    strings: &mut frame::Strings<'a>,
+    owner: &'a str,
+    how: &'a Dynamic,
+) -> anyhow::Result<[u32; MARKER]> {
+    let maker = &how.maker;
+    let side = match maker.singleton {
+        None => 0,
+        Some(false) => 1,
+        Some(true) => 2,
+    };
+    Ok([
+        strings.id(owner)?,
+        strings.id(&maker.by)?,
+        side,
+        strings.maybe(maker.shape.as_deref())?,
+        strings.maybe(maker.via.as_deref())?,
+        u32::from(maker.block),
+        strings.id(&how.path)?,
+        how.line,
+    ])
 }
 
 /// A file's strings, read back.
@@ -171,19 +144,13 @@ struct Read {
 
 impl Read {
     fn of(frame: &Frame) -> Result<Read, Invalid> {
-        let offsets = frame.count(STRINGS, 1);
-        if offsets == 0 {
-            return Err(Invalid::Layout);
-        }
-        let mut strings = Vec::with_capacity(offsets - 1);
-        for at in 0..offsets - 1 {
-            let (start, end) = (frame.word(STRINGS, at), frame.word(STRINGS, at + 1));
-            if start > end {
-                return Err(Invalid::Layout);
-            }
-            let text = std::str::from_utf8(frame.raw(start, end)).map_err(|_| Invalid::Layout)?;
-            strings.push(text.to_string());
-        }
+        let strings = (0..frame.strings())
+            .map(|at| {
+                let bytes = frame.string(at).ok_or(Invalid::Layout)?;
+                let text = std::str::from_utf8(bytes).map_err(|_| Invalid::Layout)?;
+                Ok(text.to_string())
+            })
+            .collect::<Result<_, _>>()?;
         Ok(Read { strings })
     }
 
@@ -231,32 +198,27 @@ impl Read {
     }
 }
 
-fn encode_mixins(mixins: &Mixins, key: &Key) -> Vec<u8> {
-    let mut strings = Strings::new();
+fn encode_mixins(mixins: &Mixins, key: &Key) -> anyhow::Result<Vec<u8>> {
+    let mut strings = frame::Strings::new();
     let (mut edges, mut nesting) = (Vec::new(), Vec::new());
     let mut classes: Vec<&String> = mixins.keys().collect();
     classes.sort();
     for class in classes {
         for (how, target) in &mixins[class] {
-            let start = offset(nesting.len());
+            let start = frame::id(nesting.len())?;
             for scope in &target.nesting {
-                nesting.push(strings.id(scope));
+                nesting.push(strings.id(scope)?);
             }
             edges.extend([
-                strings.id(class),
-                strings.id(how.as_str()),
-                strings.id(&target.name),
+                strings.id(class)?,
+                strings.id(how.as_str())?,
+                strings.id(&target.name)?,
                 start,
-                offset(nesting.len()),
+                frame::id(nesting.len())?,
             ]);
         }
     }
-    frame::encode(
-        &MIXINS,
-        key,
-        &strings.bytes,
-        &[&strings.offs, &edges, &nesting],
-    )
+    Ok(frame::encode(&MIXINS, key, &strings, &[&edges, &nesting]))
 }
 
 fn parse_mixins(bytes: Bytes, key: &Key) -> Result<Mixins, Invalid> {
@@ -292,26 +254,21 @@ fn encode_markers(
     markers: &[(String, Dynamic)],
     by_owner: &HashMap<String, Vec<Dynamic>>,
     key: &Key,
-) -> Vec<u8> {
-    let mut strings = Strings::new();
+) -> anyhow::Result<Vec<u8>> {
+    let mut strings = frame::Strings::new();
     let mut listed = Vec::with_capacity(markers.len() * MARKER);
     for (owner, how) in markers {
-        listed.extend(strings.marker(owner, how));
+        listed.extend(marker(&mut strings, owner, how)?);
     }
     let mut placed = Vec::new();
     let mut owners: Vec<&String> = by_owner.keys().collect();
     owners.sort();
     for owner in owners {
         for how in &by_owner[owner] {
-            placed.extend(strings.marker(owner, how));
+            placed.extend(marker(&mut strings, owner, how)?);
         }
     }
-    frame::encode(
-        &MARKERS,
-        key,
-        &strings.bytes,
-        &[&strings.offs, &listed, &placed],
-    )
+    Ok(frame::encode(&MARKERS, key, &strings, &[&listed, &placed]))
 }
 
 fn parse_markers(bytes: Bytes, key: &Key) -> Result<Kept, Invalid> {
@@ -336,11 +293,6 @@ fn parse_markers(bytes: Bytes, key: &Key) -> Result<Kept, Invalid> {
         markers: markers.into(),
         placed,
     })
-}
-
-/// An offset in a file's layout. Past `u32` would be billions of strings.
-fn offset(n: usize) -> u32 {
-    u32::try_from(n).expect("a placements file fits u32 offsets")
 }
 
 #[cfg(test)]

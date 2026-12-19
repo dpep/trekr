@@ -11,7 +11,7 @@
 //! interned in the order they are first met, so one namespace always encodes
 //! to the same bytes. Two processes that build it at once write one file.
 
-use super::frame::{self, Bytes, Frame, Invalid, Key, NONE, id};
+use super::frame::{self, Bytes, Frame, Fx, Invalid, Key, NONE, id};
 use super::{Entry, MixinKind, Nesting, Site, Target, Written};
 use std::collections::HashMap;
 
@@ -24,8 +24,7 @@ const KIND: frame::Kind = frame::Kind {
 };
 
 // Sections, in file order. Each starts 8-byte aligned.
-// Section 0 is the frame's string bytes.
-const STR_OFFS: usize = 1;
+// Sections 0 and 1 are the frame's strings.
 const NAMES: usize = 2;
 const SITES: usize = 3;
 const MIXINS: usize = 4;
@@ -65,7 +64,6 @@ impl Snapshot {
         let index = snapshot.count(INDEX, 1);
         let whole = |section: usize, words: usize| snapshot.frame.whole(section, words);
         if !index.is_power_of_two()
-            || snapshot.count(STR_OFFS, 1) == 0
             || snapshot.count(NEST_OFFS, 1) == 0
             || !whole(NAMES, NAME_WORDS)
             || !whole(SITES, SITE_WORDS)
@@ -93,10 +91,9 @@ impl Snapshot {
     }
 
     fn raw(&self, id: u32) -> &[u8] {
-        self.frame.raw(
-            self.word(STR_OFFS, id as usize),
-            self.word(STR_OFFS, id as usize + 1),
-        )
+        self.frame
+            .string(id as usize)
+            .expect("snapshot string ids are written in range")
     }
 
     fn str(&self, id: u32) -> &str {
@@ -247,7 +244,6 @@ pub(super) fn encode(names: &HashMap<String, Entry>, key: &Key) -> anyhow::Resul
 
     let mut w = Encoder::default();
     w.nest_offs.push(0);
-    w.str_offs.push(0);
     let mut records: Vec<u32> = Vec::with_capacity(order.len() * NAME_WORDS);
     for (fqn, entry) in &order {
         let fqn = w.string(fqn)?;
@@ -301,8 +297,7 @@ pub(super) fn encode(names: &HashMap<String, Entry>, key: &Key) -> anyhow::Resul
         index[slot] = id(i)?;
     }
 
-    let words: [&[u32]; SECTIONS - 1] = [
-        &w.str_offs,
+    let words: [&[u32]; SECTIONS - 2] = [
         &records,
         &w.sites,
         &w.mixins,
@@ -317,9 +312,7 @@ pub(super) fn encode(names: &HashMap<String, Entry>, key: &Key) -> anyhow::Resul
 
 #[derive(Default)]
 struct Encoder<'a> {
-    strings: Vec<u8>,
-    str_offs: Vec<u32>,
-    interned: HashMap<&'a str, u32, Fx>,
+    strings: frame::Strings<'a>,
     sites: Vec<u32>,
     mixins: Vec<u32>,
     extends: Vec<u32>,
@@ -329,62 +322,9 @@ struct Encoder<'a> {
     nestings: HashMap<Vec<u32>, u32, Fx>,
 }
 
-/// rustc's Fx hash. The interner hashes every string in the namespace, and
-/// SipHash's DoS resistance buys nothing over names the store already holds.
-/// Only lookups go through it: ids are assigned in first-met order, so the
-/// encoded bytes do not depend on it.
-#[derive(Default, Clone, Copy)]
-struct Fx;
-
-impl std::hash::BuildHasher for Fx {
-    type Hasher = FxHasher;
-    fn build_hasher(&self) -> FxHasher {
-        FxHasher(0)
-    }
-}
-
-struct FxHasher(u64);
-
-impl std::hash::Hasher for FxHasher {
-    fn write(&mut self, bytes: &[u8]) {
-        let (words, rest) = bytes.as_chunks::<8>();
-        for word in words {
-            self.add(u64::from_le_bytes(*word));
-        }
-        for byte in rest {
-            self.add(*byte as u64);
-        }
-    }
-    fn write_u32(&mut self, n: u32) {
-        self.add(n as u64);
-    }
-    fn write_u64(&mut self, n: u64) {
-        self.add(n);
-    }
-    fn write_usize(&mut self, n: usize) {
-        self.add(n as u64);
-    }
-    fn finish(&self) -> u64 {
-        self.0
-    }
-}
-
-impl FxHasher {
-    fn add(&mut self, word: u64) {
-        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
-    }
-}
-
 impl<'a> Encoder<'a> {
     fn string(&mut self, s: &'a str) -> anyhow::Result<u32> {
-        if let Some(id) = self.interned.get(s) {
-            return Ok(*id);
-        }
-        let next = id(self.str_offs.len() - 1)?;
-        self.strings.extend_from_slice(s.as_bytes());
-        self.str_offs.push(id(self.strings.len())?);
-        self.interned.insert(s, next);
-        Ok(next)
+        self.strings.id(s)
     }
 
     fn optional(&mut self, target: &'a Option<Target>) -> anyhow::Result<u32> {
