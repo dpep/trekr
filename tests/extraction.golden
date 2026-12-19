@@ -494,6 +494,7 @@ ruby tests/testbed/1226-a-source-concern-dependency-survives-an-rbi/sorbet/rbi/g
 ruby tests/testbed/1227-a-generator-template-is-ruby-that-does-not-parse/app/models/widget.rb f68d8e558b23e1f4
 ruby tests/testbed/1227-a-generator-template-is-ruby-that-does-not-parse/lib/generators/widget/templates/widget_spec.rb 409378269e196ae9
 ruby tests/testbed/1228-a-named-capture-is-placed-on-its-name/app.rb b12d4ef767a10159
+ruby tests/testbed/1229-a-do-block-in-index-brackets-is-ruby-4-0/app.rb 88cfddb4358cd815
 ruby tests/testbed/123-a-custom-new-makes-what-it-returns/app.rb 31112511ee937775
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/active_record.rb bf77279fa4459529
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/app.rb 27d0dd0659bb3d47

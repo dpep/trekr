@@ -1,0 +1,5 @@
+# `table[fetch_key :id do 1 end]` is valid Ruby 4.0 and an error in 4.1
+# (bug 21168), whose recovery closes the class early: the methods after it
+# ran at the top level, and `--refs` said `Indexer` had no `save_all`.
+# trekr parses 4.0's syntax.
+symbols app.rb Indexer,lookup,after_lookup,save_all
