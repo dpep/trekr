@@ -1180,8 +1180,13 @@ either (DEC-932).
   answer lands in Ruby's own signatures, `tree-built` when the operation had
   to assemble the tree rather than map its snapshot, `holders-built` when
   it built a kept holders index rather than map it, wherever its workers
-  did, and `placed-built` when it placed markers rather than map them),
-  never their values.
+  did, and `placed-built` when it placed markers rather than map them,
+  each counted with the operation that used the build, whichever thread
+  ran it; and on a `--dead` row the kinds of candidate it returned,
+  `method`, `let`, `subject`, `shared-group`, `constant`), never their
+  values (DEC-950). The summary lists the editor's own requests —
+  highlight, symbols, links, hover, completion, signature help — apart
+  from the ones a person asks for.
 - `origin` is rq's caller taxonomy (`claude-code`, `cursor`, `ci`, `human`,
   `piped`); an LSP session with no agent in its environment is labelled by the
   client's `clientInfo.name`.

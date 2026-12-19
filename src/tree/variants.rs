@@ -313,7 +313,7 @@ fn named_for(file: &str, fqn: &str) -> bool {
         .next()
         .and_then(|base| base.strip_suffix(".rb"))
         .unwrap_or_default();
-    let last = public_name(fqn).rsplit("::").next().unwrap_or_default();
+    let last = crate::core::text::last_segment(public_name(fqn));
     !stem.is_empty() && stem.replace('_', "").eq_ignore_ascii_case(last)
 }
 

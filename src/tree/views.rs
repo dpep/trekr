@@ -174,7 +174,7 @@ impl Tree {
             for (fqn, kind) in self.declared() {
                 match kind.as_str() {
                     "class" => {
-                        let last = fqn.rsplit("::").next().unwrap_or(&fqn);
+                        let last = crate::core::text::last_segment(&fqn);
                         by_last.entry(fold(last)).or_default().push(fqn.clone());
                         classes.entry(fold(&fqn)).or_insert(fqn);
                     }
