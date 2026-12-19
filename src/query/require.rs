@@ -1013,8 +1013,7 @@ mod tests {
 
     #[test]
     fn the_stdlib_the_index_chose_is_on_the_load_path_whatever_the_gems_say() {
-        let base = std::env::temp_dir().join(format!("trekr-loadpath-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let base = crate::testing::Scratch::new("loadpath");
         let gem = base.join("app/vendor/bundle/ruby/3.4.0/gems/rack-3.0.0");
         let stdlib = base.join("ruby/lib/ruby/3.4.0");
         for dir in [gem.join("lib"), stdlib.clone()] {
@@ -1044,13 +1043,11 @@ mod tests {
             )),
             [stdlib]
         );
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
     fn a_path_gems_own_test_directory_is_on_the_path_for_its_own_files() {
-        let base = std::env::temp_dir().join(format!("trekr-monorepo-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let base = crate::testing::Scratch::new("monorepo");
         for dir in [
             "widget/lib",
             "widget/test/cases",
@@ -1090,13 +1087,11 @@ mod tests {
             ["gadget/test/cases/helper.rb"]
         );
         assert!(helper("tools/c.rb").is_empty(), "no gem's tests for others");
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
     fn a_path_gems_lib_is_one_bundler_names_by_its_gemspec() {
-        let base = std::env::temp_dir().join(format!("trekr-pathgem-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let base = crate::testing::Scratch::new("pathgem");
         for dir in ["lib", "test", "kit/lib", "bare/lib", "solo/lib"] {
             std::fs::create_dir_all(base.join(dir)).unwrap();
         }
@@ -1137,7 +1132,6 @@ mod tests {
             ("lib".into(), Origin::PathGem),
             "the checkout is a gem itself"
         );
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

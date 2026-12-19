@@ -990,9 +990,7 @@ mod tests {
 
     #[test]
     fn the_files_listed_are_the_ones_the_index_reads() {
-        let dir = std::env::temp_dir().join(format!("trekr-listed-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testing::Scratch::new("listed");
         let git = |args: &[&str]| {
             std::process::Command::new("git")
                 .arg("-C")
@@ -1012,7 +1010,6 @@ mod tests {
         }
         git(&["add", "Gemfile", ".gitignore"]);
         assert_eq!(listed(&dir, &[]), [".gitignore", "Dangerfile", "Gemfile"]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The specs `--dead`'s readers pass, matched as `git ls-files -- spec`
@@ -1039,9 +1036,7 @@ mod tests {
 
     #[test]
     fn a_source_is_a_regular_file_of_bounded_size() {
-        let temp = std::env::temp_dir().join(format!("trekr-source-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&temp);
-        std::fs::create_dir_all(&temp).unwrap();
+        let temp = crate::testing::Scratch::new("source");
         let file = temp.join("a.rb");
         std::fs::write(&file, "x = 1\n").unwrap();
         assert_eq!(read_source(&file).unwrap(), b"x = 1\n");
@@ -1069,7 +1064,6 @@ mod tests {
             .unwrap();
         let error = read_source(&huge).unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::FileTooLarge);
-        let _ = std::fs::remove_dir_all(&temp);
     }
 
     #[test]
@@ -1089,8 +1083,7 @@ mod tests {
 
     #[test]
     fn walks_a_plain_directory_and_skips_what_is_not_ruby() {
-        let temp = std::env::temp_dir().join(format!("trekr-walk-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&temp);
+        let temp = crate::testing::Scratch::new("walk");
         std::fs::create_dir_all(temp.join("lib/deep")).unwrap();
         std::fs::create_dir_all(temp.join("test")).unwrap();
         std::fs::write(temp.join("lib/a.rb"), "class A; end\n").unwrap();
@@ -1107,13 +1100,11 @@ mod tests {
             "recursive, Ruby only, and scoped to the subdirectory asked for"
         );
         assert_eq!(files["lib/a.rb"], hash_blob(b"class A; end\n"));
-        let _ = std::fs::remove_dir_all(&temp);
     }
 
     #[test]
     fn finds_the_root_git_would_name_or_leaves_it_to_git() {
-        let temp = std::env::temp_dir().join(format!("trekr-discover-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&temp);
+        let temp = crate::testing::Scratch::new("discover");
         let git = |dir: &Path, args: &[&str]| {
             let ok = Command::new("git")
                 .args(args)
@@ -1194,7 +1185,6 @@ mod tests {
         std::fs::create_dir_all(fake.join(".git")).unwrap();
         assert_eq!(discover(&fake), None);
         assert!(repo_root(&fake).is_err());
-        let _ = std::fs::remove_dir_all(&temp);
     }
 
     #[test]
@@ -1233,8 +1223,7 @@ mod tests {
 
     #[test]
     fn an_app_with_both_dumps_reads_the_one_rails_loads() {
-        let temp = std::env::temp_dir().join(format!("trekr-dumps-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&temp);
+        let temp = crate::testing::Scratch::new("dumps");
         std::fs::create_dir_all(temp.join("sql/config")).unwrap();
         std::fs::write(
             temp.join("sql/config/application.rb"),
@@ -1263,13 +1252,11 @@ mod tests {
             ],
             "Rails' default is schema.rb; the config can say otherwise"
         );
-        let _ = std::fs::remove_dir_all(&temp);
     }
 
     #[test]
     fn one_file_is_admitted_exactly_when_the_scan_lists_it() {
-        let temp = std::env::temp_dir().join(format!("trekr-admits-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&temp);
+        let temp = crate::testing::Scratch::new("admits");
         let git = |args: &[&str]| {
             let ok = Command::new("git")
                 .args(args)
@@ -1328,7 +1315,6 @@ mod tests {
             admits(&root, "ignored/copy.rb", None).unwrap().is_none(),
             "an ignored one is not"
         );
-        let _ = std::fs::remove_dir_all(&temp);
     }
 
     /// A name written decomposed (NFD) is listed by macOS's git composed
@@ -1337,9 +1323,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn a_decomposed_name_is_admitted_under_the_scans_key() {
-        let temp = std::env::temp_dir().join(format!("trekr-admits-nfd-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&temp);
-        std::fs::create_dir_all(&temp).unwrap();
+        let temp = crate::testing::Scratch::new("admits-nfd");
         let git = |args: &[&str]| {
             let ok = Command::new("git")
                 .args(args)
@@ -1366,7 +1350,6 @@ mod tests {
                 "{written}"
             );
         }
-        let _ = std::fs::remove_dir_all(&temp);
     }
 
     #[test]

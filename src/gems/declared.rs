@@ -1070,9 +1070,7 @@ gem "gamma", "~> #{ENV['GAMMA']}"
     /// installed version gives way to one that does not.
     #[test]
     fn a_pick_gives_way_to_what_the_checkout_pins() {
-        let base =
-            std::env::temp_dir().join(format!("trekr-declared-ahead-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let base = crate::testing::Scratch::new("declared-ahead");
         let gems = base.join("gems");
         for dir in ["frame-7.2.0", "frame-8.1.0", "model-7.2.0", "model-8.1.0"] {
             std::fs::create_dir_all(gems.join(dir)).unwrap();
@@ -1100,7 +1098,6 @@ gem "gamma", "~> #{ENV['GAMMA']}"
             .map(|l| (l.gem.name.as_str(), l.gem.version.as_str()))
             .collect();
         assert_eq!(versions, [("frame", "7.2.0"), ("model", "7.2.0")]);
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// Requirements from two places that no installed version meets together
@@ -1108,9 +1105,7 @@ gem "gamma", "~> #{ENV['GAMMA']}"
     /// "not installed".
     #[test]
     fn requirements_no_installed_version_meets_together_name_their_places() {
-        let base =
-            std::env::temp_dir().join(format!("trekr-declared-conflict-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let base = crate::testing::Scratch::new("declared-conflict");
         let gems = base.join("gems");
         for dir in ["linter-1.89.1", "linter-ext-2.30.0"] {
             std::fs::create_dir_all(gems.join(dir)).unwrap();
@@ -1140,7 +1135,6 @@ gem "gamma", "~> #{ENV['GAMMA']}"
             "{said}"
         );
         assert_eq!(place("absent"), &Place::Missing(Absence::NotInstalled));
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// An installed gem's `>= 0` on a name the checkout pins itself must not
@@ -1192,9 +1186,7 @@ gem "gamma", "~> #{ENV['GAMMA']}"
     /// none installed, the git source's reason stands.
     #[test]
     fn a_git_gem_with_no_checkout_falls_back_to_the_installed_release() {
-        let base =
-            std::env::temp_dir().join(format!("trekr-declared-gitless-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let base = crate::testing::Scratch::new("declared-gitless");
         let gems = base.join("gems");
         std::fs::create_dir_all(gems.join("alpha-1.2.1")).unwrap();
         std::fs::create_dir_all(gems.join("beta-2.0.0")).unwrap();
@@ -1239,7 +1231,6 @@ gem "gamma", "~> #{ENV['GAMMA']}"
             gamma.place
         );
         assert_eq!(located.len(), 3, "{located:?}");
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -1271,8 +1262,7 @@ gem "gamma", "~> #{ENV['GAMMA']}"
     /// needs at run time, and the checkout's own gems left to the checkout.
     #[test]
     fn resolves_the_highest_installed_match_and_what_it_needs() {
-        let base = std::env::temp_dir().join(format!("trekr-declared-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let base = crate::testing::Scratch::new("declared");
         let gems = base.join("gems");
         for dir in [
             "alpha-1.2.0",
@@ -1323,6 +1313,5 @@ gem "gamma", "~> #{ENV['GAMMA']}"
             ]
         );
         assert!(resolve(&gems.join("beta-0.3.0"), std::slice::from_ref(&gems), &[]).is_none());
-        let _ = std::fs::remove_dir_all(&base);
     }
 }

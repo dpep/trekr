@@ -2138,8 +2138,7 @@ mod tests {
 
     #[test]
     fn files_in_scope_are_in_path_order_whatever_the_filesystem_lists() {
-        let dir = std::env::temp_dir().join(format!("trekr-dead-order-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::testing::Scratch::new("dead-order");
         for file in [
             "m.rb",
             "lib/z.rb",
@@ -2152,7 +2151,7 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, "").unwrap();
         }
-        let found: Vec<String> = ruby_files_under(std::slice::from_ref(&dir))
+        let found: Vec<String> = ruby_files_under(&[dir.to_path_buf()])
             .iter()
             .map(|file| {
                 file.strip_prefix(&dir)

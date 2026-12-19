@@ -3719,9 +3719,7 @@ mod tests {
     /// commit moves it, this connection's own does not (DEC-333).
     #[test]
     fn data_version_moves_for_another_connection_s_commit_only() {
-        let dir = std::env::temp_dir().join(format!("trekr-version-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testing::Scratch::new("version");
         let reader = Store::open(&dir.join("t.db")).unwrap();
         let writer = reader.reopen().unwrap().unwrap();
         let before = reader.data_version().unwrap();
@@ -3729,7 +3727,6 @@ mod tests {
         assert_eq!(reader.data_version().unwrap(), before);
         writer.set_warming("/other", 0, 1).unwrap();
         assert_ne!(reader.data_version().unwrap(), before);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A first index written in parts, then whole, ends as one whole write

@@ -196,11 +196,8 @@ mod tests {
     use super::*;
     use crate::store::Store;
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("trekr-early-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(name: &str) -> crate::testing::Scratch {
+        crate::testing::Scratch::new(&format!("early-{name}"))
     }
 
     #[test]

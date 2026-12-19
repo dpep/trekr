@@ -468,10 +468,8 @@ mod tests {
 
     /// A store on disk holding one checkout of `widget.rb`, and the blob of
     /// an edit to it, recorded but mapped by nothing.
-    fn store(name: &str) -> (PathBuf, Store, Oid) {
-        let dir = std::env::temp_dir().join(format!("trekr-overlay-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+    fn store(name: &str) -> (crate::testing::Scratch, Store, Oid) {
+        let dir = crate::testing::Scratch::new(&format!("overlay-{name}"));
         let mut store = Store::open(&dir.join("t.db")).unwrap();
         index(&mut store, "class Widget\nend\n");
         let edit = "class Widget\n  def fresh\n  end\nend\n";

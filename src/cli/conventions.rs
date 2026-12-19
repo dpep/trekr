@@ -729,8 +729,7 @@ mod tests {
 
     #[test]
     fn a_computed_send_to_self_is_found_by_any_send() {
-        let dir = std::env::temp_dir().join(format!("trekr-sends-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testing::Scratch::new("sends");
         for (source, line) in [
             (
                 "def a

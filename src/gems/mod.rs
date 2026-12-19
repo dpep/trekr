@@ -1067,11 +1067,8 @@ BUNDLED WITH
     }
 
     /// A scratch directory for one test, emptied first.
-    fn scratch(label: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("trekr-{label}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(label: &str) -> crate::testing::Scratch {
+        crate::testing::Scratch::new(label)
     }
 
     fn gem(name: &str, source: Source) -> Gem {
@@ -1194,7 +1191,7 @@ BUNDLED WITH
     fn a_lone_git_gem_owns_a_gemspec_named_otherwise() {
         let dir = scratch("git-sole");
         std::fs::write(dir.join("other.gemspec"), "").unwrap();
-        assert_eq!(gemspec_dir(&dir, "widget", true), Some(dir.clone()));
+        assert_eq!(gemspec_dir(&dir, "widget", true), Some(dir.to_path_buf()));
         assert_eq!(gemspec_dir(&dir, "widget", false), None);
         let _ = std::fs::remove_dir_all(&dir);
     }

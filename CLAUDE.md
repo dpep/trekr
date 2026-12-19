@@ -135,6 +135,9 @@ brew unlink trekr   # …verify…   then:   brew link trekr
   are its instances.
 - Fixture repos under `tests/fixtures/`, generic names (`Widget`, `HandlerA`) —
   public repo, nothing employer-identifying.
+- **A unit test's directory is `testing::Scratch`**: removed when the test
+  passes, kept and named when it fails, as `tests/support` keeps the e2e
+  suites'.
 - Verify through `cargo test`, not hand-run binaries; e2e drives the built binary
   with an isolated DB env var and a temp repo.
 - Bench corpora (large, real): `~/code/lib/ruby/rails`, `~/code/lib/ruby/discourse`,

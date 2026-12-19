@@ -1666,8 +1666,7 @@ mod tests {
     /// (DEC-332).
     #[test]
     fn a_file_opened_during_the_bulk_write_goes_to_an_early_store_only() {
-        let dir = std::env::temp_dir().join(format!("trekr-early-writer-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::testing::Scratch::new("early-writer");
         std::fs::create_dir_all(dir.join("repo/lib")).unwrap();
         // Canonical, as an index's root is: hints are read against it.
         let repo = std::fs::canonicalize(dir.join("repo")).unwrap();
@@ -1727,15 +1726,13 @@ mod tests {
             writer.join().unwrap();
         });
         assert!(!early.exists(), "removed once the bulk write is in");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A file opened after a first part read it as another's neighbour still
     /// brings its own neighbours forward (DEC-322).
     #[test]
     fn a_file_read_as_a_neighbour_still_brings_its_own_when_opened() {
-        let dir = std::env::temp_dir().join(format!("trekr-wanted-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::testing::Scratch::new("wanted");
         std::fs::create_dir_all(dir.join("lib")).unwrap();
         // Canonical, as an index's root is: hints are read against it.
         let repo = std::fs::canonicalize(&dir).unwrap();
@@ -1752,7 +1749,6 @@ mod tests {
         let (asked, part) = wanted(&repo, &files, &hints, &written);
         assert_eq!(asked.len(), 1);
         assert_eq!(part.keys().collect::<Vec<_>>(), ["lib/kit.rb"]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

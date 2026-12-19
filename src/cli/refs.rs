@@ -578,8 +578,7 @@ mod tests {
     #[test]
     fn workers_sharing_a_tree_tier_as_one_thread_does() {
         use crate::resolve::refs;
-        let dir = std::env::temp_dir().join(format!("trekr-shared-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::testing::Scratch::new("shared");
         let repo = dir.join("repo");
         let mut sources = vec![(
             "lib/widget.rb".to_string(),
@@ -640,6 +639,5 @@ mod tests {
         for keep in [false, true] {
             assert_eq!(answer(8, keep), alone, "keeping facts: {keep}");
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

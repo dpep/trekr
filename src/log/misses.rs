@@ -54,8 +54,7 @@ mod tests {
 
     #[test]
     fn reads_only_miss_events_since_a_time() {
-        let dir = std::env::temp_dir().join(format!("trekr-miss-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
+        let dir = crate::testing::Scratch::new("miss");
         let log = dir.join("lsp.log");
         let line = |ts: &str, event: &str| {
             format!(
@@ -73,6 +72,5 @@ mod tests {
         assert_eq!(misses.len(), 1);
         assert_eq!(misses[0].ts, "2026-01-03T00:00:00.000Z");
         assert!(read(&dir.join("absent.log"), None).unwrap().is_empty());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

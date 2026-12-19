@@ -659,8 +659,7 @@ mod tests {
 
     #[test]
     fn a_repeated_call_is_one_row_with_a_count() {
-        let dir = std::env::temp_dir().join(format!("trekr-usage-unit-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::testing::Scratch::new("usage-unit");
         let path = dir.join("u.db");
         let mut conn = open(&path).unwrap();
         write(&mut conn, &tally("refs", Outcome::Hit), "1.0.0").unwrap();
@@ -670,13 +669,11 @@ mod tests {
         assert_eq!(rows.len(), 2, "one row per distinct outcome");
         assert_eq!(rows[0].count, 2, "most counted first within a day");
         assert_eq!(rows[0].latency, "<100ms");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn prunes_rows_past_retention_on_write() {
-        let dir = std::env::temp_dir().join(format!("trekr-usage-prune-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::testing::Scratch::new("usage-prune");
         let path = dir.join("u.db");
         let mut conn = open(&path).unwrap();
         conn.execute(
@@ -689,13 +686,11 @@ mod tests {
             .query_row("SELECT SUM(count) FROM usage_daily", [], |r| r.get(0))
             .unwrap();
         assert_eq!(total, 1, "the 200-day-old row is gone");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn each_version_counts_apart() {
-        let dir = std::env::temp_dir().join(format!("trekr-usage-ver-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::testing::Scratch::new("usage-ver");
         let path = dir.join("u.db");
         let mut conn = open(&path).unwrap();
         write(&mut conn, &tally("refs", Outcome::Hit), "1.0.0").unwrap();
@@ -707,14 +702,11 @@ mod tests {
             .collect();
         versions.sort();
         assert_eq!(versions, ["1.0.0", "1.1.0"]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_table_from_before_versions_keeps_its_rows_unversioned() {
-        let dir = std::env::temp_dir().join(format!("trekr-usage-mig-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testing::Scratch::new("usage-mig");
         let path = dir.join("u.db");
         // The schema as 0.10.2 wrote it.
         Connection::open(&path)
@@ -758,7 +750,6 @@ mod tests {
         write(&mut conn, &tally("refs", Outcome::Hit), "1.0.0").unwrap();
         let rows = read(&path, None).unwrap();
         assert_eq!(rows.len(), 2, "a versioned count is a row of its own");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -800,9 +791,7 @@ mod tests {
     /// and key are untouched, and what answered lives beside them.
     #[test]
     fn an_older_trekr_keeps_counting_after_this_one_wrote_the_file() {
-        let dir = std::env::temp_dir().join(format!("trekr-usage-old-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testing::Scratch::new("usage-old");
         let path = dir.join("u.db");
         // 0.12.0's schema and upsert, verbatim.
         let old_schema = "CREATE TABLE IF NOT EXISTS usage_daily (
@@ -849,7 +838,6 @@ mod tests {
             rows.contains(&("0.12.0".into(), String::new(), String::new(), 2)),
             "both old counts, nothing answered: {rows:?}"
         );
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The kinds are a closed vocabulary: every `resolved_via` the testbed

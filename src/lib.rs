@@ -19,6 +19,8 @@ pub(crate) mod schema;
 pub(crate) mod serve;
 pub(crate) mod stack;
 pub(crate) mod store;
+#[cfg(test)]
+pub(crate) mod testing;
 pub(crate) mod tree;
 pub(crate) mod usage;
 

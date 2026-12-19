@@ -284,8 +284,7 @@ mod tests {
     /// before it read the tree, not an error.
     #[test]
     fn a_tree_that_cannot_be_built_answers_null() {
-        let dir = std::env::temp_dir().join(format!("trekr-highlight-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testing::Scratch::new("highlight");
         std::fs::write(
             dir.join("app.rb"),
             "class A\n  def go\n    go\n  end\nend\n",

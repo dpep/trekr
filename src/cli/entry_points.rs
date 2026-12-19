@@ -571,8 +571,7 @@ mod tests {
 
     #[test]
     fn a_symlinked_root_gemspec_makes_a_library() {
-        let root = std::env::temp_dir().join(format!("trekr-gemspec-link-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = crate::testing::Scratch::new("gemspec-link");
         std::fs::create_dir_all(root.join("lib")).unwrap();
         std::fs::create_dir_all(root.join("app")).unwrap();
         std::fs::write(root.join("real.gemspec.in"), "").unwrap();
@@ -590,9 +589,7 @@ mod tests {
     #[test]
     fn a_file_asked_for_by_several_workers_is_read_once() {
         use rayon::prelude::*;
-        let dir = std::env::temp_dir().join(format!("trekr-lines-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testing::Scratch::new("lines");
         let paths: Vec<String> = (0..200)
             .map(|i| {
                 let path = dir.join(format!("f{i}.rb"));

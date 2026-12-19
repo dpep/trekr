@@ -1187,8 +1187,7 @@ end
 
     #[test]
     fn a_file_is_compiled_when_it_loads_an_extension_or_lives_under_one() {
-        let root = std::env::temp_dir().join(format!("trekr-compiled-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = crate::testing::Scratch::new("compiled");
         let arch = root.join("arm64-darwin");
         std::fs::create_dir_all(arch.join("widget")).unwrap();
         std::fs::create_dir_all(arch.join("gadget.bundle.dSYM")).unwrap();
@@ -1223,13 +1222,11 @@ end
                 ),
             ]
         );
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn the_highest_rbs_with_signatures_to_read_is_picked() {
-        let root = std::env::temp_dir().join(format!("trekr-rbs-pick-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = crate::testing::Scratch::new("rbs-pick");
         let (bundled, installed) = (root.join("bundled"), root.join("installed"));
         for (dir, gem) in [
             (&bundled, "rbs-3.8.0"),
@@ -1249,13 +1246,11 @@ end
         assert_eq!(picked.version, "3.10.1");
         assert_eq!(picked.dir, installed.join("rbs-3.10.1"));
         assert_eq!(rbs_in(&[root.join("none")]), None);
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn the_rbs_installed_with_the_ruby_is_its_own_not_a_later_higher_one() {
-        let root = std::env::temp_dir().join(format!("trekr-rbs-bundled-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = crate::testing::Scratch::new("rbs-bundled");
         let lib = root.join("lib/ruby");
         let stdlib = lib.join("9.8.0");
         let gems = lib.join("gems/9.8.0");
@@ -1325,7 +1320,6 @@ end
         std::fs::remove_file(gems.join("specifications/rbs-3.8.0.gemspec")).unwrap();
         std::fs::remove_file(gems.join("cache/rbs-3.8.0.gem")).unwrap();
         assert_eq!(picked(), ("4.2.0".to_string(), Chosen::Installed));
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

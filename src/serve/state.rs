@@ -1060,8 +1060,7 @@ mod tests {
 
     #[test]
     fn opening_an_unchanged_file_keeps_every_stamp() {
-        let dir = std::env::temp_dir().join(format!("trekr-stamp-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testing::Scratch::new("stamp");
         let root = dir.canonicalize().unwrap();
         let file = root.join("w.rb");
         let source = b"class Widget\nend\n";
@@ -1086,13 +1085,11 @@ mod tests {
         std::fs::write(&file, "class Widget\n  def go; end\nend\n").unwrap();
         indexer.refresh(&mut session, &file, ASIDE);
         assert!(!session.stamps.contains_key(&root), "bytes it had not");
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn past_the_disk_cache_the_read_asked_for_longest_ago_goes() {
-        let dir = std::env::temp_dir().join(format!("trekr-disk-cache-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testing::Scratch::new("disk-cache");
         let root = dir.canonicalize().unwrap();
         let files: Vec<PathBuf> = (0..=DISK_CACHE)
             .map(|i| {
@@ -1114,7 +1111,6 @@ mod tests {
             !session.open.contains_key(&files[1]),
             "asked for longest ago"
         );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
