@@ -42,6 +42,13 @@ side of a spawned `--index` (its hints and its lowered priority), and
 `lib.rs` hands `--lsp` from the CLI to the server, so neither front imports
 the other and no layer imports a front; `tests/layers.rs` fails on a leak.
 
+**Memory.** The `trekr` binary allocates with jemalloc (`src/main.rs`):
+freed pages go back to the OS at once and four arenas serve every thread
+(DEC-924), and SQLite's allocations are handed to it too, thread caches on
+(DEC-940). Prism allocates each parse from its own arena on the system
+allocator (DEC-941). The library and its unit tests keep the system
+allocator; e2e tests drive the binary.
+
 ### `scan/` — the only module that knows a path exists
 
 `git ls-files -s` yields path→OID for every tracked file in ~100 ms at 100k
@@ -83,7 +90,13 @@ the gem whose `lib/` holds it. It only orders a first index (DEC-322).
 
 Prism (`ruby-prism`, vendored C, no Ruby toolchain) via the `Visit` trait, with a
 lexical scope stack on the visitor: push a frame, call the free `visit_*`
-function to descend, pop. Semantics are lifted from Shopify's Rubydex (MIT) —
+function to descend, pop. **Every parse goes through `prism::parse`, at Ruby
+4.0's syntax** (DEC-941): a fact is a function of the bytes alone, so the
+syntax cannot follow the newest Prism knows or the checkout's Ruby.
+`clippy.toml` refuses `ruby_prism::parse` and `parse_with_options`, and
+`ruby-prism` and `ruby-prism-sys` are pinned exactly, so the syntax, and the
+C code `prism.rs`'s shared options rely on, move only by decision — one
+that bumps the store. Semantics are lifted from Shopify's Rubydex (MIT) —
 `docs/ruby-behaviors.md` is the conformance spec — but the crate is not a
 dependency (PLAN §8).
 
@@ -405,10 +418,17 @@ edges. `tree/placed.rs`'s tests pin that: across scripted and seeded random
 edits, no two states under one stamp place differently, and a tree that maps
 the files places as one that places afresh.
 
-**A kept file is written only through `files::Beside` or
-`files::publish(&Witness, …)`**, whose one writer checks the witness before
-each write (DEC-942): a file is kept only while no other connection has
-committed since its key was read.
+**Every kept file answers to the state its key was read from** (DEC-942).
+A key is read on one connection and the facts behind a file on others, so a
+build takes a `files::Witness` — a connection of its own and the data
+version it saw — before any key is read, and a file is kept only while no
+other connection has committed since. Two rules hold that, and a new kind of
+kept file keeps both:
+
+- **written only through `files::Beside` or `files::publish(&Witness, …)`**,
+  whose one writer checks the witness before each write;
+- **read only through `Loader::with`**, which taints the witness when a read
+  fails, so what was built from it answers that query and is kept for none.
 
 ### `resolve/` — which method does this call site run?
 

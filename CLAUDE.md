@@ -122,6 +122,12 @@ brew unlink trekr   # …verify…   then:   brew link trekr
   moved. Same regeneration as the JSON shapes.
 - **Every golden at once:** `UPDATE_GOLDEN=1 cargo test --lib --test testbed`
   (after the store bump, when one is due), then read the diff.
+- **A fast path that narrows, caches or keeps an analysis lands with an
+  oracle test that it equals the slow path.** DEC-942's kept placements
+  (`tree/placed.rs`: kept, mapped and fresh agree under random edits),
+  DEC-922's holders (`extenders_match_each_class_sides_lookup_chain`) and
+  DEC-945's narrowed def scopes (`a_def_alone_reaches_what_the_whole_file_does`)
+  are its instances.
 - Fixture repos under `tests/fixtures/`, generic names (`Widget`, `HandlerA`) —
   public repo, nothing employer-identifying.
 - Verify through `cargo test`, not hand-run binaries; e2e drives the built binary

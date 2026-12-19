@@ -8,8 +8,15 @@
 //! arranges — and moves to a new one when the checkout's key moves, as the
 //! LSP already did for its trees.
 //!
-//! A file derived from a snapshot — who holds each module (DEC-922) — is
-//! named from the snapshot's key, so it lives and is collected with it.
+//! A file derived from a snapshot (`Derived`) — who holds each module
+//! (DEC-922), where macro mixins and markers land (DEC-942) — is named from
+//! the snapshot's key, so it lives and is collected with it. Every key holds
+//! the code's digest (`SOURCES`), through the snapshot's.
+//!
+//! Every file is kept only while a `Witness` taken before its key was read
+//! still holds: no other connection has committed since, and no read behind
+//! it failed. `write`, the one writer, checks it; `Beside` and `publish` go
+//! through it.
 
 use super::frame::{Bytes, Invalid, Key};
 use super::snapshot::{self, Snapshot};
