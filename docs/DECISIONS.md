@@ -20955,7 +20955,10 @@ place markers on demand: a read held that long pins the WAL against every
 checkpoint. Chosen over re-reading the stamp before writing because the
 stamp is a `surface_keys` scan per root and a version is one pragma; it can
 refuse a file whose state came back to the stamp's, which costs one
-rebuild. `prepare` (`--index`'s snapshot) takes the same witness.
+rebuild. `prepare` (`--index`'s snapshot) takes the same witness. A
+loader read that fails — reading markers, a macro's callers, methods by
+name each answer empty on error — tells the witness too, and nothing more
+is kept for that tree.
 
 **Where the time went** (rails `--def` on `callbacks.rb:479`, a module's
 self call nothing defines, release, in-process timers): 66 ms, of which
@@ -21009,4 +21012,5 @@ rebuilds.
 
 Tests: `a_placement_moves_only_with_the_stamp`,
 `random_edits_place_by_the_stamp`, `a_tree_read_across_a_commit_keeps_nothing`,
-`markers_placed_across_a_commit_are_not_kept` (src/tree/placed.rs).
+`markers_placed_across_a_commit_are_not_kept`,
+`markers_placed_from_a_failed_read_are_not_kept` (src/tree/placed.rs).

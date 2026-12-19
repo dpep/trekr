@@ -641,6 +641,9 @@ thread_local! {
     /// ancestors (DEC-200). Per thread because a frame is one call's: the
     /// tree never hands work to another thread while one is open.
     static LINEARIZING: RefCell<Vec<Frame>> = const { RefCell::new(Vec::new()) };
+    /// A test's loader reads all fail on this thread.
+    #[cfg(test)]
+    static FAILING_READS: Cell<bool> = const { Cell::new(false) };
     /// What a test does once this thread's tree build has read its keys,
     /// before it reads what they key.
     #[cfg(test)]
@@ -1301,7 +1304,7 @@ impl Tree {
                 rows.extend(table_names);
                 tree.defs
                     .set("table_name".to_string(), Arc::new(tree.defs_of(rows)));
-                tree.loader = Some(Loader::new(own, roots.clone()));
+                tree.loader = Some(Loader::new(own, roots.clone(), witness));
                 phases.mark("core-and-table-names");
             }
             // An in-memory store cannot be reopened, so there is nothing to
@@ -5668,6 +5671,8 @@ pub(crate) const DSL_RBI: &str = "sorbet/rbi/dsl/";
 /// would make every load wait on every other.
 struct Loader {
     idle: Mutex<Vec<Store>>,
+    /// Told of a read that failed, so nothing built from it is kept.
+    witness: Option<Arc<files::Witness>>,
     /// Where another connection opens.
     path: Option<std::path::PathBuf>,
     /// What the first answers through, which another must too (DEC-035).
@@ -5676,8 +5681,9 @@ struct Loader {
 }
 
 impl Loader {
-    fn new(store: Store, roots: Roots) -> Loader {
+    fn new(store: Store, roots: Roots, witness: Option<Arc<files::Witness>>) -> Loader {
         Loader {
+            witness,
             path: store.path().map(std::path::Path::to_path_buf),
             overlays: store.overlays(),
             idle: Mutex::new(vec![store]),
@@ -5695,11 +5701,25 @@ impl Loader {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .pop()
         };
+        let failed = || {
+            if let Some(witness) = &self.witness {
+                witness.failed();
+            }
+        };
         let store = match idle(&self.idle) {
             Some(store) => store,
-            None => self.open()?,
+            None => self.open().inspect_err(|_| failed())?,
         };
+        #[cfg(test)]
+        if FAILING_READS.get() {
+            self.idle.lock().unwrap().push(store);
+            failed();
+            anyhow::bail!("a read failing for a test");
+        }
         let done = work(&store, &self.roots);
+        if done.is_err() {
+            failed();
+        }
         self.idle
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

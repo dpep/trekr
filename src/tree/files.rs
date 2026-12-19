@@ -18,6 +18,7 @@ use sha1::{Digest, Sha1};
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 const SUFFIX: &str = ".tree";
@@ -222,6 +223,7 @@ pub(super) fn publish(
 pub(super) struct Witness {
     conn: Mutex<Store>,
     version: i64,
+    failed: AtomicBool,
 }
 
 impl Witness {
@@ -235,13 +237,20 @@ impl Witness {
         Ok(Some(Arc::new(Witness {
             conn: Mutex::new(conn),
             version,
+            failed: AtomicBool::new(false),
         })))
+    }
+
+    /// A read behind a file went wrong: what was built from it may answer
+    /// this query, and is kept for no other.
+    pub(super) fn failed(&self) {
+        self.failed.store(true, Ordering::Relaxed);
     }
 
     /// Whether every read since the key answers to it.
     pub(super) fn holds(&self) -> bool {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        conn.data_version().ok() == Some(self.version)
+        !self.failed.load(Ordering::Relaxed) && conn.data_version().ok() == Some(self.version)
     }
 }
 

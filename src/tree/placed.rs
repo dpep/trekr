@@ -657,6 +657,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// Markers placed from a read that failed answer that query and are
+    /// kept for none.
+    #[test]
+    fn markers_placed_from_a_failed_read_are_not_kept() {
+        let (dir, mut store) = store("failed");
+        index(&mut store, &item(true));
+        let tree = Tree::build(&store, ROOT).unwrap();
+        super::super::FAILING_READS.set(true);
+        let failed = placements(&tree);
+        super::super::FAILING_READS.set(false);
+        assert!(!failed.contains("marker"), "{failed}");
+        let next = Tree::build(&store, ROOT).unwrap();
+        assert!(next.kept_markers().is_none());
+        assert!(placements(&next).contains("by owner Item"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// A seeded xorshift: the same seed edits the same lines.
     struct Rng(u64);
 
