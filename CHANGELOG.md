@@ -31,6 +31,11 @@
   `"name"` stands as a whole token; a generated name (`item_ids`,
   `bronze?`) has no characters of its own. `define_method(:x)` is `x` at
   its symbol and `define_method` at the keyword.
+- **A tree built while another trekr's index commits keeps no snapshot**:
+  its namespace could be read from the newer state and kept under the
+  older state's key, so the next query of that state mapped the newer one.
+  It is still the building query's answer, and kept for none.
+
 - **A query that loses the checkout to another trekr's index says it is
   waiting for that index**, where it said it was indexing the checkout
   itself, after an upgrade or for the first time.

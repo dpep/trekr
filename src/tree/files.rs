@@ -18,6 +18,7 @@ use sha1::{Digest, Sha1};
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 const SUFFIX: &str = ".tree";
 const TEMP: &str = ".tmp";
@@ -194,21 +195,6 @@ fn map(path: &Path) -> Result<Bytes, Miss> {
     Ok(Bytes::Mapped(map))
 }
 
-/// Write a snapshot under its final name, retire the checkout's older ones,
-/// and hand back the result mapped.
-///
-/// Best effort: a snapshot that cannot be written (a read-only directory, a
-/// full disk) or mapped once written is still a correct tree, held on the
-/// heap instead.
-pub(super) fn save(dir: &Path, root: &str, key: &Key, slot: Slot, bytes: Vec<u8>) -> Snapshot {
-    if let Some(path) = publish(dir, root, key, slot, &bytes)
-        && let Ok(mapped) = open(&path, key)
-    {
-        return mapped;
-    }
-    Snapshot::parse(Bytes::Owned(bytes), key).expect("a namespace just encoded parses")
-}
-
 /// Write a snapshot under its final name and retire the checkout's older
 /// ones; its path, or `None` when it could not be written.
 pub(super) fn publish(
@@ -226,25 +212,84 @@ pub(super) fn publish(
     Some(path)
 }
 
+/// Whether what was read since a key was read answers to that key
+/// (DEC-942). A key is read on one connection and the facts behind a file on
+/// others, each in its own autocommit read, so an index committing in between
+/// would have a file hold one state under another's key. The witness is a
+/// connection of its own and the data version it saw before the key was
+/// read: while that has not moved, no other connection has committed, and
+/// every read since saw the state the key was read from.
+pub(super) struct Witness {
+    conn: Mutex<Store>,
+    version: i64,
+}
+
+impl Witness {
+    /// Taken before any key is read. `None` for an in-memory store, which
+    /// keeps no file.
+    pub(super) fn of(store: &Store) -> anyhow::Result<Option<Arc<Witness>>> {
+        let Some(conn) = store.reopen()? else {
+            return Ok(None);
+        };
+        let version = conn.data_version()?;
+        Ok(Some(Arc::new(Witness {
+            conn: Mutex::new(conn),
+            version,
+        })))
+    }
+
+    /// Whether every read since the key answers to it.
+    pub(super) fn holds(&self) -> bool {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        conn.data_version().ok() == Some(self.version)
+    }
+}
+
 /// Where the files derived from one tree's snapshot live: beside it, each
-/// named `<checkout>-<snapshot key>.<its own key>.<what>`.
+/// named `<checkout>-<snapshot key>.<its own key>.<what>`. Every file is
+/// written only while the witness holds.
 pub(super) struct Beside {
     dir: PathBuf,
     root: String,
     slot: Slot,
     tree: Key,
     stamp: Key,
+    witness: Arc<Witness>,
 }
 
 impl Beside {
-    pub(super) fn new(dir: PathBuf, root: &str, slot: Slot, tree: Key, stamp: Key) -> Beside {
+    pub(super) fn new(
+        dir: PathBuf,
+        root: &str,
+        slot: Slot,
+        (tree, stamp): (Key, Key),
+        witness: Arc<Witness>,
+    ) -> Beside {
         Beside {
             dir,
             root: root.to_string(),
             slot,
             tree,
             stamp,
+            witness,
         }
+    }
+
+    /// Write the snapshot under its final name, retire the checkout's older
+    /// ones, and hand it back mapped.
+    ///
+    /// Best effort: a snapshot that cannot be written (a read-only
+    /// directory, a full disk, a store that moved while it was read) or
+    /// mapped once written is still this query's tree, held on the heap.
+    pub(super) fn save(&self, bytes: Vec<u8>) -> Snapshot {
+        let key = &self.tree;
+        if self.witness.holds()
+            && let Some(path) = publish(&self.dir, &self.root, key, self.slot, &bytes)
+            && let Ok(mapped) = open(&path, key)
+        {
+            return mapped;
+        }
+        Snapshot::parse(Bytes::Owned(bytes), key).expect("a namespace just encoded parses")
     }
 
     /// The snapshot's key.
@@ -299,7 +344,7 @@ impl Beside {
     /// then each keep their own. Whether it was written.
     pub(super) fn keep(&self, what: &str, key: &Key, bytes: &[u8]) -> bool {
         let name = self.name(what, key);
-        if write(&self.dir, &self.dir.join(&name), bytes).is_err() {
+        if !self.witness.holds() || write(&self.dir, &self.dir.join(&name), bytes).is_err() {
             return false;
         }
         let kind = format!(".{what}");
@@ -793,7 +838,7 @@ mod tests {
         if std::env::var("TREKR_TEST_SNAPSHOT_REWRITE").is_ok() {
             let key = key(&store, &Roots::of(vec![ROOT.to_string()])).unwrap();
             let bytes = std::fs::read(current(&store)).unwrap();
-            save(&dir(&store).unwrap(), ROOT, &key, Slot::Indexed, bytes);
+            publish(&dir(&store).unwrap(), ROOT, &key, Slot::Indexed, &bytes);
         } else {
             Tree::build(&store, ROOT).unwrap();
         }

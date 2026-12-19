@@ -641,6 +641,10 @@ thread_local! {
     /// ancestors (DEC-200). Per thread because a frame is one call's: the
     /// tree never hands work to another thread while one is open.
     static LINEARIZING: RefCell<Vec<Frame>> = const { RefCell::new(Vec::new()) };
+    /// What a test does once this thread's tree build has read its keys,
+    /// before it reads what they key.
+    #[cfg(test)]
+    static AFTER_KEY: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
     /// The tree whose `place_dynamic` or `made_for` is running on this
     /// thread, whose own lookups must not wait on it; 0 for none.
     static PLACING: Cell<u64> = const { Cell::new(0) };
@@ -1186,6 +1190,12 @@ fn not_yet_defined(class: &str, superclass: &str, outer: &[String]) -> Vec<Strin
 impl Tree {
     /// Assemble a checkout's namespace from its blob facts.
     pub(crate) fn build(store: &Store, root: &str) -> anyhow::Result<Tree> {
+        // Before anything a key is read from: what every file kept for this
+        // tree must still answer to (DEC-942).
+        let witness = match files::dir(store) {
+            Some(_) => files::Witness::of(store)?,
+            None => None,
+        };
         // Gems sit before the checkout so a gem may reopen core and the
         // checkout may reopen a gem — which is what Rails actually does. The
         // ordering is carried by `checkout.id`, which rises with insert order,
@@ -1213,13 +1223,17 @@ impl Tree {
             false => files::Slot::Indexed,
         };
         let mut beside = None;
-        let snapshot = match files::dir(store) {
-            Some(dir) => {
+        let snapshot = match files::dir(store).zip(witness.clone()) {
+            Some((dir, witness)) => {
                 let key = files::key(store, &roots)?;
                 let stamp = files::stamped(store, &roots, &key)?;
-                beside = Some(files::Beside::new(dir.clone(), root, slot, key, stamp));
+                #[cfg(test)]
+                if let Some(meanwhile) = AFTER_KEY.take() {
+                    meanwhile();
+                }
+                let kept = files::Beside::new(dir.clone(), root, slot, (key, stamp), witness);
                 let path = dir.join(files::name(root, &key, slot));
-                match phases.time("snapshot-load", || files::open(&path, &key)) {
+                let snapshot = match phases.time("snapshot-load", || files::open(&path, &key)) {
                     Ok(snapshot) => snapshot,
                     Err(miss) => {
                         phases.snapshot = miss.to_string();
@@ -1232,11 +1246,13 @@ impl Tree {
                         // Freeing a namespace's worth of strings is a third
                         // of a second at 30×; nothing here waits for it.
                         crate::stack::spawn(move || drop(names));
-                        let snapshot = files::save(&dir, root, &key, slot, bytes);
+                        let snapshot = kept.save(bytes);
                         phases.mark("snapshot-write");
                         snapshot
                     }
-                }
+                };
+                beside = Some(kept);
+                snapshot
             }
             // An in-memory store has nowhere to keep one.
             None => freeze(&Tree::namespace(
@@ -1439,6 +1455,9 @@ impl Tree {
         let Some(dir) = files::dir(store) else {
             return Ok(false);
         };
+        let Some(witness) = files::Witness::of(store)? else {
+            return Ok(false);
+        };
         let roots = roots(store, root)?;
         let key = files::key(store, &roots)?;
         if dir
@@ -1454,7 +1473,9 @@ impl Tree {
         // The process ends soon after; freeing the namespace string by string
         // buys nothing (DEC-054).
         std::mem::forget(names);
-        files::publish(&dir, root, &key, files::Slot::Indexed, &bytes);
+        if witness.holds() {
+            files::publish(&dir, root, &key, files::Slot::Indexed, &bytes);
+        }
         Ok(true)
     }
 

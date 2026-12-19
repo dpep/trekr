@@ -20941,6 +20941,22 @@ placed markers as `placed-built`, not one that placed mixins: every first
 tree under a stamp does that, so the flag would mark nearly every query
 after an index. `--profile` prints `mixins: built` or `markers: built`.
 
+**A kept file answers to its key, or is not kept.** The stamp is read on
+the build's connection and what a file holds on others, each an autocommit
+read, so an index committing in between had a file hold the new state under
+the old state's key — the snapshot too, since its key and its namespace are
+separate reads. A tree takes a witness before it reads any key: a
+connection of its own and its `PRAGMA data_version`, which moves only when
+another connection commits. Every file — snapshot, holders, mixins, markers
+— is written only if it has not moved; otherwise the tree still answers
+from what it built, and keeps nothing. Chosen over one read transaction
+across the build because the language server's trees live for minutes and
+place markers on demand: a read held that long pins the WAL against every
+checkpoint. Chosen over re-reading the stamp before writing because the
+stamp is a `surface_keys` scan per root and a version is one pragma; it can
+refuse a file whose state came back to the stamp's, which costs one
+rebuild. `prepare` (`--index`'s snapshot) takes the same witness.
+
 **Where the time went** (rails `--def` on `callbacks.rb:479`, a module's
 self call nothing defines, release, in-process timers): 66 ms, of which
 macro-mixin placement 12 ms (9 macro rows, 396 body calls; 2 ms of SQL, the
@@ -20992,4 +21008,5 @@ look), or writing a file per stamp shows up in the language server's
 rebuilds.
 
 Tests: `a_placement_moves_only_with_the_stamp`,
-`random_edits_place_by_the_stamp` (src/tree/placed.rs).
+`random_edits_place_by_the_stamp`, `a_tree_read_across_a_commit_keeps_nothing`,
+`markers_placed_across_a_commit_are_not_kept` (src/tree/placed.rs).

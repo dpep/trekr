@@ -584,6 +584,79 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    const TRACKED: &str = "module Macros\n  def acts_as_tracked\n    include Tracked\n  end\n\n  def add_reader(name)\n    define_method(name) { }\n  end\nend\n\nmodule Tracked\nend\n\nclass Record\n  extend Macros\nend\n";
+
+    /// The two states the tests below move between: `Item` calling no
+    /// macro, and calling both.
+    fn item(calls: bool) -> Files {
+        let body = match calls {
+            true => "class Item < Record\n  acts_as_tracked\n  add_reader :color\nend\n",
+            false => "class Item < Record\nend\n",
+        };
+        files(&[("macros.rb", TRACKED), ("item.rb", body)])
+    }
+
+    /// What a tree placed afresh over the store as it is now.
+    fn fresh(store: &Store) -> String {
+        let trees = super::super::files::dir(store).unwrap();
+        for entry in std::fs::read_dir(&trees).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if [".mixins", ".markers", ".tree"]
+                .iter()
+                .any(|kind| name.ends_with(kind))
+            {
+                std::fs::remove_file(entry.path()).unwrap();
+            }
+        }
+        placements(&Tree::build(store, ROOT).unwrap())
+    }
+
+    /// An index that commits another state once a tree build has read its
+    /// keys leaves nothing under them: neither the snapshot nor the mixins
+    /// placed from the new state.
+    #[test]
+    fn a_tree_read_across_a_commit_keeps_nothing() {
+        let (dir, mut store) = store("across-build");
+        index(&mut store, &item(false));
+        let db = store.path().unwrap().to_path_buf();
+        super::super::AFTER_KEY.set(Some(Box::new(move || {
+            let mut other = Store::open(&db).unwrap();
+            let mut now = item(true);
+            now.push(("gadget.rb".to_string(), "class Gadget\nend\n".to_string()));
+            index(&mut other, &now);
+        })));
+        let across = Tree::build(&store, ROOT).unwrap();
+        assert!(across.is_known("Gadget"), "read the committed state");
+        assert!(placements(&across).contains("mixin Item"));
+        index(&mut store, &item(false));
+        let back = Tree::build(&store, ROOT).unwrap();
+        assert!(
+            !back.is_known("Gadget"),
+            "no snapshot kept under the first key"
+        );
+        assert_eq!(placements(&back), fresh(&store), "no mixins kept under it");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Markers placed after an index commits another state are not kept
+    /// under the tree's stamp.
+    #[test]
+    fn markers_placed_across_a_commit_are_not_kept() {
+        let (dir, mut store) = store("across-markers");
+        index(&mut store, &item(false));
+        let tree = Tree::build(&store, ROOT).unwrap();
+        index(&mut store, &item(true));
+        assert!(
+            placements(&tree).contains("by owner Item"),
+            "placed from the new state"
+        );
+        index(&mut store, &item(false));
+        let back = Tree::build(&store, ROOT).unwrap();
+        assert!(back.kept_markers().is_none());
+        assert_eq!(placements(&back), fresh(&store));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// A seeded xorshift: the same seed edits the same lines.
     struct Rng(u64);
 
