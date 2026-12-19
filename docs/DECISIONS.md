@@ -20756,3 +20756,47 @@ shows the cold-index peak growing past what the instructions buy.
 
 Test: `a_no_block_parameter_is_no_block_parameter` (src/extract/mod.rs);
 testbed 1227.
+
+## DEC-945 — A local read in a `def` is analyzed over that `def` alone
+
+**Decided.** The extractor records each literal `def` of the file's own text
+(not one a string of code spells) as a `DefScope`: its bytes, where they
+start, where its name opens the scope, and where it ends. `Facts::reaching`
+answers a read inside one from a flow analysis (`vars::analyze_clean`) of
+the innermost such `def`'s bytes alone, mapped back to the file's
+positions, and caches it per `def`. A read outside every `def`, a `def`
+whose bytes do not parse cleanly alone, and any file with syntax errors
+analyze the whole file, as before. Never stored; no store bump.
+
+**Why it is exact.** A `def` is a scope no local crosses in either
+direction, so the writes a read in it can see are all in it. The scope opens
+at the name, not the keyword: the receiver of `def io.x` is read in the
+scope around (testbed 797). A heredoc whose body lies past the `def`'s end
+(an endless `def` ending in `<<~X`) puts its reads outside the span, so the
+whole file answers them.
+
+**Measured.** Oracle: every local read inside a `def` answers what the
+whole-file analysis answers — the testbed and fixtures in the gate
+(`a_def_alone_reaches_what_the_whole_file_does`), and, run once, graphql
+(20.0k reads), rails (105k) and discourse (156k). The analysis is
+`--refs`'s receiver typing: samply, 5 runs, load 15–30, trekr CPU in
+`reaching_writes` graphql `--refs Query#context` 32.8 → 18.8 ms, rails
+`--refs Persistence#save` 38.3 → 11.9 ms; graphql's specs read locals in
+`it` blocks, outside any `def`, so 25 of its 80 files still analyze whole.
+`script/resources.py`, interleaved, 3 runs, load 11–15, CLI stdout hashes
+identical on every query:
+
+| | graphql | rails | discourse |
+| --- | --- | --- | --- |
+| `--refs` instructions | −6 / −11 % | −14 % | −4 / −7 % |
+| `--dead`, `--def`, no-op index | ±2 % | ±2 % | ±1 % |
+| LSP session instructions | −7 % | ±1 % | −3 % |
+
+A cold index moved −3 % and an LSP's steady footprint on discourse +8 %
+in that run; neither held: rails cold index 3 interleaved runs each,
+49.4–50.7 G against 49.5–50.7 G instructions and 154–161 against
+149–160 MB; discourse LSP 4 sessions each, steady 60–81 against 60–78 MB.
+
+**Reverses if** Ruby gains a `def` that sees its caller's locals.
+
+Test: `a_def_alone_reaches_what_the_whole_file_does` (src/resolve/mod.rs).

@@ -1923,6 +1923,14 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
             .flatten();
         let loc = node.location();
         let name_start = node.name_loc().start_offset();
+        if self.evals.is_empty() {
+            self.facts.def_scopes.push(crate::core::DefScope {
+                bytes: (loc.start_offset() as u32, loc.end_offset() as u32),
+                from: self.lines.pos(loc.start_offset()),
+                opens: self.lines.pos(name_start),
+                to: self.lines.pos(loc.end_offset()),
+            });
+        }
 
         let mut def = self.def(name.clone(), Kind::Method, name_start, loc.end_offset());
         def.written = self.written(name_start, node.name_loc().end_offset());

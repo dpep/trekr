@@ -2803,14 +2803,34 @@ fn declares_a_bound(via: &str) -> bool {
     matches!(via, "sig" | "sig:step" | "finder" | "local:rescue")
 }
 
-/// Every local read in a source → the writes that may have set it.
-fn reaching_writes(source: &[u8]) -> std::collections::HashMap<Pos, Vec<Pos>> {
-    let vars = crate::extract::vars::analyze(source);
+/// Every local read in a source → the writes that may have set it: a whole
+/// file's, or (`from` where they are written) a `def`'s bytes, which must
+/// parse cleanly alone.
+fn reaching_writes(source: &[u8], from: Option<Pos>) -> Option<crate::core::Flow> {
+    use crate::extract::vars;
+    let vars = match from {
+        None => vars::analyze(source),
+        Some(_) => vars::analyze_clean(source)?,
+    };
     let lines = crate::extract::LineIndex::new(source);
-    let at = |occurrence: &crate::extract::vars::Occurrence| lines.pos(occurrence.span.start);
-    vars.occurrences
+    let at = |occurrence: &vars::Occurrence| {
+        let pos = lines.pos(occurrence.span.start);
+        match from {
+            Some(from) if pos.line == 1 => Pos {
+                line: from.line,
+                col: from.col + pos.col - 1,
+            },
+            Some(from) => Pos {
+                line: from.line + pos.line - 1,
+                ..pos
+            },
+            None => pos,
+        }
+    };
+    let flow = vars
+        .occurrences
         .iter()
-        .filter(|o| o.sigil == crate::extract::vars::Sigil::Local && o.read)
+        .filter(|o| o.sigil == vars::Sigil::Local && o.read)
         .map(|read| {
             let writes = read
                 .reaches
@@ -2819,7 +2839,8 @@ fn reaching_writes(source: &[u8]) -> std::collections::HashMap<Pos, Vec<Pos>> {
                 .collect();
             (at(read), writes)
         })
-        .collect()
+        .collect();
+    Some(flow)
 }
 
 /// A value, and where it is written.
@@ -4574,5 +4595,78 @@ mod receiver_name_ranking_tests {
         );
         assert_eq!(answer.status, Status::Resolved);
         assert_eq!(answer.resolved_via.as_deref(), Some("receiver_name"));
+    }
+}
+
+#[cfg(test)]
+mod def_flow_tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    fn ruby_files(dir: &Path, found: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("readable").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                ruby_files(&path, found);
+            } else if path.extension().is_some_and(|e| e == "rb") {
+                found.push(path);
+            }
+        }
+    }
+
+    /// Asserts every local read answers what the whole file's analysis
+    /// gives it; how many of them were in a `def`.
+    fn agrees(label: &str, source: &[u8]) -> usize {
+        let facts = crate::extract::extract(source);
+        let whole = reaching_writes(source, None).expect("a whole file always answers");
+        let mut narrowed = 0;
+        for (read, writes) in &whole {
+            narrowed += usize::from(
+                facts.parse_errors == 0
+                    && facts
+                        .def_scopes
+                        .iter()
+                        .any(|scope| scope.opens <= *read && *read < scope.to),
+            );
+            assert_eq!(
+                facts.reaching(*read, reaching_writes),
+                Some(writes.as_slice()),
+                "{label}:{}:{}",
+                read.line,
+                read.col
+            );
+        }
+        narrowed
+    }
+
+    /// A read in a `def` sees the writes the whole file's analysis gives it,
+    /// though only the `def`'s bytes were analyzed: every local read in the
+    /// testbed and the fixtures, against the whole-file answer.
+    #[test]
+    fn a_def_alone_reaches_what_the_whole_file_does() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut paths = Vec::new();
+        ruby_files(&root.join("tests/testbed"), &mut paths);
+        ruby_files(&root.join("tests/fixtures"), &mut paths);
+        let narrowed: usize = paths
+            .iter()
+            .map(|path| {
+                let source = crate::scan::read_source(path).expect("readable");
+                agrees(&path.display().to_string(), &source)
+            })
+            .sum();
+        assert!(narrowed > 500, "only {narrowed} reads were in a def");
+    }
+
+    /// The edges of a `def`'s span: a receiver read outside it, a heredoc
+    /// body past an endless `def`'s end, a `def` in a block and in a `def`.
+    #[test]
+    fn a_def_s_edges_reach_what_the_whole_file_does() {
+        let source = "io = Object.new\n\
+                      def io.x(a = io)\n  a.y\nend\n\
+                      def e(v) = <<~X\n  #{v.z}\nX\n\
+                      [1].each do |i|\n  def b(k)\n    k = i if k\n    k.w\n  end\nend\n\
+                      def o(p)\n  def n(q)\n    q.r\n  end\n  p.s\nend\n";
+        assert!(agrees("edges", source.as_bytes()) >= 5);
     }
 }

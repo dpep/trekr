@@ -206,13 +206,22 @@ pub(crate) fn of_file(src: &[u8], strings: &[crate::core::StringCode]) -> Vars {
 }
 
 pub(crate) fn analyze(src: &[u8]) -> Vars {
+    walk(src, &crate::prism::parse(src).node())
+}
+
+/// [`analyze`], for code that must parse without errors: `None` if it does
+/// not.
+pub(crate) fn analyze_clean(src: &[u8]) -> Option<Vars> {
     let parsed = crate::prism::parse(src);
-    let root = parsed.node();
+    (parsed.errors().count() == 0).then(|| walk(src, &parsed.node()))
+}
+
+fn walk(src: &[u8], root: &Node<'_>) -> Vars {
     // Twice: a loop's first pass learns which writes its body holds, so the
     // second can let a read at the top of the body see a write at its bottom
     // from the iteration before.
     let mut first = Walker::new(src, Prior::default());
-    first.visit(&root);
+    first.visit(root);
     let prior = Prior {
         writes: first
             .occurrences
@@ -224,7 +233,7 @@ pub(crate) fn analyze(src: &[u8]) -> Vars {
         loops: first.loops,
     };
     let mut second = Walker::new(src, prior);
-    second.visit(&root);
+    second.visit(root);
     Vars {
         occurrences: second.occurrences,
         owners: second.owners,

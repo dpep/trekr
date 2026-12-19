@@ -50,6 +50,11 @@
   rather than up to 256. On macOS a scripted session holds 93 MB on
   discourse where it held 115, and 68 on rails where it held 84; its peak
   falls from 160 to 148 MB and from 94 to 75.
+- **`--refs` types a local from its own method**: which writes a local's
+  read can see is worked out over the `def` it is in, not the whole file.
+  On macOS `--refs` takes 6–14 % fewer instructions on graphql, rails and
+  discourse, and a language-server session on graphql 7 %; answers are
+  unchanged.
 
 ## 0.12.1 — 2026-12-18
 

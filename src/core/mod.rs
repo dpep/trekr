@@ -262,7 +262,27 @@ pub(crate) struct Facts {
     pub(crate) source: Option<std::sync::Arc<[u8]>>,
     /// Each local read → the writes that may have set it, worked out once on
     /// first use (`Facts::reaching`).
-    pub(crate) flow: std::sync::OnceLock<std::collections::HashMap<Pos, Vec<Pos>>>,
+    pub(crate) flow: std::sync::OnceLock<Flow>,
+    /// Each literal `def` in the file's own text, where a local's flow can
+    /// be worked out from its bytes alone. Never stored.
+    pub(crate) def_scopes: Vec<DefScope>,
+    /// Each of `def_scopes`' flow, once one is asked: `None` for a `def`
+    /// whose bytes do not parse alone.
+    pub(crate) def_flows: std::sync::OnceLock<Vec<std::sync::OnceLock<Option<Flow>>>>,
+}
+
+/// Each local read → the writes that may have set it.
+pub(crate) type Flow = std::collections::HashMap<Pos, Vec<Pos>>;
+
+/// A `def`'s bytes, written `from` its keyword: a scope no local crosses,
+/// so a read in it sees only writes in it. It `opens` at the name: the
+/// receiver of `def io.x` is read in the scope around.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct DefScope {
+    pub(crate) bytes: (u32, u32),
+    pub(crate) from: Pos,
+    pub(crate) opens: Pos,
+    pub(crate) to: Pos,
 }
 
 impl Facts {
@@ -287,14 +307,39 @@ impl Facts {
     /// Which writes the local read at `read` can see, by the flow analysis
     /// `analyze` does over the source — `None` when there is no source to run
     /// it on, or the position is not a local read.
+    ///
+    /// A read in a `def` is analyzed over that `def`'s bytes, written from
+    /// `Some(from)`; `analyze` answers `None` when they do not parse cleanly
+    /// alone, and the whole file is analyzed instead (`None` for `from`), as
+    /// it is for a read outside every `def` or in a file with syntax errors.
     pub(crate) fn reaching(
         &self,
         read: Pos,
-        analyze: impl FnOnce(&[u8]) -> std::collections::HashMap<Pos, Vec<Pos>>,
+        analyze: impl Fn(&[u8], Option<Pos>) -> Option<Flow>,
     ) -> Option<&[Pos]> {
         let source = self.source.as_ref()?;
-        self.flow
-            .get_or_init(|| analyze(source))
+        let innermost = self
+            .def_scopes
+            .iter()
+            .enumerate()
+            .filter(|(_, scope)| self.parse_errors == 0 && scope.opens <= read && read < scope.to)
+            .max_by_key(|(_, scope)| scope.opens);
+        let narrow = innermost.and_then(|(at, scope)| {
+            let flows = self.def_flows.get_or_init(|| {
+                std::iter::repeat_with(std::sync::OnceLock::new)
+                    .take(self.def_scopes.len())
+                    .collect()
+            });
+            let (start, end) = scope.bytes;
+            flows[at]
+                .get_or_init(|| analyze(&source[start as usize..end as usize], Some(scope.from)))
+                .as_ref()
+        });
+        narrow
+            .unwrap_or_else(|| {
+                self.flow
+                    .get_or_init(|| analyze(source, None).unwrap_or_default())
+            })
             .get(&read)
             .map(Vec::as_slice)
     }
