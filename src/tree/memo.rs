@@ -25,6 +25,12 @@ pub(super) struct Memo<K, V> {
     shards: Box<[Shard<K, V>]>,
 }
 
+impl<K: Hash + Eq, V: Clone> Default for Memo<K, V> {
+    fn default() -> Self {
+        Memo::new()
+    }
+}
+
 impl<K: Hash + Eq, V: Clone> Memo<K, V> {
     pub(super) fn new() -> Self {
         Memo {

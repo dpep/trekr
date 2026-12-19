@@ -170,7 +170,8 @@ impl Tree {
     /// includes it is. When the index knows exactly which class that is, the
     /// call has a determinate receiver after all, and this is how to find it.
     pub(crate) fn includers_of(&self, module: &str) -> Vec<String> {
-        self.includers
+        self.memos
+            .includers
             .get_or_init(|| {
                 self.held(Side::Instance, &|class| {
                     self.ancestors(class)
@@ -191,7 +192,8 @@ impl Tree {
     /// is: the index would hold them all. The walks share what each class
     /// brings, since every subclass passes it.
     fn extenders_of(&self, module: &str) -> Vec<String> {
-        self.extenders
+        self.memos
+            .extenders
             .get_or_init(|| self.extenders_index())
             .of(module, self.snapshot())
     }
@@ -249,7 +251,7 @@ impl Tree {
                     return true;
                 };
                 let name = public_name(name);
-                let extenders = self.extenders.get_or_init(|| self.extenders_index());
+                let extenders = self.memos.extenders.get_or_init(|| self.extenders_index());
                 std::iter::once(name.to_string())
                     .chain(self.variants_of(name))
                     .any(|module| extenders.holds(&module, id.id()))
@@ -590,7 +592,7 @@ mod tests {
                     .collect()
             });
             tree.extenders_of("");
-            let new = tree.extenders.get().expect("built");
+            let new = tree.memos.extenders.get().expect("built");
             let mut owners = Vec::new();
             tree.names.for_each(|fqn, entry| {
                 if matches!(entry.kind(), "class" | "module") {
@@ -619,7 +621,7 @@ mod tests {
                 chain.into_iter().filter(|a| a.as_str() != class).collect()
             });
             tree.includers_of("");
-            let new = tree.includers.get().expect("built");
+            let new = tree.memos.includers.get().expect("built");
             matches(&case, new, &tree, &ancestors, |m| tree.includers_of(m));
         }
         assert!(modules_checked > 1000, "checked {modules_checked}");

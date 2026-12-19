@@ -472,7 +472,8 @@ impl MethodDef {
 ///
 /// - **set at build** and read-only after — a plain field;
 /// - **a memo** — a `Memo`, or a `OnceLock` for one value; computed with no
-///   lock held and the first value stored wins;
+///   lock held and the first value stored wins. One whose value a chain or
+///   a lookup reaches goes in `Memos`;
 /// - **per call in flight** (the linearization stack, `placing`) — a
 ///   thread-local, never a field, since another thread's call is not this
 ///   one's.
@@ -515,17 +516,8 @@ pub(crate) struct Tree {
     /// (DEC-025). A name is complete once loaded — nothing else adds a
     /// definition of it — so its table never changes (DEC-202).
     defs: Once<String, Arc<Defs>>,
-    /// Class-side lookup chains by (fqn, as_self): every lookup on a class
-    /// walks the same one, and building it resolves each level's extends
-    /// (DEC-203). An instance's chain is its memoized ancestry.
-    singleton_chains: Memo<(String, bool), Pairs>,
-    /// `concern_class_methods`, per module: every class-side chain asks it
-    /// of each ancestor of each superclass.
-    class_methods: Memo<String, Option<String>>,
-    /// Lookups by (fqn, singleton, name, as_self, placing), final once the
-    /// name is loaded (DEC-203). A lookup made while placing does not look
-    /// for string macros, so it is a different question.
-    lookups: Memo<LookupKey, Option<Landing>>,
+    /// Memos over chains and lookups (`Memos`).
+    memos: Memos,
     /// A model that overrides `self.table_name` wants the columns of a table
     /// whose conventional class it is not, so that carrier's methods are keyed
     /// onto the model as well. Built once at build time from the `table_name`
@@ -535,24 +527,9 @@ pub(crate) struct Tree {
     table_names: HashMap<String, String>,
     /// Classes whose body declares them abstract, read on first need.
     abstract_models: OnceLock<HashSet<String>>,
-    /// Classes that have each module in their ancestor chain, and in their
-    /// class side's: `holders_of`. Each built lazily, because the common path
-    /// never asks: it costs a pass over every name and only a call inside a
-    /// module needs it.
-    includers: OnceLock<holders::Held>,
-    extenders: OnceLock<holders::Held>,
     /// Where files derived from this tree's snapshot are kept, when it has
     /// one on disk (DEC-922).
     beside: Option<files::Beside>,
-    /// Module → the names that `include` or `prepend` it by name. Resolving
-    /// every mixin edge once is far cheaper than linearizing every class,
-    /// which is what `includers` pays.
-    mixers: OnceLock<HashMap<String, Vec<String>>>,
-    /// Every name's chain, as it is when that name is the one asked (DEC-200).
-    ancestors: Memo<String, Memoized>,
-    /// `agreed_return`, per (name, argc, block): a pure function of the
-    /// tree, asked once per call site (DEC-201).
-    agreed_returns: Memo<ReturnKey, Option<Arc<AgreedReturn>>>,
     /// The markers of scopes that define methods the source does not name
     /// (DEC-130), when handed over whole by a tree that loads nothing;
     /// otherwise read from the store on first need.
@@ -566,17 +543,12 @@ pub(crate) struct Tree {
     dynamic: OnceLock<Placed>,
     /// Every marker with its owner resolved, in the store's order: what
     /// placing reads, and what `made_for` reads without placing (DEC-235).
+    /// Not in `Memos`: an eager tree's are read once from `dynamic_rows`,
+    /// which the read takes.
     markers: OnceLock<Markers>,
     /// The markers and their placing as an earlier process kept them under
     /// this tree's stamp, when one did (DEC-942).
     kept: OnceLock<Option<placed::Kept>>,
-    /// The classes whose body runs each macro, with the names each hands
-    /// it and its file, by (owner, macro).
-    callers: Memo<(String, String), Callers>,
-    /// The methods a string macro in another file makes on the classes that
-    /// hand it literal names (DEC-212): by name, then class, then side,
-    /// worked out per name as a lookup misses it (DEC-235).
-    made: Memo<String, Arc<Made>>,
     /// Hook name → the classes that run it (DEC-098), read on first need.
     hooks: OnceLock<HashMap<String, Vec<String>>>,
     /// (owner, macro) → the side of the method each macro makes from the
@@ -587,6 +559,48 @@ pub(crate) struct Tree {
     /// An editor's unsaved copies of the checkout's files, which a
     /// template's answer reads in place of the disk.
     open: views::Open,
+}
+
+/// What a tree works out from its chains and lookups, dropped whole when the
+/// macro mixins are placed (`set_macro_mixins`): placing them changes
+/// chains, and what was worked out before would answer for the tree without
+/// them. A memo whose value a chain or a lookup reaches belongs here; one
+/// outside says why it survives placing.
+#[derive(Default)]
+struct Memos {
+    /// Class-side lookup chains by (fqn, as_self): every lookup on a class
+    /// walks the same one, and building it resolves each level's extends
+    /// (DEC-203). An instance's chain is its memoized ancestry.
+    singleton_chains: Memo<(String, bool), Pairs>,
+    /// `concern_class_methods`, per module: every class-side chain asks it
+    /// of each ancestor of each superclass.
+    class_methods: Memo<String, Option<String>>,
+    /// Lookups by (fqn, singleton, name, as_self, placing), final once the
+    /// name is loaded (DEC-203). A lookup made while placing does not look
+    /// for string macros, so it is a different question.
+    lookups: Memo<LookupKey, Option<Landing>>,
+    /// Classes that have each module in their ancestor chain, and in their
+    /// class side's: `holders_of`. Each built lazily, because the common path
+    /// never asks: it costs a pass over every name and only a call inside a
+    /// module needs it.
+    includers: OnceLock<holders::Held>,
+    extenders: OnceLock<holders::Held>,
+    /// Module → the names that `include` or `prepend` it by name. Resolving
+    /// every mixin edge once is far cheaper than linearizing every class,
+    /// which is what `includers` pays.
+    mixers: OnceLock<HashMap<String, Vec<String>>>,
+    /// Every name's chain, as it is when that name is the one asked (DEC-200).
+    ancestors: Memo<String, Memoized>,
+    /// `agreed_return`, per (name, argc, block): a pure function of the
+    /// tree, asked once per call site (DEC-201).
+    agreed_returns: Memo<ReturnKey, Option<Arc<AgreedReturn>>>,
+    /// The classes whose body runs each macro, with the names each hands
+    /// it and its file, by (owner, macro).
+    callers: Memo<(String, String), Callers>,
+    /// The methods a string macro in another file makes on the classes that
+    /// hand it literal names (DEC-212): by name, then class, then side,
+    /// worked out per name as a lookup misses it (DEC-235).
+    made: Memo<String, Arc<Made>>,
 }
 
 // Every tiering worker asks the one tree (DEC-250).
@@ -1398,16 +1412,7 @@ impl Tree {
             return;
         }
         self.macro_mixins = placed;
-        self.ancestors = Memo::new();
-        self.singleton_chains = Memo::new();
-        self.class_methods = Memo::new();
-        self.lookups = Memo::new();
-        self.includers = OnceLock::new();
-        self.extenders = OnceLock::new();
-        self.mixers = OnceLock::new();
-        self.agreed_returns = Memo::new();
-        self.callers = Memo::new();
-        self.made = Memo::new();
+        self.memos = Memos::default();
     }
 
     /// Whether `fqn`'s class-side chain holds `owner` on side `singleton` —
@@ -1547,26 +1552,17 @@ impl Tree {
             names,
             base: HashMap::new(),
             defs: Once::new(),
-            singleton_chains: Memo::new(),
-            class_methods: Memo::new(),
-            lookups: Memo::new(),
+            memos: Memos::default(),
             loader: None,
             carriers: HashMap::new(),
             table_names: HashMap::new(),
             abstract_models: OnceLock::new(),
-            includers: OnceLock::new(),
-            extenders: OnceLock::new(),
             beside: None,
-            mixers: OnceLock::new(),
-            ancestors: Memo::new(),
-            agreed_returns: Memo::new(),
             dynamic_rows: Mutex::new(None),
             macro_mixins: HashMap::new(),
             dynamic: OnceLock::new(),
             markers: OnceLock::new(),
             kept: OnceLock::new(),
-            callers: Memo::new(),
-            made: Memo::new(),
             hooks: OnceLock::new(),
             block_macros: OnceLock::new(),
             views: OnceLock::new(),
@@ -2194,7 +2190,7 @@ impl Tree {
     /// memoized, and one that closed a cycle of its own is reused only when
     /// nothing else is in flight.
     fn linearized(&self, fqn: &str, structural: bool) -> Arc<Ancestry> {
-        if let Some(memo) = self.ancestors.get(fqn)
+        if let Some(memo) = self.memos.ancestors.get(fqn)
             && (!memo.cyclic || !self.in_flight())
         {
             return memo.ancestry;
@@ -2247,7 +2243,7 @@ impl Tree {
                 ancestry: ancestry.clone(),
                 cyclic: frame.cyclic,
             };
-            self.ancestors.publish(fqn.to_string(), memo);
+            self.memos.ancestors.publish(fqn.to_string(), memo);
         }
         ancestry
     }
@@ -2936,14 +2932,17 @@ mod tests {
 
         assert!(tree.lookup("Widget", false, "zz_nope").is_none());
         assert!(tree.dynamic.get().is_none(), "no marker placed");
-        assert!(tree.callers.values().is_empty(), "no macro's callers found");
+        assert!(
+            tree.memos.callers.values().is_empty(),
+            "no macro's callers found"
+        );
 
         let made = tree.lookup("Widget", false, "color_helper").expect("made");
         assert_eq!(
             (made.owner.as_str(), made.site.path.as_str()),
             ("Widget", "/repo/macros.rb")
         );
-        assert_eq!(tree.callers.values().len(), 1, "add_helper's alone");
+        assert_eq!(tree.memos.callers.values().len(), 1, "add_helper's alone");
         assert!(tree.lookup("Widget", false, "active?").is_some());
         assert!(tree.dynamic.get().is_none(), "still none placed");
         let _ = std::fs::remove_dir_all(&dir);
@@ -4062,11 +4061,11 @@ impl Tree {
             return Chain::Instance(self.ancestors(fqn));
         }
         let key = (fqn.to_string(), as_self);
-        if let Some(chain) = self.singleton_chains.get(&key) {
+        if let Some(chain) = self.memos.singleton_chains.get(&key) {
             return Chain::Singleton(chain);
         }
         let chain: Pairs = self.class_side(fqn, as_self).into();
-        Chain::Singleton(self.singleton_chains.publish(key, chain))
+        Chain::Singleton(self.memos.singleton_chains.publish(key, chain))
     }
 
     fn class_side(&self, fqn: &str, as_self: bool) -> Vec<(Fqn, bool)> {
@@ -4303,7 +4302,7 @@ impl Tree {
     /// plain module happening to contain a `ClassMethods` is not treated as
     /// one.
     fn concern_class_methods(&self, module_name: &str) -> Option<String> {
-        if let Some(found) = self.class_methods.get(module_name) {
+        if let Some(found) = self.memos.class_methods.get(module_name) {
             return found;
         }
         // By `const_get`, which tries its own and then its plain mixins'.
@@ -4316,7 +4315,9 @@ impl Tree {
             .chain(chain.iter().map(Fqn::as_str))
             .map(|module| qualify(module, "ClassMethods"))
             .find(|nested| self.names.contains(nested));
-        self.class_methods.publish(module_name.to_string(), found)
+        self.memos
+            .class_methods
+            .publish(module_name.to_string(), found)
     }
 
     /// Is this module a concern's own `ClassMethods`, which Concern extends
@@ -4395,11 +4396,11 @@ impl Tree {
             loaded,
             placing: self.placing(),
         };
-        if let Some(found) = self.lookups.get(&key) {
+        if let Some(found) = self.memos.lookups.get(&key) {
             return found;
         }
         let found = self.look_along(&defs, fqn, singleton, name, as_self, loaded);
-        self.lookups.publish(key, found)
+        self.memos.lookups.publish(key, found)
     }
 
     fn look_along(
@@ -4796,11 +4797,11 @@ impl Tree {
         block: bool,
     ) -> Option<Arc<AgreedReturn>> {
         let key = (name.to_string(), argc, block);
-        if let Some(memo) = self.agreed_returns.get(&key) {
+        if let Some(memo) = self.memos.agreed_returns.get(&key) {
             return memo;
         }
         let agreed = self.vote_on_return(name, argc, block).map(Arc::new);
-        self.agreed_returns.publish(key, agreed)
+        self.memos.agreed_returns.publish(key, agreed)
     }
 
     fn vote_on_return(&self, name: &str, argc: Option<u32>, block: bool) -> Option<AgreedReturn> {
@@ -5050,11 +5051,11 @@ impl Tree {
     /// have their callers found, so a miss on a name no macro makes costs a
     /// pass over the markers and no lookup (DEC-235).
     fn made_for(&self, name: &str) -> Arc<Made> {
-        if let Some(made) = self.made.get(name) {
+        if let Some(made) = self.memos.made.get(name) {
             return made;
         }
         let made = self.as_placing(|| self.make_for(name));
-        self.made.publish(name.to_string(), Arc::new(made))
+        self.memos.made.publish(name.to_string(), Arc::new(made))
     }
 
     fn make_for(&self, name: &str) -> Made {
@@ -5145,11 +5146,11 @@ impl Tree {
     /// Each with the literal names that call hands it.
     fn macro_callers(&self, owner: &str, name: &str) -> Callers {
         let key = (owner.to_string(), name.to_string());
-        if let Some(callers) = self.callers.get(&key) {
+        if let Some(callers) = self.memos.callers.get(&key) {
             return callers;
         }
         let callers: Callers = self.find_macro_callers(owner, name).into();
-        self.callers.publish(key, callers)
+        self.memos.callers.publish(key, callers)
     }
 
     fn find_macro_callers(&self, owner: &str, name: &str) -> Vec<Caller> {
@@ -5292,7 +5293,7 @@ impl Tree {
     /// the module is its parent's, unless it mixes the module in again — and
     /// then it is on this list itself.
     pub(crate) fn mixers_of(&self, module: &str) -> Vec<String> {
-        let map = self.mixers.get_or_init(|| {
+        let map = self.memos.mixers.get_or_init(|| {
             let mut map: HashMap<String, Vec<String>> = HashMap::new();
             self.names.for_each(|fqn, entry| {
                 for (_, target, _) in entry.mixins() {

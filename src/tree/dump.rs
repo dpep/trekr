@@ -75,7 +75,7 @@ fn dump_linearizations() {
             .flat_map(|worker| worker.join().unwrap())
             .collect()
     });
-    let memo = tree.ancestors.values();
+    let memo = tree.memos.ancestors.values();
     eprintln!(
         "{} names linearized in {} ms; {} chains memoized, {} of them closing a cycle",
         rows.len(),
