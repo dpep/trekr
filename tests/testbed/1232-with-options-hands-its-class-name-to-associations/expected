@@ -1,0 +1,5 @@
+# Rails merges a `with_options` block's options under each macro's own, so
+# `thread` and `reblog` are Posts, and `author`'s own `class_name:` wins.
+def app.rb:18:5 status=resolved owner=Post
+def app.rb:19:12 status=resolved owner=Writer
+def app.rb:20:12 status=resolved owner=Writer

@@ -500,6 +500,7 @@ ruby tests/testbed/1230-a-heredoc-opened-before-a-def-on-its-line/lib/heredoc2.r
 ruby tests/testbed/1230-a-heredoc-opened-before-a-def-on-its-line/lib/heredoc4.rb 889972bd8c7c6ece
 ruby tests/testbed/1230-a-heredoc-opened-before-a-def-on-its-line/lib/widget.rb bfff2bdd6cc1a4d7
 ruby tests/testbed/1231-a-module-function-copy-is-not-a-holders-own/app.rb b2c3e83707d70931
+ruby tests/testbed/1232-with-options-hands-its-class-name-to-associations/app.rb 00dcf2ee1854d68a
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/active_record.rb bf77279fa4459529
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/app.rb 27d0dd0659bb3d47
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/app.rb 4e5feab21068946b
