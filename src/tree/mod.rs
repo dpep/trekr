@@ -24,6 +24,7 @@ mod files;
 mod frame;
 mod holders;
 mod memo;
+mod placed;
 mod snapshot;
 mod variants;
 pub(crate) mod views;
