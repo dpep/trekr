@@ -3,6 +3,49 @@
 
 use super::*;
 
+/// What this index is doing, for `still_indexing` to say.
+static STAGE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+fn stage(what: impl Into<String>) {
+    *STAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = what.into();
+}
+
+/// An index run by hand that takes a while says what it is doing, on
+/// stderr, so a stall is not a silent hang: once after a few seconds, then
+/// as often as a writer waiting for the lock says so. Not in an index
+/// trekr spawned, whose query or language server speaks for it.
+fn still_indexing(root: &str) {
+    use std::io::IsTerminal;
+    use std::time::{Duration, Instant};
+    if autoindex::spawned_by_trekr() {
+        return;
+    }
+    let root = paths::pretty(root);
+    let every = match std::io::stderr().is_terminal() {
+        true => Duration::from_secs(10),
+        false => Duration::from_secs(60),
+    };
+    let started = Instant::now();
+    drop(crate::stack::spawn(move || {
+        let mut due = Duration::from_secs(5);
+        loop {
+            std::thread::sleep(Duration::from_millis(250));
+            let ran = started.elapsed();
+            if ran < due {
+                continue;
+            }
+            due += every;
+            let stage = STAGE
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
+            eprintln!("trekr: indexing {root}: {stage}, {}s so far", ran.as_secs());
+        }
+    }));
+}
+
 /// Worker threads for the parse phase.
 ///
 /// **Physical** cores, not logical. Parsing is compute-bound and gains little
@@ -239,6 +282,7 @@ fn index_all(
     // Only when something was actually read, and then only once the store has
     // outgrown its statistics: a full ANALYZE costs seconds whatever changed.
     if counts.parsed > 0 || gems.indexed > 0 {
+        stage("updating the index's statistics");
         profile::timed(profile, "analyze", || {
             store.analyze_if_outgrown();
             Ok::<(), anyhow::Error>(())
@@ -841,6 +885,7 @@ fn plan_gems(
     // (DEC-180), and its gem directories are searched before any other's
     // (DEC-291). The one the last index chose stands unless the checkout
     // names another (DEC-271).
+    stage("finding the bundle's gems and Ruby");
     let last = store
         .tree_roots(&repo.to_string_lossy())?
         .stdlib
@@ -1001,6 +1046,7 @@ fn signatures(
     stdlib: &crate::gems::stdlib::Stdlib,
     profile: &mut Option<profile::Profile>,
 ) -> anyhow::Result<Option<crate::rbs::Report>> {
+    stage("reading Ruby's signatures");
     profile::timed(profile, "rbs", || crate::rbs::prepare(store, stdlib))
 }
 
@@ -1043,6 +1089,7 @@ fn hash_gems(
     if gems.is_empty() {
         return Vec::new();
     }
+    stage(format!("reading {} gems", gems.len()));
     profile::timed(profile, "gem-hash", || {
         pool.install(|| {
             gems.into_par_iter()
@@ -1164,6 +1211,7 @@ fn index_stdlib(
     profile: &mut Option<profile::Profile>,
 ) -> anyhow::Result<StdlibReport> {
     let root = stdlib.root.to_string_lossy().into_owned();
+    stage("reading Ruby's standard library");
     let mut report = StdlibReport {
         root: root.clone(),
         ruby: stdlib.ruby.clone(),
@@ -1372,12 +1420,15 @@ pub(super) fn cmd_index(
     }
     let root = named_checkout(path)?;
     let root_str = root.to_string_lossy().into_owned();
+    stage("asking git which files the checkout holds");
+    still_indexing(&root_str);
     // Sampled *before* the scan, deliberately. A fingerprint taken afterwards
     // would cover edits this index never saw and the next query would call them
     // fresh; taken first, the worst case is a probe that reports stale when it
     // is not, which costs one re-read and never a wrong answer.
     let git_state = scan::git_fingerprint(&root).unwrap_or(0);
     let files = profile::timed(&mut profile, "scan", || scan::scan(&root))?;
+    stage(format!("reading the checkout's {} files", files.len()));
 
     incomplete::indexing(&root_str, out);
     let indexed = index_all(
@@ -1614,10 +1665,12 @@ pub(super) fn cmd_index(
     // Every index prepares the tree snapshot the next query would otherwise
     // assemble: the cost is the same either way, and a query's budget is
     // milliseconds where an index's is seconds (DEC-192).
+    stage("preparing the tree");
     stall_for_tests("TREKR_TEST_STALL_TREE_MS");
     profile::timed(&mut profile, "tree", || {
         crate::tree::Tree::prepare(&store, &root_str)
     })?;
+    stage("tidying the index file");
     store.truncate_wal();
     crate::cleanup::after_index(&mut store);
     if let Some(profile) = profile {

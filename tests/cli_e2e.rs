@@ -581,6 +581,32 @@ fn trekr_env(db: &Path, cwd: &Path, args: &[&str], vars: &[(&str, &str)]) -> Out
     command.checked().expect("run trekr")
 }
 
+/// An index that runs a while says what it is doing, on stderr; one that
+/// does not says nothing.
+#[test]
+fn a_long_index_says_what_it_is_doing() {
+    let (dir, db) = ruby_scratch("long-index");
+    repo(&dir);
+    let quick = trekr(&db, &dir, &["--index", "--no-gems"]);
+    assert!(quick.stderr.is_empty(), "{quick:?}");
+
+    fs::write(dir.join("more.rb"), "class More\nend\n").unwrap();
+    let slow = trekr_env(
+        &db,
+        &dir,
+        &["--index", "--no-gems", "--json"],
+        &[("TREKR_TEST_STALL_TREE_MS", "6500")],
+    );
+    assert!(slow.status.success(), "{slow:?}");
+    let stderr = String::from_utf8_lossy(&slow.stderr);
+    assert!(
+        stderr.starts_with("trekr: indexing ") && stderr.contains("s so far"),
+        "{stderr}"
+    );
+    json(&slow);
+    let _ = fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn profile_reports_on_stderr_so_stdout_stays_the_answer() {
     let (dir, db) = ruby_scratch("profile");

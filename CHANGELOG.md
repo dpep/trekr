@@ -75,6 +75,9 @@
   `trekr 'Owner#method'` said nothing defined it. It answers from the files
   as they are now, names them on stderr, and carries `index` under
   `--json`.
+- **An `--index` that runs past five seconds says what it is doing**, on
+  stderr — git, the checkout's files, the gems, Ruby's signatures, the
+  tree — where it said nothing until it ended.
 
 ### Changed
 
