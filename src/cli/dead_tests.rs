@@ -4,6 +4,7 @@
 use super::dead::{DeadRow, Detail, MethodDetail};
 use crate::core::Pos;
 use crate::extract::line_index::LineIndex;
+use crate::prism::Offsets as _;
 use crate::query::members::CheckoutFiles;
 use crate::resolve::members::Files;
 use serde::Serialize;

@@ -10,6 +10,7 @@
 use super::Receiver;
 use crate::core::{Call, Facts, Pos, RecvShape};
 use crate::extract::LineIndex;
+use crate::prism::Offsets as _;
 use crate::tree::Tree;
 use crate::tree::views::ViewTemplate;
 use ruby_prism::Visit;
@@ -56,7 +57,7 @@ fn text(node: &ruby_prism::Node<'_>) -> String {
 
 fn symbol(node: &ruby_prism::Node<'_>) -> Option<(String, usize)> {
     let symbol = node.as_symbol_node()?;
-    let at = symbol.value_loc()?.start_offset();
+    let at = symbol.content_loc().start_offset();
     Some((String::from_utf8_lossy(symbol.unescaped()).into_owned(), at))
 }
 

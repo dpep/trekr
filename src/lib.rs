@@ -10,6 +10,7 @@ pub(crate) mod failure;
 pub(crate) mod gems;
 pub(crate) mod inflect;
 pub(crate) mod log;
+pub(crate) mod prism;
 pub(crate) mod query;
 pub(crate) mod rbs;
 pub(crate) mod resolve;

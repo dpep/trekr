@@ -7,6 +7,7 @@
 //! its own. The method names each member gets are ActiveRecord::Enum's rule,
 //! `"#{prefix}#{label}#{suffix}"`, not a guess.
 
+use crate::prism::Offsets as _;
 use ruby_prism::Node;
 
 use super::literal_name;

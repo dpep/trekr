@@ -12,6 +12,7 @@
 
 use crate::core::ruby::{BlockSelf, runs_in_a_test};
 use crate::extract::{block_self, const_name, is_lambda};
+use crate::prism::Offsets as _;
 use ruby_prism::{Node, Visit};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -549,9 +550,7 @@ fn union(states: Vec<State>) -> State {
 /// A symbol or string argument's text and where it starts.
 fn literal(node: &Node<'_>) -> Option<(Vec<u8>, usize)> {
     if let Some(symbol) = node.as_symbol_node() {
-        let at = symbol
-            .value_loc()
-            .map_or(node.location().start_offset(), |l| l.start_offset());
+        let at = symbol.content_loc().start_offset();
         return Some((symbol.unescaped().to_vec(), at));
     }
     let string = node.as_string_node()?;

@@ -1,6 +1,6 @@
 # Each testbed input's stored facts, hashed, at the store version below.
 # Regenerate: UPDATE_GOLDEN=1 cargo test --lib extraction_matches_its_golden
-version 91
+version 92
 erb tests/testbed/1058-a-route-helper-goes-to-its-route/app/views/posts/show.html.erb 5e6f51e250165b3e
 erb tests/testbed/1067-render-of-a-symbol-names-a-template/app/views/posts/edit.html.erb cc463c8566791699
 erb tests/testbed/1099-an-isolated-engine-with-no-named-route/engines/blog/app/views/blog/posts/index.html.erb a85a49f93cb38dc2
@@ -492,7 +492,7 @@ ruby tests/testbed/1225-an-rbi-mixin-the-source-makes-at-runtime-counts/widget.r
 ruby tests/testbed/1226-a-source-concern-dependency-survives-an-rbi/concerns.rb 1b635e0d1f1deeaf
 ruby tests/testbed/1226-a-source-concern-dependency-survives-an-rbi/sorbet/rbi/gems/lib@1.0.rbi 70bc6aaf4e5f7de8
 ruby tests/testbed/1227-a-generator-template-is-ruby-that-does-not-parse/app/models/widget.rb f68d8e558b23e1f4
-ruby tests/testbed/1227-a-generator-template-is-ruby-that-does-not-parse/lib/generators/widget/templates/widget_spec.rb 863e4517e2540333
+ruby tests/testbed/1227-a-generator-template-is-ruby-that-does-not-parse/lib/generators/widget/templates/widget_spec.rb 409378269e196ae9
 ruby tests/testbed/123-a-custom-new-makes-what-it-returns/app.rb 31112511ee937775
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/active_record.rb bf77279fa4459529
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/app.rb 27d0dd0659bb3d47

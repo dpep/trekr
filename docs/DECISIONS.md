@@ -24,7 +24,7 @@ belongs to:
 | `--refs` and the CLI's contract | 021, 024, 036, 059, 067, 073, 076, 080, 121, 122, 125, 135, 170, 204, 205, 230, 233, 250, 290, 563, 812, 855, 856, 870 |
 | `--dead` | 037, 038, 074, 315, 316, 343, 344, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 402, 403, 420, 421, 422, 450, 492, 493, 494, 496, 510, 540, 562, 620, 621, 631, 652, 654, 655, 657, 660, 661, 662, 663, 664, 665, 666, 670, 680, 690, 720, 721, 730, 750, 751, 760, 762, 770, 771, 772, 791, 792, 800, 801, 802, 803, 804, 805, 806, 807, 808, 809, 815, 816, 817, 818, 819, 820, 821, 822, 842, 843, 845, 846, 857, 858, 874, 875, 877, 880, 881, 887, 893, 904 |
 | LSP and editors | 032, 034, 039, 040, 044, 045, 050, 052, 053, 056, 062, 064, 083, 167, 264, 275, 321, 322, 323, 330, 331, 332, 333, 443, 481, 511, 646, 810, 811, 836, 864, 865, 866, 867, 888 |
-| Scope and housekeeping | 030, 063, 640, 835, 838, 860, 863, 924 |
+| Scope and housekeeping | 030, 063, 640, 835, 838, 860, 863, 924, 941 |
 
 A few revisits are subsections filed under a neighbouring entry, as they
 were appended: DEC-022's (session 35) and DEC-033's (session 30) under
@@ -20664,3 +20664,71 @@ helps more than on macOS.
 the idle +7 MB is found to grow with threads.
 
 Test: `sqlite_allocates_through_jemalloc` (src/main.rs).
+
+## DEC-941 — Prism 2.3, whose parser allocates through its own arena
+
+**Decided.** trekr parses with `ruby-prism` 2.3.0. Prism 2 allocates most of
+a parse from a per-parse arena (`xmalloc`'d blocks from 8 KB, growing to
+1 MB) and frees it in one go, which is what DEC-940's "Prism per-parse arena"
+wanted from a fork; the crate now has it with nothing to configure.
+
+**The port.** 2.x keeps a location as a `u32` start and length:
+`Location::start()`/`end()` replace `start_offset()`/`end_offset()`.
+`prism::Offsets` gives a location back its two `usize` offsets, the index
+trekr slices `&[u8]` and counts lines with, so ~240 call sites stay as they
+were and the cast lives in one place; converting them would have written
+`as usize` at each. The rest is API: `SymbolNode::content_loc` (always
+present; 1.9's `value_loc` was `None` only for `:''`), `Diagnostic::message`
+as bytes, and `ParametersNode::block` now a `Node` that may be Ruby 4.1's
+`&nil`, which declares no block parameter.
+
+**What moved.** Stored facts, compared blob by blob between a 1.9 and a 2.3
+store (every fact table, as `store::golden` dumps them): identical on all
+of graphql's 4,688 blobs, k32's 340 and widget_shop's 6,186; 1 of rails'
+10,886 and 16 of discourse's 22,386 differ. All 17 are ERB generator
+templates saved as `.rb` (rspec-rails', rswag's, jbuilder's), which do not
+parse: their `parse_errors` count, a `<` or `-` call read out of `<%=`,
+and the nesting of a constant inside a recovered block. Error recovery,
+neither better nor worse. Store version 92; testbed 1227 holds such a
+template, so its golden line is what moved. widget_shop's gold verdicts
+(3,151 sites) are byte-identical; `script/fuzz_mixins.py` 1 and 2 at 200
+are 41 and 37 wrong, as before.
+
+**Measured** against main with 1.9 (`script/resources.py`, macOS M2,
+jemalloc as DEC-924/940; interleaved, medians of 3 CLI runs; LSP medians of
+3 sessions; load 12–46). CLI stdout hashes identical on every query; store
+bytes identical.
+
+| | graphql | rails | discourse | k32 |
+| --- | ---: | ---: | ---: | ---: |
+| `--refs` instructions | −11 / −14 % | −11 % | −10 % | −1 % |
+| `--dead` instructions | −5 % | −6 % | −4 % | −2 % |
+| `--def` instructions | −3 / −10 % | 0 / −2 % | 0 / −6 % | 0 / −2 % |
+| cold index instructions (3 runs) | −9 to −12 % | −7 to −10 % | −8 to −9 % | −4 / −8 % |
+| cold index peak (3 runs) | +5 to +15 MB | +7 to +18 MB | ±35 MB, no direction | −2 MB |
+| other CLI peaks | within ±2 MB | | −4 to +2 MB | |
+| LSP instructions, a session | −11 % | −3 % | −10 % | −3 % |
+| LSP steady footprint | 40 → 39 MB | 50 → 49 MB | 78 → 80 MB | 23 → 23 MB |
+| LSP peak | 53 → 53 MB | 68 → 68 MB | 130 → 133 MB | 30 → 29 MB |
+
+The instruction cut is the prototype's or better (`--refs` −7 to −12 %,
+`--dead` −3 to −6 %, cold index −4 to −8 %). The footprint it promised is
+not here: the prototype served its arena from jemalloc, and Prism 2's
+blocks come from the system allocator, so the resident server's system
+zone (DEC-939) holds them as before — no flatter LSP. The larger blocks a
+big file's parse keeps until it is freed are the likely cause of the cold
+index's higher peak on graphql and rails, with rayon parsing one file per
+thread; not profiled.
+
+**DEC-940's "Prism per-parse arena"**: the instruction half is resolved.
+The memory half would need Prism's `xmalloc` pointed at jemalloc
+(`PRISM_XALLOCATOR`), which ruby-prism-sys 2.3 takes only from the
+build-time `RUBY_PRISM_CFLAGS` environment variable, out of reach of a
+`cargo install` from crates.io; left there.
+
+**Reverses if** a Prism release moves extraction on syntax-valid Ruby
+without a bump here (the golden catches the testbed's share), or Linux
+shows the cold-index peak growing past what the instructions buy.
+
+Test: `a_no_block_parameter_is_no_block_parameter` (src/extract/mod.rs);
+testbed 1227.

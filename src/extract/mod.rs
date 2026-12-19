@@ -24,6 +24,7 @@ pub(crate) mod template;
 pub(crate) mod vars;
 
 use crate::core::*;
+use crate::prism::Offsets as _;
 use crate::scan::Reader;
 pub(crate) use line_index::LineIndex;
 use ruby_prism::{Node, Visit};
@@ -480,7 +481,11 @@ pub(crate) fn syntax_errors(src: &[u8]) -> Vec<(u32, u32, String)> {
         .errors()
         .map(|error| {
             let at = lines.pos(error.location().start_offset());
-            (at.line, at.col, error.message().to_string())
+            (
+                at.line,
+                at.col,
+                String::from_utf8_lossy(error.message()).into_owned(),
+            )
         })
         .collect()
 }
@@ -496,10 +501,9 @@ pub(crate) fn symbol_literals(src: &[u8]) -> Vec<(String, Pos, usize)> {
     }
     impl<'pr> Visit<'pr> for Symbols<'_> {
         fn visit_symbol_node(&mut self, node: &ruby_prism::SymbolNode<'pr>) {
-            if let (Some(loc), Ok(name)) = (
-                node.value_loc(),
-                String::from_utf8(node.unescaped().to_vec()),
-            ) && name.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
+            let loc = node.content_loc();
+            if let Ok(name) = String::from_utf8(node.unescaped().to_vec())
+                && name.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
             {
                 let len = loc.end_offset() - loc.start_offset();
                 self.found
@@ -1694,7 +1698,7 @@ fn params_of(node: Option<ruby_prism::ParametersNode<'_>>) -> Vec<Param> {
             push(ParamKind::Nokey, "nil".into());
         }
     }
-    if let Some(n) = params.block() {
+    if let Some(n) = params.block().and_then(|b| b.as_block_parameter_node()) {
         let name = n
             .name()
             .and_then(|c| String::from_utf8(c.as_slice().to_vec()).ok());
@@ -4325,8 +4329,7 @@ impl<'pr> Extractor<'_> {
         let singleton = self.definers[&(self.nesting.clone(), macro_name.to_string())];
         let at = first
             .as_symbol_node()
-            .and_then(|symbol| symbol.value_loc())
-            .unwrap_or_else(|| first.location());
+            .map_or_else(|| first.location(), |symbol| symbol.content_loc());
         let loc = call.location();
         let mut def = self.def(name, Kind::Method, loc.start_offset(), loc.end_offset());
         self.spanning(&mut def, at.start_offset(), first.location().end_offset());
@@ -4519,7 +4522,7 @@ impl<'pr> Extractor<'_> {
         };
         let (Some(name), Some(at)) = (
             first.as_symbol_node().and_then(|_| literal_name(&first)),
-            first.as_symbol_node().and_then(|symbol| symbol.value_loc()),
+            first.as_symbol_node().map(|symbol| symbol.content_loc()),
         ) else {
             return;
         };
@@ -4670,8 +4673,7 @@ impl<'pr> Extractor<'_> {
         {
             let at = first
                 .as_symbol_node()
-                .and_then(|symbol| symbol.value_loc())
-                .unwrap_or_else(|| first.location());
+                .map_or_else(|| first.location(), |symbol| symbol.content_loc());
             names.push((name, at.start_offset(), Some(first.location().end_offset())));
         }
         // `subject` itself is written at the block, so a click on the word
@@ -5778,7 +5780,7 @@ impl<'pr> Extractor<'_> {
         };
         let (Some(name), Some(at)) = (
             String::from_utf8(symbol.unescaped().to_vec()).ok(),
-            symbol.value_loc(),
+            Some(symbol.content_loc()),
         ) else {
             return;
         };
@@ -6404,9 +6406,7 @@ impl<'pr> Extractor<'_> {
         if !name.starts_with(|c: char| c.is_ascii_lowercase() || c == '_') {
             return;
         }
-        let Some(loc) = symbol.value_loc() else {
-            return;
-        };
+        let loc = symbol.content_loc();
         let pos = self.pos(loc.start_offset());
         let written = self.written(loc.start_offset(), loc.end_offset());
         let stands_for = to.map(|to| self.sent(name.clone(), to, pos, None, false));
@@ -6445,10 +6445,10 @@ fn push_local<'pr>(
     let Some(key) = assoc.key().as_symbol_node() else {
         return;
     };
-    let (Ok(name), Some(at)) = (String::from_utf8(key.unescaped().to_vec()), key.value_loc())
-    else {
+    let Ok(name) = String::from_utf8(key.unescaped().to_vec()) else {
         return;
     };
+    let at = key.content_loc();
     locals.push(Local {
         name,
         pos: lines.pos(at.start_offset()),
@@ -7507,6 +7507,19 @@ mod tests {
                 (ParamKind::Block, "blk"),
             ]
         );
+    }
+
+    /// Ruby 4.1's `&nil` says the method takes no block.
+    #[test]
+    fn a_no_block_parameter_is_no_block_parameter() {
+        let facts = extract_file("app.rb", b"def run(job, &nil); end\n");
+        let run = method(&facts, "run");
+        let params: Vec<_> = run
+            .params
+            .iter()
+            .map(|p| (p.kind, p.name.as_str()))
+            .collect();
+        assert_eq!(params, [(ParamKind::Req, "job")]);
     }
 
     #[test]

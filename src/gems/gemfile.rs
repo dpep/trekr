@@ -6,6 +6,7 @@
 //! it cannot install (`path:`, `platforms:`); this keeps every line, with
 //! where it is and the options that decide how Bundler loads the gem.
 
+use crate::prism::Offsets as _;
 use ruby_prism::{Node, Visit};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 

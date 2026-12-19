@@ -6,6 +6,7 @@
 use super::{Extractor, receiver_shape};
 use crate::core::ruby::BY_NAME;
 use crate::core::{Dispatch, RecvShape, SentName, SentTo};
+use crate::prism::Offsets as _;
 use ruby_prism::Node;
 
 /// A local a method last assigned, and the conditionals open around it.
@@ -95,8 +96,7 @@ impl Extractor<'_> {
         }
         let at = first
             .as_symbol_node()
-            .and_then(|symbol| symbol.value_loc())
-            .unwrap_or_else(|| first.location());
+            .map_or_else(|| first.location(), |symbol| symbol.content_loc());
         let send = Dispatch {
             by,
             name: self.sent_name(&first),

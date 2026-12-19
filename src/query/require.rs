@@ -14,6 +14,7 @@
 //! the stdlib's copy only when no gem ahead of it matched, since it is last
 //! on any load path.
 
+use crate::prism::Offsets as _;
 use ruby_prism::{Node, Visit};
 use std::collections::HashSet;
 use std::ops::Range;

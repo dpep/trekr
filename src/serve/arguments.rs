@@ -14,6 +14,7 @@ use super::state::{Located, Session};
 use super::{convert, doc};
 use crate::core::text::is_ident;
 use crate::core::{Def, Facts, Param, ParamKind, Pos, RecvShape};
+use crate::prism::Offsets as _;
 use lsp_types::{
     Documentation, MarkupContent, MarkupKind, ParameterInformation, ParameterLabel, SignatureHelp,
     SignatureHelpParams, SignatureInformation,

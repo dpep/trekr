@@ -5,6 +5,7 @@
 // Scans Ruby as text: a str slice must say why its offset is a char boundary (DEC-835).
 #![deny(clippy::string_slice)]
 
+use crate::prism::Offsets as _;
 use std::collections::{HashMap, HashSet};
 
 use crate::tree::Tree;

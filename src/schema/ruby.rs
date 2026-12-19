@@ -3,6 +3,7 @@
 
 use super::{Column, Index, PrimaryKey, Table};
 use crate::extract::LineIndex;
+use crate::prism::Offsets as _;
 use ruby_prism::{CallNode, Node, Visit};
 
 /// Every table the file creates, with the indexes it adds to them.

@@ -17,6 +17,7 @@
 use crate::core::Pos;
 use crate::extract::line_index::LineIndex;
 use crate::inflect::{plural, singular};
+use crate::prism::Offsets as _;
 use crate::tree::{MethodDef, Tree};
 use ruby_prism::{Node, Visit};
 use std::collections::HashMap;

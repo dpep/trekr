@@ -96,7 +96,7 @@ Code. **Signature help** followed (DEC-895). The rest of the list stands.
 
 ### Parsing from Rust
 
-- **`ruby-prism` 1.9.0** is the answer: vendored C, no Ruby toolchain to consume, 200+
+- **`ruby-prism`** (2.3.0, DEC-941) is the answer: vendored C, no Ruby toolchain to consume, 200+
   node `Visit` trait, diagnostics, comments, magic comments, **local-variable scope
   tracking during parse** (identifier vs call disambiguation tree-sitter guesses at).
   Used by Rubydex, rubyfmt, rwr. `tree-sitter-ruby` is stale (Nov 2024, nested-heredoc

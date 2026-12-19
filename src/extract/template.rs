@@ -83,7 +83,10 @@ mod tests {
     fn parses(src: &str) {
         let out = erb_ruby(src.as_bytes()).unwrap();
         let parsed = ruby_prism::parse(&out);
-        let errors: Vec<String> = parsed.errors().map(|e| e.message().to_string()).collect();
+        let errors: Vec<String> = parsed
+            .errors()
+            .map(|e| String::from_utf8_lossy(e.message()).into_owned())
+            .collect();
         assert!(
             errors.is_empty(),
             "{errors:?} in\n{}",

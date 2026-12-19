@@ -2,6 +2,7 @@
 //! manager or CI runs, a linter's plugin list.
 
 use super::*;
+use crate::prism::Offsets as _;
 
 /// The files outside Ruby that load a gem by name: config, the commands a
 /// process manager or CI runs, a linter's plugin list.

@@ -33,6 +33,12 @@
 
 ### Changed
 
+- **Parsing is Prism 2.3**: a parse allocates from Prism's own arena. On
+  macOS, on graphql, rails and discourse, `--refs` takes 10–14 % fewer
+  instructions, a cold index 7–12 %, `--dead` 4–6 % and a language-server
+  session 3–11 %; a cold index's peak memory rises 5–18 MB on graphql and
+  rails. Ruby 4.1's `&nil` declares no
+  block parameter. The index is rebuilt on the first run.
 - **SQLite's memory goes through jemalloc too**: the language server's
   peak falls by 11 MB on discourse and 17 MB on rails (macOS), at no cost in
   instructions.

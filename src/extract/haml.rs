@@ -19,6 +19,7 @@
 //! wait for the next room outside any block opened since — never inside one,
 //! where a `}` would close it instead; past the last Ruby, after the file.
 
+use crate::prism::Offsets as _;
 use ruby_prism::Visit;
 
 /// The Ruby a Haml template runs, at the template's own offsets — longer than
@@ -594,7 +595,7 @@ mod tests {
         let out = ruby(src);
         let errors: Vec<String> = ruby_prism::parse(out.as_bytes())
             .errors()
-            .map(|e| e.message().to_string())
+            .map(|e| String::from_utf8_lossy(e.message()).into_owned())
             .collect();
         assert!(errors.is_empty(), "{errors:?} in\n{out}");
         out

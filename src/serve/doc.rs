@@ -10,6 +10,7 @@
 #![deny(clippy::string_slice)]
 
 use crate::core::{Def, Kind, ParamKind};
+use crate::prism::Offsets as _;
 
 /// A doc comment, cut down to what a hover has room for.
 #[derive(Debug, Default, PartialEq)]
