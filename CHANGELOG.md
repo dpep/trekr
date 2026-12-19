@@ -23,6 +23,11 @@
 
 ### Fixed
 
+- **A column behind a concern's `enum` is not an override of it**: in a
+  concern whose `included` block declares `enum :visibility`, `--def` on
+  `self.visibility` was ambiguous, offering the model's schema column as "a
+  subclass overrides it". The column sits behind the concern, so the enum's
+  reader is what runs, and the answer is resolved.
 - **A gem's rake task file is not the app's code**: a `.rake` under a
   gem's `lib/` that reopened an app class (dry-initializer's `class User`)
   led Go to Definition and `--def` on that class, and its `extend` was

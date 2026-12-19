@@ -1431,19 +1431,23 @@ fn overrides_for_self(
     method: &crate::tree::MethodDef,
     loaded: Loaded,
 ) -> bool {
+    let lands = |class: &str| {
+        tree.lookup(class, receiver.singleton, &method.name)
+            .is_some_and(|landed| {
+                landed.site.path == method.site.path && landed.site.line == method.site.line
+            })
+    };
+    // A column sits behind the modules its class includes (DEC-138), so a
+    // concern's `enum` of the same name is what the class runs.
     if tree.kind_of(&method.owner) != Some("module") {
-        return tree.inherits(&method.owner, &receiver.fqn);
+        return tree.inherits(&method.owner, &receiver.fqn) && lands(&method.owner);
     }
     let runs = |class: &str| {
         loaded == Loaded::Tests || !tree.sites(class).iter().all(|site| tree.is_test(site))
     };
     tree.mixers_of(&method.owner).iter().any(|class| {
         (class == &receiver.fqn || tree.inherits(class, &receiver.fqn) && runs(class))
-            && tree
-                .lookup(class, receiver.singleton, &method.name)
-                .is_some_and(|landed| {
-                    landed.site.path == method.site.path && landed.site.line == method.site.line
-                })
+            && lands(class)
     })
 }
 

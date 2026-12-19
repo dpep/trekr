@@ -1,0 +1,7 @@
+# A column sits behind the modules its class includes (DEC-138), so in a
+# concern whose `included` block declares an `enum` of the column's name,
+# `self.visibility` runs the enum's reader on its includer. The column was
+# offered as "a subclass overrides it", making the answer ambiguous. A real
+# subclass's own method still is one (Memo).
+def app/models/post/visibility.rb:9:10 status=resolved owner=Post::Visibility candidates=0
+def app/models/note.rb:17:10 status=ambiguous candidates=1 candidate1=Memo
