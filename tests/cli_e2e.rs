@@ -14,7 +14,7 @@ use std::process::{Command, Output};
 
 mod support;
 
-use support::{Checked, commit_all, git, git_only, ruby_scratch, trekr_command};
+use support::{Checked, commit_all, git, git_only, patient, ruby_scratch, trekr_command};
 
 /// A git repo holding one fixture-sized Ruby file.
 fn repo(dir: &Path) {
@@ -3781,7 +3781,7 @@ fn a_query_behind_anothers_first_index_has_its_file_read_in_the_next_part() {
     // The next part lands ~2 s after asking; waiting out the bulk stall
     // would take ~8 s. The line sits between, with room for a loaded box.
     assert!(
-        took < std::time::Duration::from_millis(6000),
+        took < patient(std::time::Duration::from_millis(6000)),
         "{took:?}: {stderr}"
     );
     winner.wait().unwrap();
@@ -3805,7 +3805,7 @@ fn a_query_behind_anothers_first_index_is_answered_from_its_early_store() {
     assert_eq!(json(&out)["definition"][0]["path"], "widget.rb");
     // Waiting out the bulk stall instead would take ~5 s from here.
     assert!(
-        took < std::time::Duration::from_millis(4000),
+        took < patient(std::time::Duration::from_millis(4000)),
         "{took:?}: {stderr}"
     );
     let miss = trekr_within(&db, &dir, &["--def", "other.rb:4:5", "--json"], &[], limit);
@@ -3881,7 +3881,7 @@ fn a_losing_index_hands_its_hints_to_the_winner() {
     let file = PathBuf::from(format!("{}.hints-{}", db.display(), other.id()));
     let started = std::time::Instant::now();
     let mut said = String::new();
-    while started.elapsed() < std::time::Duration::from_secs(10) {
+    while started.elapsed() < patient(std::time::Duration::from_secs(10)) {
         said = fs::read_to_string(&file).unwrap_or_default();
         if !said.is_empty() {
             break;
@@ -4064,6 +4064,7 @@ fn trekr_within(
     vars: &[(&str, &str)],
     limit: std::time::Duration,
 ) -> Output {
+    let limit = patient(limit);
     let mut command = trekr_command();
     command
         .args(args)
@@ -4125,7 +4126,7 @@ fn a_first_query_whose_index_dies_after_claiming_ends() {
         assert_eq!(next.status.code(), Some(0), "{hook}: {stderr}");
         assert!(json(&next).get("warming").is_none(), "{hook}: {stderr}");
         assert!(
-            started.elapsed() < std::time::Duration::from_secs(10),
+            started.elapsed() < patient(std::time::Duration::from_secs(10)),
             "{hook}: the dead claim is taken over, not waited out"
         );
         let _ = fs::remove_dir_all(&dir);
@@ -4389,7 +4390,7 @@ fn read_commands_answer_and_exit_while_another_process_writes() {
         // Under the store's 5 s busy timeout, the least a wait on its lock
         // costs: a loaded machine can take over a second just to run trekr.
         assert!(
-            elapsed < std::time::Duration::from_secs(4),
+            elapsed < patient(std::time::Duration::from_secs(4)),
             "{args:?} waited on the lock: {elapsed:?}"
         );
         out
@@ -4980,7 +4981,7 @@ fn a_git_that_cannot_say_what_changed_is_disclosed() {
         let started = std::time::Instant::now();
         let out = trekr_env(&db, &dir, &["--def", "widget.rb:8:5", "--json"], &vars);
         assert!(
-            started.elapsed() < std::time::Duration::from_secs(20),
+            started.elapsed() < patient(std::time::Duration::from_secs(20)),
             "{mode}: waited out git"
         );
         let value = json(&out);

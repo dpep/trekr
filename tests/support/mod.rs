@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
 static FAILED: AtomicBool = AtomicBool::new(false);
@@ -238,4 +239,20 @@ pub fn on_fixture_ruby(program: impl AsRef<std::ffi::OsStr>) -> Command {
 /// The binary under test, run as [`on_fixture_ruby`] says.
 pub fn trekr_command() -> Command {
     on_fixture_ruby(env!("CARGO_BIN_EXE_trekr"))
+}
+
+/// A wall-clock bound a test asserts under, stretched by `TREKR_TEST_SLACK`
+/// (a factor, 1 when unset) on a machine too loaded to hold the real one:
+/// `TREKR_TEST_SLACK=3 cargo test`. Only an upper bound: a test that
+/// something waited at least so long keeps its bound as it is. A bound set
+/// below a slower path (a lock's busy timeout, a stall) stops telling the
+/// two apart once stretched past it, so slack says "load, not a
+/// regression" and is never the gate's default.
+pub fn patient(bound: Duration) -> Duration {
+    let slack = std::env::var("TREKR_TEST_SLACK")
+        .ok()
+        .and_then(|slack| slack.parse::<f64>().ok())
+        .filter(|slack| slack.is_finite() && *slack >= 1.0)
+        .unwrap_or(1.0);
+    bound.mul_f64(slack)
 }

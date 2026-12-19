@@ -15,7 +15,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 mod support;
 
-use support::{Checked, commit_all, git, on_fixture_ruby, ruby_scratch, trekr_command};
+use support::{Checked, commit_all, git, on_fixture_ruby, patient, ruby_scratch, trekr_command};
 
 /// The usage rows a test's database has counted.
 fn usage_rows(db: &Path) -> Vec<serde_json::Value> {
@@ -579,7 +579,7 @@ fn files_opened_together_behind_a_slow_git_wait_for_it_once() {
     session.stop();
     // One `ASIDE` each would be 4 s and more.
     assert!(
-        answered < 2.0,
+        answered < patient(std::time::Duration::from_secs(2)).as_secs_f64(),
         "{OPENED} opens held the next request {answered:.2} s"
     );
     let _ = fs::remove_dir_all(&dir);
@@ -627,7 +627,7 @@ fn a_file_a_hung_git_cannot_place_is_never_written() {
     let started = std::time::Instant::now();
     assert!(!finds_fresh(&mut session, &dir));
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(1),
+        started.elapsed() < patient(std::time::Duration::from_secs(1)),
         "answered without waiting on git"
     );
     let skipped = |db: &Path| {
@@ -673,7 +673,7 @@ fn a_hung_git_does_not_hold_the_servers_exit() {
     assert!(!finds_fresh(&mut session, &dir));
     let stopping = std::time::Instant::now();
     session.stop();
-    assert!(stopping.elapsed() < std::time::Duration::from_secs(5));
+    assert!(stopping.elapsed() < patient(std::time::Duration::from_secs(5)));
     let _ = fs::remove_dir_all(&dir);
     let _ = fs::remove_dir_all(dir.with_extension("slow-git"));
 }
@@ -2240,7 +2240,7 @@ fn a_uri_that_names_no_readable_file_answers_and_the_session_survives() {
             assert!(answer["result"].is_null(), "{method} {uri}: {answer}");
         }
     }
-    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    assert!(started.elapsed() < patient(std::time::Duration::from_secs(10)));
 
     let answer = session.request(
         "textDocument/documentSymbol",
@@ -3898,7 +3898,7 @@ fn a_save_during_someone_elses_write_lands_once_the_lock_is_free() {
         serde_json::json!({"textDocument": {"uri": job}, "position": {"line": 1, "character": 3}}),
     );
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(1),
+        started.elapsed() < patient(std::time::Duration::from_secs(1)),
         "the save must not hold up the next answer"
     );
     assert!(during["result"].is_null(), "not refreshed yet: {during}");

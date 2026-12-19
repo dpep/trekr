@@ -59,8 +59,12 @@ tag, `cargo fmt --check`, `cargo clippy --all-targets -- -D
 warnings`, `cargo test`, `cargo doc` with warnings denied, then the VS Code
 extension's unit tests (`npm test` in
 `editors/vscode`, installing its deps on first run). Under load, cli_e2e's
-`a_git_*` tests and testbed case 494 can fail on timing alone: re-run them
-alone before calling the gate red, and say that you did.
+`a_git_*` tests, lsp_e2e's
+`files_opened_together_behind_a_slow_git_wait_for_it_once` and testbed
+case 494 can fail on timing alone: re-run them alone before calling the
+gate red, and say that you did. `TREKR_TEST_SLACK=3` stretches every
+wall-clock bound the e2e suites take through `support::patient`, and a
+new upper bound goes through it too.
 
 **Every file is read through `scan::read_source` or `scan::read_text`**:
 bounded, regular files only, because a checkout's file may be a pipe or a
