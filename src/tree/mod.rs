@@ -4994,7 +4994,7 @@ impl Tree {
         self.dynamic.get_or_init(|| {
             let started = std::time::Instant::now();
             let placed = self.as_placing(|| self.place_dynamic());
-            files::note_built("markers", Some("placed-built"), started);
+            files::note_built(files::Derived::Markers, started);
             self.keep_markers(&placed);
             placed
         })

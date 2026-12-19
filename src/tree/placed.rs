@@ -7,6 +7,7 @@
 //! kind is its own file, built on first need: macro mixins by every tree,
 //! markers by a query that asks what may have made a name.
 
+use super::files::Derived;
 use super::frame::{self, Bytes, Frame, Invalid, Key, NONE};
 use super::{Dynamic, Markers, Placed, Target, Tree};
 use crate::core::{Maker, Relation};
@@ -58,8 +59,8 @@ impl Tree {
         let Some(beside) = &self.beside else {
             return place();
         };
-        let key = key(beside.stamp(), "mixins");
-        beside.derived("mixins", &key, parse_mixins, None, || {
+        let key = key(beside.stamp(), Derived::Mixins);
+        beside.derived(Derived::Mixins, &key, parse_mixins, || {
             Ok(encode_mixins(&place()?, &key))
         })
     }
@@ -70,7 +71,8 @@ impl Tree {
         self.kept
             .get_or_init(|| {
                 let beside = self.beside.as_ref()?;
-                beside.mapped("markers", &key(beside.stamp(), "markers"), parse_markers)
+                let key = key(beside.stamp(), Derived::Markers);
+                beside.mapped(Derived::Markers, &key, parse_markers)
             })
             .as_ref()
     }
@@ -79,21 +81,21 @@ impl Tree {
     /// stamp.
     pub(super) fn keep_markers(&self, placed: &Placed) {
         if let Some(beside) = &self.beside {
-            let key = key(beside.stamp(), "markers");
+            let key = key(beside.stamp(), Derived::Markers);
             let bytes = encode_markers(&self.markers(), &placed.by_owner, &key);
-            beside.keep("markers", &key, &bytes);
+            beside.keep(Derived::Markers, &key, &bytes);
         }
     }
 }
 
 /// Everything a placement is a function of: the stamp — each root's
 /// surface, and the snapshot's key, which holds the code that places.
-fn key(stamp: &Key, kind: &str) -> Key {
+fn key(stamp: &Key, kind: Derived) -> Key {
     let mut hash = Sha1::new();
     hash.update(b"trekr placed");
     hash.update(FORMAT.to_le_bytes());
-    hash.update((kind.len() as u64).to_le_bytes());
-    hash.update(kind);
+    hash.update((kind.name().len() as u64).to_le_bytes());
+    hash.update(kind.name());
     hash.update(stamp);
     hash.finalize().into()
 }

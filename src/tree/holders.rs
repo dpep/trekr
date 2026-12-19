@@ -11,7 +11,7 @@
 //! and the macro mixins this tree placed. A process maps the one an earlier process
 //! built, and no edit can leave it answering for other inputs (DEC-922).
 
-use super::files::Beside;
+use super::files::{Beside, Derived};
 use super::frame::{self, Bytes, Frame, Invalid, Key};
 use super::snapshot::Snapshot;
 use super::{Fqn, Names, SideWalks, Tree, public_name};
@@ -47,10 +47,10 @@ pub(super) enum Side {
 }
 
 impl Side {
-    fn name(self) -> &'static str {
+    fn kind(self) -> Derived {
         match self {
-            Side::Instance => "includers",
-            Side::Class => "extenders",
+            Side::Instance => Derived::Includers,
+            Side::Class => Derived::Extenders,
         }
     }
 }
@@ -267,13 +267,7 @@ impl Tree {
         let build = || self.lay_out(holds, &key);
         match &self.beside {
             Some(beside) => beside
-                .derived(
-                    side.name(),
-                    &key,
-                    Held::parse,
-                    Some("holders-built"),
-                    || Ok(build()),
-                )
+                .derived(side.kind(), &key, Held::parse, || Ok(build()))
                 .expect("laying out holders cannot fail"),
             None => {
                 Held::parse(Bytes::Owned(build()), &key).expect("an index just laid out parses")
@@ -292,7 +286,7 @@ impl Tree {
         };
         eat(b"trekr holders");
         eat(&FORMAT.to_le_bytes());
-        eat(side.name().as_bytes());
+        eat(side.kind().name().as_bytes());
         eat(self.beside.as_ref().map(Beside::tree).unwrap_or(&[0; 20]));
         let mut owners: Vec<&String> = self.macro_mixins.keys().collect();
         owners.sort();

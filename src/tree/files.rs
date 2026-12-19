@@ -273,8 +273,43 @@ impl Witness {
     }
 }
 
+/// Every kind of file derived from a snapshot. A new kind is a variant here,
+/// so its name and usage flag are decided once.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Derived {
+    /// Who holds each module on its instance side (DEC-922).
+    Includers,
+    /// … and on its class side.
+    Extenders,
+    /// Where macro mixins land (DEC-942).
+    Mixins,
+    /// Every marker, and where each landed (DEC-942).
+    Markers,
+}
+
+impl Derived {
+    /// What its file's name ends with, after a dot; part of its key too.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Derived::Includers => "includers",
+            Derived::Extenders => "extenders",
+            Derived::Mixins => "mixins",
+            Derived::Markers => "markers",
+        }
+    }
+
+    /// The usage flag a query that builds one counts (DEC-922).
+    fn built(self) -> Option<&'static str> {
+        match self {
+            Derived::Includers | Derived::Extenders => Some("holders-built"),
+            Derived::Markers => Some("placed-built"),
+            Derived::Mixins => None,
+        }
+    }
+}
+
 /// Where the files derived from one tree's snapshot live: beside it, each
-/// named `<checkout>-<snapshot key>.<its own key>.<what>`. Every file is
+/// named `<checkout>-<snapshot key>.<its own key>.<kind>`. Every file is
 /// written only while the witness holds.
 pub(super) struct Beside {
     dir: PathBuf,
@@ -329,52 +364,51 @@ impl Beside {
         &self.stamp
     }
 
-    /// The `what` file under `key`, mapped when one checks out; otherwise
-    /// built, kept, and mapped, with the query counted as `built` in its
-    /// usage when that is named. Best effort, as a snapshot is: one that
-    /// cannot be written is held on the heap.
+    /// The `kind` file under `key`, mapped when one checks out; otherwise
+    /// built, kept, and mapped, with the build counted in the query's usage.
+    /// Best effort, as a snapshot is: one that cannot be written is held on
+    /// the heap.
     pub(super) fn derived<T>(
         &self,
-        what: &str,
+        kind: Derived,
         key: &Key,
         parse: fn(Bytes, &Key) -> Result<T, Invalid>,
-        built: Option<&'static str>,
         build: impl FnOnce() -> anyhow::Result<Vec<u8>>,
     ) -> anyhow::Result<T> {
-        if let Some(found) = self.mapped(what, key, parse) {
+        if let Some(found) = self.mapped(kind, key, parse) {
             return Ok(found);
         }
         let started = std::time::Instant::now();
         let bytes = build()?;
-        note_built(what, built, started);
-        if self.keep(what, key, &bytes)
-            && let Some(found) = self.mapped(what, key, parse)
+        note_built(kind, started);
+        if self.keep(kind, key, &bytes)
+            && let Some(found) = self.mapped(kind, key, parse)
         {
             return Ok(found);
         }
         Ok(parse(Bytes::Owned(bytes), key).expect("a file just encoded parses"))
     }
 
-    /// The `what` file under `key`, when one checks out.
+    /// The `kind` file under `key`, when one checks out.
     pub(super) fn mapped<T>(
         &self,
-        what: &str,
+        kind: Derived,
         key: &Key,
         parse: fn(Bytes, &Key) -> Result<T, Invalid>,
     ) -> Option<T> {
-        parse(map(&self.dir.join(self.name(what, key))).ok()?, key).ok()
+        parse(map(&self.dir.join(self.name(kind, key))).ok()?, key).ok()
     }
 
-    /// Write the `what` file under `key`, and retire the checkout's older
+    /// Write the `kind` file under `key`, and retire the checkout's older
     /// ones of its kind but the newest: two processes under one snapshot
     /// with different keys — a query over unindexed edits and one without —
     /// then each keep their own. Whether it was written.
-    pub(super) fn keep(&self, what: &str, key: &Key, bytes: &[u8]) -> bool {
-        let name = self.name(what, key);
+    pub(super) fn keep(&self, kind: Derived, key: &Key, bytes: &[u8]) -> bool {
+        let name = self.name(kind, key);
         if write(&self.witness, &self.dir, &self.dir.join(&name), bytes).is_err() {
             return false;
         }
-        let kind = format!(".{what}");
+        let kind = format!(".{}", kind.name());
         let prefix = prefix(&self.root, self.slot);
         let newest = std::fs::read_dir(&self.dir)
             .into_iter()
@@ -394,24 +428,25 @@ impl Beside {
         true
     }
 
-    fn name(&self, what: &str, key: &Key) -> String {
+    fn name(&self, kind: Derived, key: &Key) -> String {
         format!(
-            "{}.{}.{what}",
+            "{}.{}.{}",
             stem(&self.root, &self.tree, self.slot),
-            hex(key)
+            hex(key),
+            kind.name()
         )
     }
 }
 
 /// How often a query pays for a derived file: the evidence for building it
 /// in `--index` instead (DEC-922). Often a worker thread's build.
-pub(super) fn note_built(what: &str, built: Option<&'static str>, started: std::time::Instant) {
-    if let Some(built) = built {
+pub(super) fn note_built(kind: Derived, started: std::time::Instant) {
+    if let Some(built) = kind.built() {
         crate::usage::flag_from_any_thread(built);
     }
     if super::profiling() {
         let ms = started.elapsed().as_secs_f64() * 1000.0;
-        eprintln!("{what}: built {ms:.0}ms");
+        eprintln!("{}: built {ms:.0}ms", kind.name());
     }
 }
 
@@ -814,7 +849,11 @@ mod tests {
         let (dir, store) = store("newest", &[WIDGET]);
         let tree = Tree::build(&store, ROOT).unwrap();
         let beside = tree.beside.as_ref().unwrap();
-        let path = |key: &Key| super::dir(&store).unwrap().join(beside.name("probe", key));
+        let path = |key: &Key| {
+            super::dir(&store)
+                .unwrap()
+                .join(beside.name(Derived::Markers, key))
+        };
         let age = |key: &Key, secs: u64| {
             let then = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
             let file = std::fs::File::options()
@@ -824,12 +863,12 @@ mod tests {
             file.set_modified(then).unwrap();
         };
         let (a, b, c) = ([1; 20], [2; 20], [3; 20]);
-        assert!(beside.keep("probe", &a, b"a"));
+        assert!(beside.keep(Derived::Markers, &a, b"a"));
         age(&a, 20);
-        assert!(beside.keep("probe", &b, b"b"));
+        assert!(beside.keep(Derived::Markers, &b, b"b"));
         assert!(path(&a).exists() && path(&b).exists());
         age(&b, 10);
-        assert!(beside.keep("probe", &c, b"c"));
+        assert!(beside.keep(Derived::Markers, &c, b"c"));
         assert!(!path(&a).exists(), "the oldest goes");
         assert!(path(&b).exists() && path(&c).exists());
         assert!(
