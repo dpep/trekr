@@ -1,0 +1,9 @@
+# A heredoc opened before a `def` on the same line has its body inside the
+# def's bytes. Cut out and parsed alone, that body reads as code: a write in
+# it is invented (heredoc2), or it opens a heredoc that swallows real writes
+# (heredoc4).
+symbols lib/heredoc4.rb Arcade,Z,go,inner
+symbols lib/heredoc2.rb Shop,go,inner
+def lib/heredoc4.rb:9:9 status=resolved owner=Gadget via=local:new
+refs Gadget#spin confirmed=1 sites=lib/heredoc4.rb:9:9
+def lib/heredoc2.rb:7:9 status=ambiguous owner=Widget candidates=1 candidate1=Gadget

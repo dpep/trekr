@@ -392,7 +392,7 @@
 --symbols $[]: object
 --symbols $[].col: int
 --symbols $[].end_line: int
---symbols $[].kind: string {class,method,module}
+--symbols $[].kind: string {class,constant,method,module}
 --symbols $[].line: int
 --symbols $[].name: string
 --symbols $[].nesting: array

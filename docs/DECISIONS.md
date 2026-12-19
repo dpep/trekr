@@ -20768,12 +20768,26 @@ positions, and caches it per `def`. A read outside every `def`, a `def`
 whose bytes do not parse cleanly alone, and any file with syntax errors
 analyze the whole file, as before. Never stored; no store bump.
 
-**Why it is exact.** A `def` is a scope no local crosses in either
-direction, so the writes a read in it can see are all in it. The scope opens
-at the name, not the keyword: the receiver of `def io.x` is read in the
-scope around (testbed 797). A heredoc whose body lies past the `def`'s end
-(an endless `def` ending in `<<~X`) puts its reads outside the span, so the
-whole file answers them.
+**When it is exact.** A `def` is a scope no local crosses in either
+direction, so the writes a read in it can see are all in it — provided its
+bytes, parsed alone, mean what they mean in the file. The scope opens at the
+name, not the keyword: the receiver of `def io.x` is read in the scope
+around (testbed 797). Text outside the bytes changes them in one way: a
+heredoc opened earlier on the `def`'s first line puts its body inside them,
+where alone it parses cleanly as code, inventing a write or opening a
+heredoc that swallows real ones (testbed 1230). So a `def` whose line holds
+`<<` before it records no `DefScope`; a shift there costs only the fast
+path, and `private def x` keeps it. The other ways checked do not reach the
+bytes: a string, `%`-literal or comment opened before the `def` would hold
+it, so it is no `def`; `=begin` and `__END__` need column 0, which a `def`'s
+later lines keep, and `__END__` inside one leaves the file with errors; a
+file's `# encoding:` changes what a byte means, but a multibyte character
+whose trailing byte is ASCII (Shift_JIS's `\` escaping a quote) is invalid
+UTF-8, which Prism refuses in a string, so the bytes do not parse cleanly
+alone (`a_def_s_bytes_mean_what_they_do_in_the_file`).
+A heredoc opened in the `def` whose body lies past its end (an endless `def`
+ending in `<<~X`) leaves the bytes alone unterminated, so the whole file
+answers.
 
 **Measured.** Oracle: every local read inside a `def` answers what the
 whole-file analysis answers — the testbed and fixtures in the gate
@@ -20799,7 +20813,9 @@ in that run; neither held: rails cold index 3 interleaved runs each,
 
 **Reverses if** Ruby gains a `def` that sees its caller's locals.
 
-Test: `a_def_alone_reaches_what_the_whole_file_does` (src/resolve/mod.rs).
+Tests: `a_def_alone_reaches_what_the_whole_file_does`,
+`a_def_s_bytes_mean_what_they_do_in_the_file` (src/resolve/mod.rs); testbed
+1230.
 
 ## DEC-946 — `--dead`'s workers read a gem's files through one shared cache
 

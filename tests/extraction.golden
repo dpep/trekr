@@ -496,6 +496,9 @@ ruby tests/testbed/1227-a-generator-template-is-ruby-that-does-not-parse/lib/gen
 ruby tests/testbed/1228-a-named-capture-is-placed-on-its-name/app.rb b12d4ef767a10159
 ruby tests/testbed/1229-a-do-block-in-index-brackets-is-ruby-4-0/app.rb 01b9ea2eb6c100cf
 ruby tests/testbed/123-a-custom-new-makes-what-it-returns/app.rb 31112511ee937775
+ruby tests/testbed/1230-a-heredoc-opened-before-a-def-on-its-line/lib/heredoc2.rb 53d6df1834de1335
+ruby tests/testbed/1230-a-heredoc-opened-before-a-def-on-its-line/lib/heredoc4.rb 889972bd8c7c6ece
+ruby tests/testbed/1230-a-heredoc-opened-before-a-def-on-its-line/lib/widget.rb bfff2bdd6cc1a4d7
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/active_record.rb bf77279fa4459529
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/app.rb 27d0dd0659bb3d47
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/app.rb 4e5feab21068946b

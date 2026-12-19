@@ -439,7 +439,7 @@ said what they are. **A local is typed from the writes its read can see** — th
 LSP answers a local with (`extract/vars.rs`, DEC-064), run the first time a
 query needs it and kept on its facts: over the enclosing `def`'s bytes alone,
 since no local crosses one, or over the whole file for a read outside every
-`def` (DEC-945). An assignment in
+`def` and for a `def` whose line opens a heredoc before it (DEC-945). An assignment in
 another method, or one a later write replaced, has no vote; a write that
 cannot be typed (a parameter, `x = compute`) counts against the answer; and
 writes that type it differently make it `ambiguous`, with the other types'

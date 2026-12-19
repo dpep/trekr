@@ -4669,4 +4669,19 @@ mod def_flow_tests {
                       def o(p)\n  def n(q)\n    q.r\n  end\n  p.s\nend\n";
         assert!(agrees("edges", source.as_bytes()) >= 5);
     }
+
+    /// Text before a `def` that changes what its bytes mean: a heredoc
+    /// opened earlier on its line, and a file's encoding.
+    #[test]
+    fn a_def_s_bytes_mean_what_they_do_in_the_file() {
+        let heredocs = "def go(c)\n  puts(<<~E); def inner(c); a = W.new\n    s = <<~Z\n  E\n    a = G.new\n    Z\n    a.spin\n  end\nend\n\
+                        def go2(c)\n  puts(<<~E); def inner2(c); a = W.new\n    a = nil\n  E\n    a = G.new if c\n    a.spin\n  end\nend\n";
+        agrees("heredocs", heredocs.as_bytes());
+        // Shift_JIS `\x95\x5c` is one character; read as UTF-8 alone, the
+        // `\x5c` would escape the quote, but the invalid byte is an error.
+        let sjis = b"# encoding: shift_jis\ndef go(a = G.new)\n  s = \"\x95\\\"\n  a = W.new #\"\n  a.spin\nend\n";
+        agrees("sjis", sjis);
+        let def = &sjis[sjis.windows(4).position(|w| w == b"\ndef").unwrap() + 1..];
+        assert!(crate::extract::vars::analyze_clean(def).is_none());
+    }
 }

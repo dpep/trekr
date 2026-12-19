@@ -1707,6 +1707,17 @@ fn params_of(node: Option<ruby_prism::ParametersNode<'_>>) -> Vec<Param> {
     out
 }
 
+/// Whether `<<` comes before `at` on its line: a heredoc opened there has
+/// its body in the bytes from `at`, where parsed alone it would read as code.
+fn heredoc_may_open_before(src: &[u8], at: usize) -> bool {
+    let before = &src[..at];
+    let line_start = before
+        .iter()
+        .rposition(|&b| b == b'\n')
+        .map_or(0, |i| i + 1);
+    before[line_start..].windows(2).any(|pair| pair == b"<<")
+}
+
 impl<'pr> Visit<'pr> for Extractor<'_> {
     // `a, b = …` and `m += …` replace what a local held (`sends`).
     fn visit_local_variable_target_node(
@@ -1923,7 +1934,7 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
             .flatten();
         let loc = node.location();
         let name_start = node.name_loc().start_offset();
-        if self.evals.is_empty() {
+        if self.evals.is_empty() && !heredoc_may_open_before(self.src, loc.start_offset()) {
             self.facts.def_scopes.push(crate::core::DefScope {
                 bytes: (loc.start_offset() as u32, loc.end_offset() as u32),
                 from: self.lines.pos(loc.start_offset()),
