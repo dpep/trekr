@@ -6466,6 +6466,69 @@ fn highlight_marks_span_exactly_the_name_written() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A name written in a macro's line answers what it names: the old name of
+/// `alias new old`, bare or a symbol, goes to that method, and a prefixed or
+/// suffixed enum member to the methods it makes. The `alias` keyword is
+/// syntax, as `def` is, and answers nothing.
+#[test]
+fn an_alias_old_name_and_an_enum_member_answer_what_they_name() {
+    let source = concat!(
+        "class Gate\n",                                             // 1
+        "  def user; end\n",                                        // 2
+        "  def can_moderate?; end\n",                               // 3
+        "  alias current_user user\n",                              // 4
+        "  alias :can_flag? :can_moderate?\n",                      // 5
+        "  enum :mode, { no_one: 0, everyone: 1 }, prefix: true\n", // 6
+        "  enum :level, { low: 0 }, suffix: true, scopes: false\n", // 7
+        "end\n",                                                    // 8
+    );
+    let (dir, mut session) = files_session("macro-names", &[("app.rb", source)], "app.rb");
+    // (line, character, where definition goes, what hover names)
+    let cases = [
+        (4, 22, Some("app.rb:2"), Some("Gate#user")),
+        (5, 22, Some("app.rb:3"), Some("Gate#can_moderate?")),
+        (6, 18, Some("app.rb:6"), Some("Gate#mode_no_one?")),
+        (6, 29, Some("app.rb:6"), Some("Gate#mode_everyone?")),
+        (7, 18, Some("app.rb:7"), Some("Gate#low_level?")),
+        (4, 3, None, None),
+    ];
+    for (line, character, site, named) in cases {
+        let at = format!("{line}:{character}");
+        let found = ask(
+            &mut session,
+            &dir,
+            "textDocument/definition",
+            "app.rb",
+            line - 1,
+            character,
+        );
+        let sites = sites_in(&found);
+        assert_eq!(
+            sites.first().map(String::as_str),
+            site,
+            "definition at {at}"
+        );
+        let hover = ask(
+            &mut session,
+            &dir,
+            "textDocument/hover",
+            "app.rb",
+            line - 1,
+            character,
+        );
+        let text = hover["result"]["contents"]["value"].as_str();
+        match named {
+            Some(name) => assert!(
+                text.is_some_and(|t| t.contains(name)),
+                "hover at {at}: {hover}"
+            ),
+            None => assert!(hover["result"].is_null(), "hover at {at}: {hover}"),
+        }
+    }
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// Highlight answers `null` where the same call could be another method's:
 /// a block handed to a method that may run it on another object, a `new`
 /// that runs no `initialize` of the file's, and an unresolved constant,

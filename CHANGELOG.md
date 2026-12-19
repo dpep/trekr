@@ -36,9 +36,14 @@
   written**: on `has_many :items, dependent: :destroy`, Go to Definition and
   hover at `dependent` answered `item_ids=`, and at an enum's second member
   the first's predicate. A def now reads only where its name, `:name` or
-  `"name"` stands as a whole token; a generated name (`item_ids`,
-  `bronze?`) has no characters of its own. `define_method(:x)` is `x` at
+  `"name"` stands as a whole token; a generated name (`item_ids`) has no
+  characters of its own, and an enum member's label answers the methods it
+  makes (`mode_bronze?` under `prefix: true`). `define_method(:x)` is `x` at
   its symbol and `define_method` at the keyword.
+- **The old name of `alias new old` goes to the method it names**: on
+  `user` in `alias current_user user`, Go to Definition, hover and `--def`
+  answered nothing, where `alias_method`'s did. It now answers as a call of
+  `user` on `self` would.
 - **A tree built while another trekr's index commits keeps no snapshot**:
   its namespace could be read from the newer state and kept under the
   older state's key, so the next query of that state mapped the newer one.

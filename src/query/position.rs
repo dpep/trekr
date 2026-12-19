@@ -90,8 +90,14 @@ pub(crate) fn name_span(def: &Def, line: Option<&[u8]>) -> Option<(Pos, usize)> 
         return recorded;
     }
     let Some(line) = line else { return recorded };
+    written_from(line, at, &def.name)
+}
+
+/// The first spelling of method `name` standing as a whole token on `line`
+/// at or after `at`, and its length.
+fn written_from(line: &[u8], at: Pos, name: &str) -> Option<(Pos, usize)> {
     let from = (at.col as usize).checked_sub(1)?;
-    let spellings = spellings(&def.name);
+    let spellings = spellings(name);
     (from..line.len()).find_map(|start| {
         let rest = &line[start..];
         let before = start.checked_sub(1).map(|i| line[i]);
@@ -105,6 +111,66 @@ pub(crate) fn name_span(def: &Def, line: Option<&[u8]>) -> Option<(Pos, usize)> 
                 let col = u32::try_from(start + 1).ok()?;
                 Some((Pos { line: at.line, col }, spelled.len()))
             })?
+    })
+}
+
+/// The member an `enum` def is made from, where its label is written: `on`
+/// of `on: 0`, `:on`, or `"on"`. A prefixed or suffixed member's methods
+/// spell no name of their own, and the label is what makes them.
+fn enum_label(def: &Def, line: &[u8]) -> Option<(Pos, usize)> {
+    if def.via.as_deref() != Some("enum") {
+        return None;
+    }
+    let start = (def.pos.col as usize).checked_sub(1)?;
+    let rest = line.get(start..)?;
+    let quote = rest.first().filter(|b| matches!(b, b'"' | b'\'' | b':'));
+    let open = usize::from(quote.is_some());
+    let name = rest[open..].iter().take_while(|b| ident_byte(**b)).count();
+    let close = usize::from(quote.is_some_and(|q| *q != b':') && rest.get(open + name) == quote);
+    (name > 0).then_some((def.pos, open + name + close))
+}
+
+/// The old name of `alias new old`, as the call of it on `self` that Ruby
+/// looks up there, when the caret is on it.
+fn alias_target(def: &Def, line: &[u8], at_line: u32, col: u32) -> Option<Call> {
+    if def.via.as_deref() != Some("alias") || def.pos.line != at_line {
+        return None;
+    }
+    let target = def.target.as_deref()?;
+    if !target.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
+        return None;
+    }
+    let (new, new_len) = name_span(def, Some(line))?;
+    let after = Pos {
+        line: new.line,
+        col: new.col + new_len as u32,
+    };
+    let (mut pos, len) = written_from(line, after, target)?;
+    if !covers(pos, len, at_line, col) {
+        return None;
+    }
+    // `:old` or `"old"`: the name starts one in, as a symbol a macro is
+    // handed is recorded.
+    if len > target.len() {
+        pos.col += 1;
+    }
+    Some(Call {
+        name: target.to_string(),
+        recv: RecvShape::Implicit,
+        recv_text: None,
+        nesting: def.nesting.as_slice().into(),
+        singleton: def.singleton,
+        recv_pos: None,
+        recv_value: None,
+        block_owner: None,
+        in_example: false,
+        group_body: false,
+        in_scope: false,
+        stands_for: None,
+        written: None,
+        argc: None,
+        block: false,
+        pos,
     })
 }
 
@@ -229,10 +295,17 @@ pub(crate) struct Snapped {
 /// Every name on a line, left to right, with the column it starts at.
 fn names_on_line(facts: &crate::core::Facts, line: u32) -> Vec<(String, u32)> {
     let mut found: Vec<(String, u32)> = Vec::new();
+    let text = facts.source.as_deref().and_then(|s| line_bytes(s, line));
+    // Where each def's name is written: `alias`'s is past the keyword.
+    let written = |d: &Def| {
+        (name_pos(d).line == line)
+            .then(|| name_span(d, text))
+            .flatten()
+    };
     for (name, pos) in facts
         .defs
         .iter()
-        .map(|d| (d.name.as_str(), name_pos(d)))
+        .filter_map(|d| Some((d.name.as_str(), written(d)?.0)))
         .chain(facts.const_refs.iter().map(|r| (r.name.as_str(), r.pos)))
         .chain(facts.calls.iter().map(|c| (c.written_name(), c.pos)))
     {
@@ -363,12 +436,22 @@ pub(crate) fn at_facts(facts: &crate::core::Facts, line: u32, col: u32) -> Optio
     if let Some(def) = facts.defs.iter().filter(named).find(under) {
         return Some(Under::Definition(def.clone()));
     }
-    facts
+    if let Some(call) = facts
         .calls
         .iter()
         .find(|c| covers(c.pos, c.written_len(), line, col))
+    {
+        return Some(Under::Call(call.clone()));
+    }
+    let text = text?;
+    let defs = || facts.defs.iter().filter(move |d| d.pos.line == line);
+    if let Some(call) = defs().find_map(|d| alias_target(d, text, line, col)) {
+        return Some(Under::Call(call));
+    }
+    defs()
+        .find(|d| enum_label(d, text).is_some_and(|(at, len)| covers(at, len, line, col)))
         .cloned()
-        .map(Under::Call)
+        .map(Under::Definition)
 }
 
 /// A call or constant written inside a definition's name, at the position:
@@ -719,6 +802,71 @@ end
         assert!(named(5, 24).is_some(), "on `}}`");
         assert_eq!(named(5, 25), None, "`\"` after `}}`");
         assert_eq!(named(5, 26), None, "`,`");
+    }
+
+    #[test]
+    fn an_alias_keywords_old_name_reads_as_a_call_of_it_on_self() {
+        let source = b"class W\n  def go; end\n  alias went go\n  alias :ran :go\n  class << self\n    alias made new\n  end\nend\n";
+        // (line, col, the call read, on the class side)
+        let cases = [
+            (3, 14, Some(("go", false))),
+            (3, 15, Some(("go", false))),
+            (4, 14, Some(("go", false))),
+            (4, 15, Some(("go", false))),
+            (6, 16, Some(("new", true))),
+            (3, 3, None),  // the keyword
+            (3, 13, None), // the space between
+        ];
+        for (line, col, want) in cases {
+            let found = match at(source, line, col) {
+                Some(Under::Call(call)) => Some((call.name, call.singleton, call.recv)),
+                _ => None,
+            };
+            let want = want.map(|(n, s)| (n.to_string(), s, RecvShape::Implicit));
+            assert_eq!(found, want, "{line}:{col}");
+        }
+    }
+
+    #[test]
+    fn a_prefixed_enum_member_reads_as_the_methods_it_makes() {
+        let source = b"class W\n  enum :mode, { on: 0, \"off\" => 1 }, prefix: true\n  enum :level, [:low, :high], suffix: true, scopes: false\nend\n";
+        // (line, col, the name the def read starts with)
+        let cases = [
+            (2, 17, Some("mode_on")),
+            (2, 18, Some("mode_on")),
+            (2, 19, None), // `:` after the label
+            (2, 24, Some("mode_off")),
+            (2, 28, Some("mode_off")), // the closing quote
+            (2, 29, None),
+            (3, 17, Some("low_level")),
+            (3, 20, Some("low_level")),
+            (3, 21, None),
+            (3, 24, Some("high_level")),
+        ];
+        for (line, col, want) in cases {
+            let found = match at(source, line, col) {
+                Some(Under::Definition(def)) => Some(def.name),
+                _ => None,
+            };
+            assert_eq!(
+                found.is_some(),
+                want.is_some(),
+                "{line}:{col} read {found:?}"
+            );
+            if let (Some(found), Some(want)) = (found, want) {
+                assert!(found.starts_with(want), "{line}:{col} read {found}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_column_snaps_to_where_a_name_is_written() {
+        let facts = crate::extract::extract(b"class W\n  def go; end\n  alias went go\nend\n");
+        let col = NonZeroU32::new(3);
+        let Some((Under::Definition(def), Some(snapped))) = at_or_snap(&facts, 3, col) else {
+            panic!("expected to snap to the alias");
+        };
+        assert_eq!((def.name.as_str(), snapped.col), ("went", 9));
     }
 
     #[test]
