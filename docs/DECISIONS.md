@@ -20891,8 +20891,11 @@ the markers mapped. A tree with no file store places in process, as before.
 
 **The key is the tree's stamp** — the snapshot's key and each root's
 surface key, what the language server rebuilds its tree on (DEC-065,
-DEC-194) — with this file's source, `core/mod.rs`'s (makers' shapes, the
-macro mixin's encoding), the kind and a format number. Placing reads the
+DEC-194) — with the kind, a format number, and the source of every file
+under `src/tree/` and `src/core/`: placing runs through lookups, chains,
+holders and memos as well as its own code, and a narrower list is one a
+change forgets (a test holds the list to the two directories; the store's
+reads are in the snapshot key already). Placing reads the
 namespace, method rows (through lookups), body calls, and `macro` and
 `dynamic` edges; `surface` digests each of them with its file's path
 (DEC-920 added the body calls). The one input outside it is the stdlib's
@@ -21013,4 +21016,5 @@ rebuilds.
 Tests: `a_placement_moves_only_with_the_stamp`,
 `random_edits_place_by_the_stamp`, `a_tree_read_across_a_commit_keeps_nothing`,
 `markers_placed_across_a_commit_are_not_kept`,
-`markers_placed_from_a_failed_read_are_not_kept` (src/tree/placed.rs).
+`markers_placed_from_a_failed_read_are_not_kept`,
+`the_key_reads_every_tree_and_core_source` (src/tree/placed.rs).
