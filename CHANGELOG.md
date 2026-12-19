@@ -23,6 +23,12 @@
 
 ### Fixed
 
+- **`super` in a module a class extends lands**: in a concern's
+  `class_methods` block, or a module a class `extend`s, `--def` on `super`
+  was residue ("no class the index knows mixes it in"), and `--dead` graded
+  the method `unreferenced` though it overrides one a framework calls
+  (`_insert_record`). It now lands on the next method up the class side,
+  and `--dead` grades the method `override`.
 - **A column behind a concern's `enum` is not an override of it**: in a
   concern whose `included` block declares `enum :visibility`, `--def` on
   `self.visibility` was ambiguous, offering the model's schema column as "a

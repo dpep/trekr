@@ -1613,19 +1613,38 @@ pub(super) fn super_landings(
         .map(|owner| tree.variant_at(&owner, path))
         .ok_or("the method `super` is in has no owner the index knows")?;
     let via_includers = tree.kind_of(&owner) == Some("module") && !call.singleton;
-    let classes = if via_includers {
-        let mixers = tree.mixers_of(&owner);
+    // A module's method also runs on the class side of each class that
+    // extends it, or holds it as a concern's `ClassMethods` (DEC-903).
+    let classes: Vec<(String, bool)> = if via_includers {
+        let mut mixers: Vec<(String, bool)> = tree
+            .mixers_of(&owner)
+            .into_iter()
+            .map(|class| (class, false))
+            .collect();
+        mixers.extend(
+            class_side_holders(tree, &owner)
+                .into_iter()
+                .map(|c| (c, true)),
+        );
         if mixers.is_empty() {
             return Err("`super` is in a module, and no class the index knows mixes it in");
         }
         mixers
     } else {
-        vec![owner.clone()]
+        vec![(owner.clone(), false)]
+    };
+    let own = || {
+        tree.lookup(&owner, false, &call.name)
+            .filter(|own| own.owner == owner)
     };
     let per_class: Vec<(String, Option<crate::tree::MethodDef>)> = classes
         .into_iter()
-        .filter_map(|class| {
-            let landing = tree.after_in_chain(&class, call.singleton, &owner, &call.name)?;
+        .filter_map(|(class, class_side)| {
+            let landing = if class_side {
+                tree.after_on_class_side(&class, &own()?, &call.name)
+            } else {
+                tree.after_in_chain(&class, call.singleton, &owner, &call.name)?
+            };
             Some((class, landing))
         })
         .collect();
@@ -1637,6 +1656,28 @@ pub(super) fn super_landings(
         per_class,
         via_includers,
     })
+}
+
+/// The classes whose class side holds `module`, each once: a subclass
+/// adds nothing ahead of what its superclass holds, so its `super` lands
+/// where the superclass's does.
+fn class_side_holders(tree: &Tree, module: &str) -> Vec<String> {
+    let holders: Vec<String> = tree
+        .holders_of(module)
+        .into_iter()
+        .filter_map(|(class, class_side)| class_side.then_some(class))
+        .collect();
+    holders
+        .iter()
+        .filter(|class| {
+            !tree
+                .superclass_chain(class)
+                .iter()
+                .skip(1)
+                .any(|above| holders.contains(above))
+        })
+        .cloned()
+        .collect()
 }
 
 /// The methods a definition overrides: what a `super` written in it would

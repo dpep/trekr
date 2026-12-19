@@ -1,0 +1,11 @@
+# A module's method also runs on the class side of a class that extends it,
+# or that holds it as a concern's `ClassMethods`. `super` there was asked
+# only of the module's includers, found none, and was residue; `--dead`
+# then graded the override `unreferenced`, though whoever calls the method
+# it overrides (ActiveRecord's `_insert_record`) runs it. Herald inherits
+# Crier's extend and is not counted twice.
+def app.rb:16:7 status=resolved owner=Persistence::ClassMethods
+def app.rb:26:16 status=resolved owner=Speaker confidence=1
+def app.rb:38:15 status=resolved owner=Person
+refs Speaker.shout confirmed=1 possible=0 excluded=0
+dead app.rb SafeInsert::ClassMethods#_insert_record=override Loud#shout=override Polite#greet=override
