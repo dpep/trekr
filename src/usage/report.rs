@@ -116,6 +116,7 @@ pub(crate) fn summary(rows: &[Row], days: Option<u32>) -> String {
     let mut text = format!("trekr usage, {window}: {first} — {last}\n");
 
     let count = |f: &Feature, outcome: &str| f.outcomes.get(outcome).copied().unwrap_or(0);
+    let mut tabled = false;
     for (surface, title) in [("cli", "command line"), ("lsp", "editor (--lsp)")] {
         let mut shown: Vec<(&String, &Feature)> = features
             .iter()
@@ -140,6 +141,7 @@ pub(crate) fn summary(rows: &[Row], days: Option<u32>) -> String {
                 .cmp(&(unasked(b.0), a.1.uses, a.1.rejected))
                 .then_with(|| a.0.cmp(b.0))
         });
+        tabled = true;
         let _ = writeln!(
             text,
             "\n{:<22}{:>6}{:>6}{:>8}{:>7}{:>7}{:>9}  {:<8}{:<8}callers",
@@ -268,8 +270,20 @@ pub(crate) fn summary(rows: &[Row], days: Option<u32>) -> String {
     if !versions.is_empty() {
         let _ = writeln!(text, "trekr versions: {}", ranked(&versions));
     }
+    if tabled {
+        text.push_str(LEGEND);
+    }
     text
 }
+
+/// What the table's columns and the lines under it count.
+const LEGEND: &str = "
+uses: calls that reached the command or request, each a hit (answered),
+  unsure (answered short of certain), empty (no answer) or an error
+rejected: turned away before any work, and not among the uses
+median, p90: time taken · callers: who called
+answered via: the resolver behind each answer · trekr versions: each use's trekr
+";
 
 /// The latency bucket holding the `q` quantile of these counts.
 fn bucket_at(counts: &std::collections::BTreeMap<String, i64>, q: f64) -> &'static str {
@@ -415,6 +429,21 @@ mod tests {
         );
         assert!(!text.contains("def json"), "{text}");
         assert!(text.contains("trekr versions: unrecorded 3\n"), "{text}");
+        // Every column is said under the table.
+        assert!(text.ends_with(LEGEND), "{text}");
+        for column in [
+            "uses:",
+            "hit (",
+            "unsure (",
+            "empty (",
+            "error",
+            "rejected:",
+            "median",
+            "p90",
+            "callers:",
+        ] {
+            assert!(LEGEND.contains(column), "{column}");
+        }
     }
 
     #[test]

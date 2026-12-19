@@ -158,7 +158,7 @@ convention-only  activerecord/lib/active_record/associations/association.rb:212 
 super-only       activerecord/lib/active_record/associations/belongs_to_association.rb:104  ActiveRecord::Associations::BelongsToAssociation#target_changed?  — reached only by `super` from ActiveRecord::Associations::BelongsToPolymorphicAssociation   (lower confidence: public_send)
 …
 
-149 candidates in 34 file(s), 50 clear and 99 lower: 8 unreferenced, 1 test-only, 3 override, 7 convention-only, 2 super-only, 128 single-caller
+149 candidates in 30 file(s) (34 read), 61 clear and 88 lower: 8 unreferenced, 1 test-only, 3 override, 7 convention-only, 2 super-only, 128 single-caller
 ```
 
 It lists methods, then a spec's `let`s, `subject`s, group `def`s and shared

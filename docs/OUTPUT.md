@@ -41,7 +41,7 @@ When a run fails under `--json`/`--ndjson`, stdout carries one object instead
 of an answer:
 
 ```json
-{ "error": "cannot read app/gone.rb: No such file or directory (os error 2)", "kind": "not_found", "code": 66 }
+{ "error": "cannot read app/gone.rb (relative to ~/shop): No such file or directory (os error 2)", "kind": "not_found", "code": 66 }
 ```
 
 `kind` is stable and `code` is the exit code. The message also goes to stderr;

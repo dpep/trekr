@@ -960,6 +960,7 @@ fn plan_gems(
         report.found += 1;
         if entry.elsewhere {
             report.other_ruby.push(named.clone());
+            report.other_ruby_homes.insert(gem_home(&gem_root));
         }
         report.picked.push(named);
         if matches!(entry.gem.source, crate::gems::Source::Git { .. }) {
@@ -1362,6 +1363,9 @@ struct GemReport {
     /// checkout's Ruby has no copy that would do (DEC-291).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     other_ruby: Vec<String>,
+    /// The gem homes those came from, for the text to say whose they are.
+    #[serde(skip)]
+    other_ruby_homes: std::collections::BTreeSet<String>,
     /// Picks whose requirement, as written, trekr could not read without
     /// running it; the highest installed was taken instead.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1552,9 +1556,19 @@ pub(super) fn cmd_index(
             println!("  picked: {}", abridged(&gems.picked));
         }
         if !gems.other_ruby.is_empty() {
+            let ours = match gems
+                .about
+                .as_ref()
+                .and_then(|about| about.version.as_deref())
+            {
+                Some(version) => format!(" ({version})"),
+                None => String::new(),
+            };
+            let homes: Vec<&str> = gems.other_ruby_homes.iter().map(String::as_str).collect();
             println!(
-                "  {} found only in another Ruby's gems, not the checkout's Ruby's: {}",
+                "  {} found only in another Ruby's gems, at {}, not the checkout's Ruby's{ours}: {}",
                 gems.other_ruby.len(),
+                homes.join(", "),
                 abridged(&gems.other_ruby)
             );
         }
@@ -1707,6 +1721,19 @@ pub(super) fn abridged(gems: &[String]) -> String {
         out.push_str(&format!(", and {more} more (--json lists all)"));
     }
     out
+}
+
+/// The gem home a gem was unpacked into, shortened: the directory holding
+/// its `gems/`, or `bundler/gems/` for a git checkout.
+fn gem_home(gem_root: &Path) -> String {
+    let gems = gem_root
+        .ancestors()
+        .find(|dir| dir.file_name().is_some_and(|name| name == "gems"));
+    let mut home = gems.and_then(Path::parent).unwrap_or(gem_root);
+    if home.file_name().is_some_and(|name| name == "bundler") {
+        home = home.parent().unwrap_or(home);
+    }
+    paths::pretty(&home.to_string_lossy())
 }
 
 #[cfg(test)]

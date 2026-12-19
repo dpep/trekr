@@ -2290,7 +2290,7 @@ fn an_error_exits_on_its_own_code_and_speaks_json_when_asked() {
             &[],
             66,
             "not_found",
-            "gone.rb",
+            "gone.rb (relative to ",
         ),
         (&dir, &["--dead", "gone"], &[], 66, "not_found", "gone"),
         (
@@ -2299,7 +2299,7 @@ fn an_error_exits_on_its_own_code_and_speaks_json_when_asked() {
             &[],
             66,
             "not_found",
-            "gone.rb",
+            "gone.rb (relative to ",
         ),
         (
             &dir,
@@ -5228,9 +5228,12 @@ fn dead_candidates_are_tiered_by_the_evidence_found() {
     // Counted by tier, in text and JSON alike; a tier with none is a zero.
     // The class nothing names is a candidate too, after the methods.
     assert!(
-        text.contains("7 candidates in 1 file(s), 6 clear and 1 lower: 4 unreferenced, 1 convention-only, 2 single-caller; 1 of them classes, modules or constants"),
+        text.contains("7 candidates in 1 file(s) (1 read), 6 clear and 1 lower: 4 unreferenced, 1 convention-only, 2 single-caller; 1 of them classes, modules or constants"),
         "{text}"
     );
+    // The files the rows are in, apart from the files read: caller.rb has none.
+    let all = stdout(&trekr(&db, &dir, &["--dead", "."]));
+    assert!(all.contains(" candidates in 2 file(s) (3 read), "), "{all}");
     assert!(text.contains("  class Thing  "), "{text}");
     assert_eq!(by_name["Thing"]["kind"], "class", "{value}");
     assert_eq!(by_name["never_used"]["kind"], "method", "{value}");
@@ -7730,8 +7733,11 @@ end
     assert_eq!(root_of(1), own_widget.to_str().unwrap());
     assert_eq!(root_of(2), stdlib, "its Ruby ships it");
     let text = stdout(&trekr_env(&db, &dir, &["--index"], &env));
+    // Whose each Ruby is: the checkout's by version, the other's by its gems.
     assert!(
-        text.contains("another Ruby") && text.contains("other 2.0.0"),
+        text.contains("1 found only in another Ruby's gems, at ")
+            && text
+                .contains(".rvm/gems/ruby-9.6.1, not the checkout's Ruby's (9.7.1): other 2.0.0"),
         "{text}"
     );
 

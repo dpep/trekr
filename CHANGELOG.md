@@ -75,9 +75,17 @@
   `trekr 'Owner#method'` said nothing defined it. It answers from the files
   as they are now, names them on stderr, and carries `index` under
   `--json`.
+- **`--dead`'s closing line counts the files its candidates are in**, with
+  the files read beside them: `14 candidates in 5 file(s) (8 read)`, where
+  it gave the 8 as the candidates' files.
 - **An `--index` that runs past five seconds says what it is doing**, on
   stderr — git, the checkout's files, the gems, Ruby's signatures, the
   tree — where it said nothing until it ended.
+- **Three messages say what a reader had to work out**: `--usage` explains
+  its columns under the table; a relative path `--def` or `--symbols`
+  cannot find names the directory it was read from; and `--index`'s gems
+  found only in another Ruby's directories name where they were found and
+  the checkout's Ruby's version.
 
 ### Changed
 

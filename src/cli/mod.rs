@@ -672,7 +672,13 @@ fn read_input(path: &Path) -> anyhow::Result<Vec<u8>> {
             std::io::ErrorKind::InvalidInput | std::io::ErrorKind::FileTooLarge => Failure::Usage,
             _ => Failure::Io,
         };
-        kind.error(format!("cannot read {}: {error}", path.display()))
+        let from = match (kind, std::env::current_dir()) {
+            (Failure::NotFound, Ok(cwd)) if path.is_relative() => {
+                format!(" (relative to {})", paths::pretty(&cwd.to_string_lossy()))
+            }
+            _ => String::new(),
+        };
+        kind.error(format!("cannot read {}{from}: {error}", path.display()))
     })
 }
 

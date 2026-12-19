@@ -400,7 +400,7 @@ pub(super) fn cmd_dead(out: Output, paths: &[PathBuf]) -> anyhow::Result<ExitCod
         );
     }
     if !found {
-        println!("no candidates in {scope} file(s)");
+        println!("no candidates in {scope} file(s) read");
         return Ok(exit_on(found));
     }
     let tiers: Vec<String> = DeadTier::ALL
@@ -422,10 +422,12 @@ pub(super) fn cmd_dead(out: Output, paths: &[PathBuf]) -> anyhow::Result<ExitCod
     .filter(|(n, _)| *n > 0)
     .map(|(n, what)| format!("{n} of them {what}"))
     .collect();
+    let files: HashSet<&str> = rows.iter().map(|row| row.path.as_str()).collect();
     // The grades count every candidate, so they sit beside the total.
     println!(
-        "\n{} candidates in {scope} file(s), {} clear and {} lower: {}{}",
+        "\n{} candidates in {} file(s) ({scope} read), {} clear and {} lower: {}{}",
         rows.len(),
+        files.len(),
         summary.confidence.clear,
         summary.confidence.lower,
         tiers.join(", "),
