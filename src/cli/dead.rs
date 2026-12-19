@@ -187,6 +187,18 @@ impl DeadKind {
             Self::Constant => "constant",
         }
     }
+
+    /// The `--usage` flag a run that returned one carries: which of
+    /// `--dead`'s surfaces it reached (DEC-950).
+    fn usage_flag(self) -> &'static str {
+        match self {
+            Self::Method => "method",
+            Self::Let => "let",
+            Self::Subject => "subject",
+            Self::SharedGroup => "shared-group",
+            Self::Class | Self::Module | Self::Constant => "constant",
+        }
+    }
 }
 
 /// `--dead`'s tiers, from the least evidence of use to the most.
@@ -353,6 +365,11 @@ pub(super) fn cmd_dead(out: Output, paths: &[PathBuf]) -> anyhow::Result<ExitCod
         scope += dead_in(&store, root, scoped, &mut rows, &mut defs)?;
     }
     note_candidate_callers(&mut rows, &defs);
+    for kind in DeadKind::ALL {
+        if rows.iter().any(|row| row.kind == kind) {
+            crate::usage::flag(kind.usage_flag());
+        }
+    }
 
     let found = !rows.is_empty();
     let summary = DeadSummary::of(&rows);

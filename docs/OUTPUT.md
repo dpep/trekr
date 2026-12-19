@@ -988,7 +988,9 @@ by the retention (DEC-651). Its fields:
 `--usage --json` (or `--ndjson`) emits the stored rows themselves, one per
 day and combination: `day`, `surface` (`cli` or `lsp`), `feature` (the
 command or LSP operation), `flags` (the knobs reached for, never their
-values), `origin` (who called), `outcome` (`hit`, `uncertain`, `empty`,
+values; a `--dead` row also names the kinds of candidate it returned,
+`method`, `let`, `subject`, `shared-group` and `constant` for a class,
+module or constant), `origin` (who called), `outcome` (`hit`, `uncertain`, `empty`,
 `not-indexed`, `cancelled`, `error:<kind>`), `rejected` (the outcome is
 `error:usage`, `error:not_found` or `error:not_a_repo`: the call was turned
 away before any work, and the summary counts it apart from the uses),

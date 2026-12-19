@@ -21054,6 +21054,13 @@ by them:
   next one. A request's start (`usage::begin`) clears only its own
   thread's note, so the warm-up's tree, built while the editor was quiet,
   is counted with the first request, the one it was built for.
+- **A `--dead` row names the kinds of candidate it returned**, as flags
+  from `DeadKind`: `method`, `let`, `subject`, `shared-group`, and
+  `constant` for a class, module or constant (`dead_consts` answers all
+  three). Flags, not a column: they ride the key every older trekr
+  upserts against, so nothing about the file changes (DEC-932). Gem mode
+  adds none: its rows are only gems, and `gems` with the outcome already
+  says whether any came back.
 
 **Why.** `tree-built` was flagged on the building thread's note, which
 only the CLI's and the serve loop's own threads are ever asked for: a
@@ -21064,5 +21071,11 @@ process-wide set from the same workers, so a build running beside a
 request was credited to whichever request ended first. DEC-922 and
 DEC-942 name these flags as the evidence to revisit on.
 
+`--dead` is the highest-upkeep feature by the pruning review's count of
+Fixed entries, and its outcome was `hit` on 289 of 290 counted runs (the local file, 2026-12-19): the
+count said it was used, not which of its surfaces were. Spec members (`dead_tests.rs`) and constants
+(`dead_consts*`, about 3,000 lines) are the two whose keep-or-cut is open.
+
 Tests: `a_sessions_first_request_counts_the_tree_built_for_it`,
-`a_build_apart_is_counted_where_its_result_is_used`.
+`a_build_apart_is_counted_where_its_result_is_used`,
+`usage_names_the_kinds_of_candidate_dead_returned`.

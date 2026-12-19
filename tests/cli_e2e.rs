@@ -2742,7 +2742,11 @@ fn usage_tells_modes_and_knobs_apart_and_records_the_version() {
     // The first `--dead` builds the kept holders (DEC-922).
     assert_eq!(
         flags("dead"),
-        ["gems", "holders-built", "scoped"],
+        [
+            "constant,holders-built,method",
+            "constant,method,scoped",
+            "gems"
+        ],
         "{rows:?}"
     );
     assert_eq!(flags("status"), ["", "all"], "{rows:?}");
@@ -2912,6 +2916,42 @@ fn a_query_whose_index_beat_its_first_look_maps_the_tree_that_index_prepared() {
         .find(|r| r["feature"] == "refs")
         .unwrap_or_else(|| panic!("{rows}"));
     assert_eq!(refs["flags"], "indexed", "{rows}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// `--dead`'s row names which kinds of candidate it returned, so a count
+/// says whether spec members or constants are what its users read.
+#[test]
+fn usage_names_the_kinds_of_candidate_dead_returned() {
+    let (dir, db) = ruby_scratch("usage-dead-kinds");
+    git(&dir, &["init", "-q"]);
+    fs::create_dir_all(dir.join("spec")).unwrap();
+    fs::write(
+        dir.join("spec/widget_spec.rb"),
+        "RSpec.describe \"Widget\" do\n  let(:spare) { 1 }\n  subject(:gadget) { 3 }\n\n  \
+         it { expect(1).to eq(1) }\nend\n",
+    )
+    .unwrap();
+    commit_all(&dir);
+    trekr(&db, &dir, &["--index"]);
+    let found = json(&trekr(&db, &dir, &["--dead", ".", "--json"]));
+    let mut kinds: Vec<&str> = found["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["kind"].as_str().unwrap())
+        .collect();
+    kinds.sort();
+    assert_eq!(kinds, ["let", "subject"], "{found}");
+    let rows = json(&trekr(&db, &dir, &["--usage", "--json"]));
+    let dead: Vec<&str> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["feature"] == "dead")
+        .map(|r| r["flags"].as_str().unwrap())
+        .collect();
+    assert_eq!(dead, ["json,let,subject"], "{rows}");
     let _ = fs::remove_dir_all(&dir);
 }
 

@@ -12,6 +12,9 @@
 - **Highlight on a class, module or constant marks what resolves to it**:
   its definitions in the file and each mention Ruby's lookup places as the
   same constant; a same-named constant of another scope stays dark.
+- **`--usage` says which kinds of candidate a `--dead` run returned**: its
+  row's flags name `method`, `let`, `subject`, `shared-group` or
+  `constant` for each kind in the answer.
 
 ### Fixed
 
