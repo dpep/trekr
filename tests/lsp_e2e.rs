@@ -2076,6 +2076,30 @@ fn a_syntax_error_is_published_as_a_diagnostic_and_cleared_when_fixed() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// Ruby 4.0 accepts a `case` whose every branch returns as a value; 4.1
+/// calls it a void value expression.
+#[test]
+fn ruby_4_0_that_4_1_rejects_publishes_no_diagnostic() {
+    let (dir, db) = ruby_scratch("diag-4-0");
+    repo(&dir);
+    let mut session = Session::start(&db, &dir);
+    session.initialize(&dir);
+
+    session.notify(
+        "textDocument/didOpen",
+        serde_json::json!({"textDocument": {
+            "uri": uri_of(&dir, "app.rb"), "languageId": "ruby", "version": 1,
+            "text": "def pick(w)\n  x = case w\n      when 1 then return\n      else return\n      end\nend\n"
+        }}),
+    );
+    let published = session.read();
+    assert_eq!(published["method"], "textDocument/publishDiagnostics");
+    assert_eq!(published["params"]["diagnostics"], serde_json::json!([]));
+
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// The log has to record an *empty* answer as plainly as a full one — the
 /// defect it was written for was nine operations all returning nothing, with
 /// no way to tell whether the requests even arrived.

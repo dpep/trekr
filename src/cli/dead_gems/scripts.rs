@@ -142,7 +142,7 @@ pub(super) fn parses_as_code(raw: &[u8]) -> bool {
             self.check(&node);
         }
     }
-    let parsed = ruby_prism::parse(raw);
+    let parsed = crate::prism::parse(raw);
     if parsed.errors().next().is_some() {
         return false;
     }

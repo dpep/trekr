@@ -3,3 +3,6 @@
 # ran at the top level, and `--refs` said `Indexer` had no `save_all`.
 # trekr parses 4.0's syntax.
 symbols app.rb Indexer,lookup,after_lookup,save_all
+refs Indexer#save_all status=resolved confirmed=1 possible=0
+refs Indexer#after_lookup status=resolved resolves_to=Indexer#after_lookup
+def app.rb:7:5 status=resolved owner=Indexer

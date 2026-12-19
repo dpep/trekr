@@ -436,7 +436,7 @@ impl Routes {
         scope: &Scope,
         depth: usize,
     ) {
-        let parsed = ruby_prism::parse(source);
+        let parsed = crate::prism::parse(source);
         let lines = LineIndex::new(source);
         let mut reader = Reader {
             routes: self,
@@ -770,7 +770,7 @@ fn isolated(source: &[u8]) -> Vec<(String, String)> {
     {
         return Vec::new();
     }
-    let parsed = ruby_prism::parse(source);
+    let parsed = crate::prism::parse(source);
     let mut visit = Isolates {
         source,
         around: Vec::new(),
@@ -1537,7 +1537,7 @@ impl<'pr> Reader<'_, '_> {
         if !self.reread(node) {
             return;
         }
-        let parsed = ruby_prism::parse(&source);
+        let parsed = crate::prism::parse(&source);
         let lines = LineIndex::new(&source);
         let mut reader = Reader {
             routes: self.routes,

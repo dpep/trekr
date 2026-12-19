@@ -1741,7 +1741,7 @@ fn method_blocks(source: &[u8]) -> Vec<(crate::core::Pos, crate::core::Pos)> {
     if !source.windows(7).any(|w| w == b"define_") {
         return Vec::new();
     }
-    let parsed = ruby_prism::parse(source);
+    let parsed = crate::prism::parse(source);
     let lines = LineIndex::new(source);
     let mut blocks = Blocks {
         lines: &lines,

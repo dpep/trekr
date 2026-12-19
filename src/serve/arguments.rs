@@ -62,7 +62,7 @@ enum Key {
 /// The innermost call whose argument list holds `offset`. A block's body, or
 /// a `def`'s, is not its caller's arguments.
 fn open_call(source: &[u8], offset: usize) -> Option<OpenCall> {
-    let parsed = ruby_prism::parse(source);
+    let parsed = crate::prism::parse(source);
     let mut finder = Finder {
         offset,
         found: None,
@@ -272,7 +272,7 @@ fn code_of(path: &str, text: &str) -> Option<String> {
     if code.len() != text.len() {
         return None;
     }
-    let comments: Vec<Range<usize>> = ruby_prism::parse(&code)
+    let comments: Vec<Range<usize>> = crate::prism::parse(&code)
         .comments()
         .map(|c| span(&c.location()))
         .collect();

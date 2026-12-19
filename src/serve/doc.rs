@@ -539,7 +539,7 @@ const STUB: &str = "def x";
 /// Where the first `def`'s parameter list is, and each parameter in it, in
 /// the order facts list them.
 fn parameters(source: &str) -> Option<(std::ops::Range<usize>, Vec<std::ops::Range<usize>>)> {
-    let parsed = ruby_prism::parse(source.as_bytes());
+    let parsed = crate::prism::parse(source.as_bytes());
     let def = parsed
         .node()
         .as_program_node()?

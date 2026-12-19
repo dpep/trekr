@@ -82,7 +82,7 @@ mod tests {
 
     fn parses(src: &str) {
         let out = erb_ruby(src.as_bytes()).unwrap();
-        let parsed = ruby_prism::parse(&out);
+        let parsed = crate::prism::parse(&out);
         let errors: Vec<String> = parsed
             .errors()
             .map(|e| String::from_utf8_lossy(e.message()).into_owned())
@@ -111,7 +111,7 @@ mod tests {
     #[test]
     fn two_tags_on_a_line_are_two_statements() {
         let out = erb_ruby(b"<%= a %> <%= b %>").unwrap();
-        let parsed = ruby_prism::parse(&out);
+        let parsed = crate::prism::parse(&out);
         let statements = parsed
             .node()
             .as_program_node()

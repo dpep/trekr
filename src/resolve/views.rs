@@ -560,7 +560,7 @@ fn callbacks_before(source: &[u8], action: &str) -> Vec<String> {
             ruby_prism::visit_call_node(self, node);
         }
     }
-    let parsed = ruby_prism::parse(source);
+    let parsed = crate::prism::parse(source);
     let mut callbacks = Callbacks {
         action,
         found: Vec::new(),

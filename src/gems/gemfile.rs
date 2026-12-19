@@ -55,7 +55,7 @@ pub(crate) struct Declared {
 }
 
 pub(crate) fn declarations(source: &[u8]) -> Declared {
-    let parsed = ruby_prism::parse(source);
+    let parsed = crate::prism::parse(source);
     let mut reader = Reader {
         source,
         groups: Vec::new(),
@@ -438,7 +438,7 @@ pub(crate) fn gemspec_name(source: &[u8]) -> Option<String> {
             ruby_prism::visit_call_node(self, node);
         }
     }
-    let parsed = ruby_prism::parse(source);
+    let parsed = crate::prism::parse(source);
     let mut finder = Finder(None);
     finder.visit(&parsed.node());
     finder.0
@@ -499,7 +499,7 @@ pub(crate) fn spec(source: &[u8]) -> Spec {
             ruby_prism::visit_call_node(self, node);
         }
     }
-    let parsed = ruby_prism::parse(source);
+    let parsed = crate::prism::parse(source);
     let mut finder = Finder(
         Spec {
             executables: Some(Vec::new()),

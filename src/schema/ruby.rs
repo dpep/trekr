@@ -32,7 +32,7 @@ pub(crate) fn tables(src: &[u8]) -> Vec<Table> {
             ruby_prism::visit_call_node(self, call);
         }
     }
-    let parsed = ruby_prism::parse(src);
+    let parsed = crate::prism::parse(src);
     let mut walk = Walk {
         src,
         lines: LineIndex::new(src),

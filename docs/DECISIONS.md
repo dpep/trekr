@@ -20665,22 +20665,42 @@ the idle +7 MB is found to grow with threads.
 
 Test: `sqlite_allocates_through_jemalloc` (src/main.rs).
 
-## DEC-941 — Prism 2.3, whose parser allocates through its own arena
+## DEC-941 — Prism 2.3, parsing Ruby 4.0's syntax, allocating through its own arena
 
-**Decided.** trekr parses with `ruby-prism` 2.3.0. Prism 2 allocates most of
+**Decided.** trekr parses with `ruby-prism` 2.3.0, at Ruby 4.0's syntax,
+through `prism::parse`; `clippy.toml` refuses `ruby_prism::parse`. Prism 2 allocates most of
 a parse from a per-parse arena (`xmalloc`'d blocks from 8 KB, growing to
 1 MB) and frees it in one go, which is what DEC-940's "Prism per-parse arena"
 wanted from a fork; the crate now has it with nothing to configure.
+
+**The syntax version.** With no options Prism parses the newest syntax it
+knows, which was 4.0 under 1.9 and is 4.1 under 2.3. 4.1 rejects valid
+older Ruby (`table[fetch_key :id do 1 end]`, bug 21168, whose recovery
+closed the class early and left its later methods at the top level; a
+`case` whose branches all return, used as a value) and accepts what 4.0
+rejects (`def g(a, b,)`, `&nil`). Facts are a function of a blob's bytes
+alone, so the version cannot follow the checkout's Ruby; it is fixed at
+4.0, which is what 1.9 parsed and what the comparisons below hold
+against. Moving to 4.1 is a decision of its own. The shared options are
+only read by a parse (`pm_parser_init` copies what it keeps), so one
+`ParseOptions` serves every thread.
 
 **The port.** 2.x keeps a location as a `u32` start and length:
 `Location::start()`/`end()` replace `start_offset()`/`end_offset()`.
 `prism::Offsets` gives a location back its two `usize` offsets, the index
 trekr slices `&[u8]` and counts lines with, so ~240 call sites stay as they
 were and the cast lives in one place; converting them would have written
-`as usize` at each. The rest is API: `SymbolNode::content_loc` (always
-present; 1.9's `value_loc` was `None` only for `:''`), `Diagnostic::message`
-as bytes, and `ParametersNode::block` now a `Node` that may be Ruby 4.1's
-`&nil`, which declares no block parameter.
+`as usize` at each. The rest is API: `SymbolNode::content_loc` (non-optional;
+1.9's `value_loc` was an `Option` that was `Some` in every probe),
+`Diagnostic::message` as bytes, and `ParametersNode::block` now a `Node`
+that may be a `NoBlockParameterNode`. Under 4.0 `&nil` is an error, and
+recovery reads an anonymous block parameter. For an empty label
+(`"": 1`), 2.3's `content_loc` is `0..0`: a render local named `""` is
+placed at 1:0, which nothing reads, since no call is named `""`.
+
+**One fix.** A regex literal's named captures (`/(?<who>\w+)/ =~ s`) are
+placed on their names; 1.9 placed every one at the regex's start, so
+`--def` on `who` answered another capture or the `=~` (testbed 1228).
 
 **What moved.** Stored facts, compared blob by blob between a 1.9 and a 2.3
 store (every fact table, as `store::golden` dumps them): identical on all
@@ -20689,15 +20709,19 @@ of graphql's 4,688 blobs, k32's 340 and widget_shop's 6,186; 1 of rails'
 templates saved as `.rb` (rspec-rails', rswag's, jbuilder's), which do not
 parse: their `parse_errors` count, a `<` or `-` call read out of `<%=`,
 and the nesting of a constant inside a recovered block. Error recovery,
-neither better nor worse. Store version 92; testbed 1227 holds such a
-template, so its golden line is what moved. widget_shop's gold verdicts
+neither better nor worse. Store version 93; testbed 1227 holds such a
+template, and 1229 the index-bracket block. widget_shop's gold verdicts
 (3,151 sites) are byte-identical; `script/fuzz_mixins.py` 1 and 2 at 200
 are 41 and 37 wrong, as before.
 
 **Measured** against main with 1.9 (`script/resources.py`, macOS M2,
 jemalloc as DEC-924/940; interleaved, medians of 3 CLI runs; LSP medians of
-3 sessions; load 12–46). CLI stdout hashes identical on every query; store
-bytes identical.
+3 sessions; load 12–46). CLI stdout hashes identical on every query
+measured; store bytes identical. The table is of the build parsing 4.1;
+a second run, base against it and against the build pinned to 4.0
+(CLI only, interleaved), put 4.0 within −4 to +3 % of 4.1's instructions
+on every query, median 0, with stdout identical across all three, and the
+cold-index peak on rails at +19 MB.
 
 | | graphql | rails | discourse | k32 |
 | --- | ---: | ---: | ---: | ---: |
@@ -20705,7 +20729,7 @@ bytes identical.
 | `--dead` instructions | −5 % | −6 % | −4 % | −2 % |
 | `--def` instructions | −3 / −10 % | 0 / −2 % | 0 / −6 % | 0 / −2 % |
 | cold index instructions (3 runs) | −9 to −12 % | −7 to −10 % | −8 to −9 % | −4 / −8 % |
-| cold index peak (3 runs) | +5 to +15 MB | +7 to +18 MB | ±35 MB, no direction | −2 MB |
+| cold index peak (3 runs) | +5 to +15 MB | +7 to +19 MB | ±35 MB, no direction | −2 MB |
 | other CLI peaks | within ±2 MB | | −4 to +2 MB | |
 | LSP instructions, a session | −11 % | −3 % | −10 % | −3 % |
 | LSP steady footprint | 40 → 39 MB | 50 → 49 MB | 78 → 80 MB | 23 → 23 MB |

@@ -351,7 +351,7 @@ fn runtime_dependencies(dir: &Path, name: &str, version: &str) -> Vec<Dependency
 /// `gem` from a path or git, or for another platform, is not an installed
 /// release and is left out.
 fn dependencies(source: &[u8]) -> Vec<Dependency> {
-    let parsed = ruby_prism::parse(source);
+    let parsed = crate::prism::parse(source);
     let mut found = Collector::default();
     found.visit(&parsed.node());
     found.found
@@ -747,7 +747,7 @@ pub(super) fn ruby_requirements(repo: &Path) -> Vec<(String, String)> {
         .flat_map(|path| {
             let file = path.file_name().unwrap_or_default().to_string_lossy();
             let source = crate::scan::read_source(path).unwrap_or_default();
-            let parsed = ruby_prism::parse(&source);
+            let parsed = crate::prism::parse(&source);
             let mut found = RubyRequirements::default();
             found.visit(&parsed.node());
             found

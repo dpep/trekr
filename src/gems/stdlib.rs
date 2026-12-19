@@ -1072,7 +1072,7 @@ impl<'pr> Visit<'pr> for Loads {
 }
 
 fn loads(source: &[u8]) -> Loads {
-    let parsed = ruby_prism::parse(source);
+    let parsed = crate::prism::parse(source);
     let mut found = Loads::default();
     found.visit(&parsed.node());
     found
@@ -1133,7 +1133,7 @@ fn spec_files(source: &[u8]) -> Vec<String> {
             ruby_prism::visit_call_node(self, call);
         }
     }
-    let parsed = ruby_prism::parse(source);
+    let parsed = crate::prism::parse(source);
     let mut files = Files::default();
     files.visit(&parsed.node());
     files.0

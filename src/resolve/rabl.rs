@@ -228,7 +228,7 @@ fn read(source: &[u8]) -> std::rc::Rc<Read> {
 }
 
 fn read_fresh(source: &[u8]) -> Read {
-    let parsed = ruby_prism::parse(source);
+    let parsed = crate::prism::parse(source);
     let lines = LineIndex::new(source);
     let mut reader = Reader {
         lines: &lines,

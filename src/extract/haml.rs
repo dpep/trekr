@@ -258,7 +258,7 @@ impl Haml<'_> {
                         // `%html{ html_attributes }`: braces around a call
                         // that returns the hash.
                         if s[q] == b'{'
-                            && ruby_prism::parse(&s[q..=close]).errors().next().is_some()
+                            && crate::prism::parse(&s[q..=close]).errors().next().is_some()
                         {
                             self.out[q] = b'(';
                             self.out[close] = b')';
@@ -360,7 +360,7 @@ impl Haml<'_> {
         // The block is the one an `end` after the script closes.
         let mut probe = self.src[start..end].to_vec();
         probe.extend_from_slice(b"\nend");
-        let parsed = ruby_prism::parse(&probe);
+        let parsed = crate::prism::parse(&probe);
         let mut opener = Opener {
             close: end - start + 1,
             found: None,
@@ -431,7 +431,7 @@ impl Haml<'_> {
         let code = &self.src[start..end];
         let mut cut = code.len();
         if code.contains(&b'#') {
-            let parsed = ruby_prism::parse(code);
+            let parsed = crate::prism::parse(code);
             let trailing = parsed
                 .comments()
                 .map(|c| c.location())
@@ -593,7 +593,7 @@ mod tests {
 
     fn parses(src: &str) -> String {
         let out = ruby(src);
-        let errors: Vec<String> = ruby_prism::parse(out.as_bytes())
+        let errors: Vec<String> = crate::prism::parse(out.as_bytes())
             .errors()
             .map(|e| String::from_utf8_lossy(e.message()).into_owned())
             .collect();
@@ -625,7 +625,7 @@ mod tests {
         let src = "- content_for :title do\n  = t('x')\n\n- content_for :heading do\n  = t('y')\n";
         let out = parses(src);
         assert!(out.starts_with(" ;content_for(:title){ "), "{out}");
-        let parsed = ruby_prism::parse(out.as_bytes());
+        let parsed = crate::prism::parse(out.as_bytes());
         let program = parsed.node();
         let statements = program.as_program_node().unwrap().statements().body();
         assert_eq!(statements.iter().count(), 2, "{out}");

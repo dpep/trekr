@@ -137,7 +137,7 @@ impl ThorBlocks {
             let Ok(source) = crate::scan::read_source(path) else {
                 return spans;
             };
-            let parsed = ruby_prism::parse(&source);
+            let parsed = crate::prism::parse(&source);
             let lines = crate::extract::line_index::LineIndex::new(&source);
             let mut reader = SpanReader {
                 spans: &mut spans,

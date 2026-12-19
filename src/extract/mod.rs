@@ -475,7 +475,7 @@ impl Sent {
 /// engine knows is a ranked answer with a confidence, and publishing those as
 /// diagnostics would turn disclosure into noise in an editor's gutter.
 pub(crate) fn syntax_errors(src: &[u8]) -> Vec<(u32, u32, String)> {
-    let parsed = ruby_prism::parse(src);
+    let parsed = crate::prism::parse(src);
     let lines = line_index::LineIndex::new(src);
     parsed
         .errors()
@@ -512,7 +512,7 @@ pub(crate) fn symbol_literals(src: &[u8]) -> Vec<(String, Pos, usize)> {
             ruby_prism::visit_symbol_node(self, node);
         }
     }
-    let parsed = ruby_prism::parse(src);
+    let parsed = crate::prism::parse(src);
     let lines = LineIndex::new(src);
     let mut symbols = Symbols {
         lines: &lines,
@@ -628,7 +628,7 @@ fn schema_defs(table: &crate::schema::Table) -> Vec<Def> {
 }
 
 pub(crate) fn extract(src: &[u8]) -> Facts {
-    let parsed = ruby_prism::parse(src);
+    let parsed = crate::prism::parse(src);
     let lines = LineIndex::new(src);
     let mut ex = Extractor {
         src,
@@ -3968,7 +3968,7 @@ impl<'pr> Extractor<'_> {
         // Parsed from its own copy: the nodes borrow it while `eval`, with
         // the offsets they report, sits on the stack.
         let code = eval.src.clone();
-        let parsed = ruby_prism::parse(&code);
+        let parsed = crate::prism::parse(&code);
         if parsed.errors().count() > 0 {
             return None;
         }
@@ -7509,17 +7509,19 @@ mod tests {
         );
     }
 
-    /// Ruby 4.1's `&nil` says the method takes no block.
+    /// `&nil` is Ruby 4.1's, and trekr parses 4.0: it is an error, and
+    /// recovery reads an anonymous block parameter.
     #[test]
-    fn a_no_block_parameter_is_no_block_parameter() {
+    fn a_no_block_parameter_is_past_the_syntax_trekr_parses() {
         let facts = extract_file("app.rb", b"def run(job, &nil); end\n");
+        assert!(facts.parse_errors > 0);
         let run = method(&facts, "run");
         let params: Vec<_> = run
             .params
             .iter()
             .map(|p| (p.kind, p.name.as_str()))
             .collect();
-        assert_eq!(params, [(ParamKind::Req, "job")]);
+        assert_eq!(params, [(ParamKind::Req, "job"), (ParamKind::Block, "&")]);
     }
 
     #[test]

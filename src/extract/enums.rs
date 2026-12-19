@@ -214,7 +214,7 @@ mod tests {
     use super::*;
 
     fn enums(src: &str) -> Vec<Enum> {
-        let parsed = ruby_prism::parse(src.as_bytes());
+        let parsed = crate::prism::parse(src.as_bytes());
         let node = parsed.node();
         let program = node.as_program_node().unwrap();
         let call = program

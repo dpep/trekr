@@ -142,7 +142,7 @@ pub(super) fn literals(source: &[u8]) -> Vec<(u32, String)> {
             self.push(node.location().start_offset(), &text);
         }
     }
-    let parsed = ruby_prism::parse(source);
+    let parsed = crate::prism::parse(source);
     let mut finder = Finder {
         source,
         found: Vec::new(),

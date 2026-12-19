@@ -59,7 +59,7 @@ pub(crate) struct Require {
 /// Every `require`-like call in a file whose path can be read without running
 /// it, in source order.
 pub(crate) fn requires_in(src: &[u8]) -> Vec<Require> {
-    let parsed = ruby_prism::parse(src);
+    let parsed = crate::prism::parse(src);
     let mut finder = Finder { found: Vec::new() };
     finder.visit(&parsed.node());
     finder.found

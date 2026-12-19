@@ -206,7 +206,7 @@ pub(crate) fn of_file(src: &[u8], strings: &[crate::core::StringCode]) -> Vars {
 }
 
 pub(crate) fn analyze(src: &[u8]) -> Vars {
-    let parsed = ruby_prism::parse(src);
+    let parsed = crate::prism::parse(src);
     let root = parsed.node();
     // Twice: a loop's first pass learns which writes its body holds, so the
     // second can let a read at the top of the body see a write at its bottom

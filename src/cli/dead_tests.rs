@@ -209,7 +209,7 @@ impl Shape {
                 ruby_prism::visit_def_node(self, def);
             }
         }
-        let parsed = ruby_prism::parse(source);
+        let parsed = crate::prism::parse(source);
         let lines = LineIndex::new(source);
         let mut walk = Walk {
             source,
