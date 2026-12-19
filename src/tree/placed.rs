@@ -774,35 +774,72 @@ mod tests {
         }
     }
 
+    /// FNV-1a: which shard a case is in, and its edits' seed, follow from
+    /// its name alone, so a case added elsewhere moves neither.
+    fn fnv(bytes: &[u8]) -> u64 {
+        bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+            (hash ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3)
+        })
+    }
+
+    /// The gate's shards of the sample below; four, so they run at once.
+    const SHARDS: u64 = 4;
+
+    #[test]
+    fn random_edits_place_by_the_stamp_0() {
+        random_edits_place_by_the_stamp(0);
+    }
+
+    #[test]
+    fn random_edits_place_by_the_stamp_1() {
+        random_edits_place_by_the_stamp(1);
+    }
+
+    #[test]
+    fn random_edits_place_by_the_stamp_2() {
+        random_edits_place_by_the_stamp(2);
+    }
+
+    #[test]
+    fn random_edits_place_by_the_stamp_3() {
+        random_edits_place_by_the_stamp(3);
+    }
+
     /// Random edits of the testbed's cases that place markers or mixins,
     /// and of each directory under `TREKR_PLACED_ORACLE` (colon-separated)
     /// taken as one case: no two states under one stamp place differently.
-    /// `TREKR_PLACED_STEPS` sets the edits per case, and a run that sets it
-    /// takes every such case rather than a sample.
-    #[test]
-    fn random_edits_place_by_the_stamp() {
+    /// The gate takes the quarter of the testbed's cases whose name hashes
+    /// to 3 mod 4, each in the shard its hash names. `TREKR_PLACED_STEPS`
+    /// sets the edits per case, and a run that sets it takes every case.
+    fn random_edits_place_by_the_stamp(shard: u64) {
         let testbed = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/testbed");
-        let mut cases: Vec<PathBuf> = std::fs::read_dir(&testbed)
+        let mut cases: Vec<(PathBuf, bool)> = std::fs::read_dir(&testbed)
             .unwrap()
             .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.is_dir())
+            .map(|entry| (entry.path(), false))
+            .filter(|(path, _)| path.is_dir())
             .collect();
         cases.sort();
         let steps: Option<usize> = std::env::var("TREKR_PLACED_STEPS")
             .ok()
             .map(|n| n.parse().unwrap());
         let oracle = std::env::var("TREKR_PLACED_ORACLE").unwrap_or_default();
-        let extra: Vec<PathBuf> = oracle
-            .split(':')
-            .filter(|root| !root.is_empty())
-            .map(PathBuf::from)
-            .collect();
+        cases.extend(
+            oracle
+                .split(':')
+                .filter(|root| !root.is_empty())
+                .map(|root| (PathBuf::from(root), true)),
+        );
         let seed = std::env::var("TREKR_PLACED_SEED").map_or(1, |n| n.parse().unwrap());
-        let mut rng = Rng(0x9e37_79b9_7f4a_7c15 ^ seed);
         let mut revisits = 0;
         let mut checked = 0;
-        for (n, case) in cases.iter().chain(&extra).enumerate() {
+        for (case, extra) in &cases {
+            let name = case.file_name().unwrap_or_default();
+            let hash = fnv(name.as_encoded_bytes());
+            let sampled = steps.is_some() || *extra || hash % 4 == 3;
+            if !sampled || (hash / 4) % SHARDS != shard {
+                continue;
+            }
             let mut paths = Vec::new();
             ruby_files(case, &mut paths);
             let mut now: Files = paths
@@ -825,13 +862,13 @@ mod tests {
                 .iter()
                 .any(|word| source.contains(word))
             });
-            // The gate's run: every fourth case that places anything.
-            if now.is_empty() || !places || (steps.is_none() && n % 4 != 0 && n < cases.len()) {
+            if now.is_empty() || !places {
                 continue;
             }
             checked += 1;
             let words = Words::of(&now);
-            let (dir, mut store) = store(&format!("random-{n}"));
+            let mut rng = Rng(0x9e37_79b9_7f4a_7c15 ^ seed ^ hash);
+            let (dir, mut store) = store(&format!("random-{hash:x}"));
             let mut stamps = Stamps::new();
             let mut history = vec![now.clone()];
             index(&mut store, &now);
@@ -854,7 +891,7 @@ mod tests {
             revisits += stamps.revisits;
             let _ = std::fs::remove_dir_all(dir);
         }
-        assert!(checked > 20, "checked {checked} cases");
+        assert!(checked >= 4, "shard {shard} checked {checked} cases");
         assert!(revisits > checked, "{revisits} states revisited a stamp");
     }
 }
