@@ -5978,6 +5978,60 @@ fn requests_are_counted_by_operation_caller_and_outcome() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A tree the server builds before anything is asked — its warm-up, while
+/// the editor is quiet — is counted with the first request, the one it was
+/// built for: `tree-built`, as a CLI query that built one says.
+#[test]
+fn a_sessions_first_request_counts_the_tree_built_for_it() {
+    let (dir, db) = ruby_scratch("usage-built");
+    repo(&dir);
+    let indexed = trekr()
+        .args(["--index"])
+        .current_dir(&dir)
+        .env("TREKR_DB", &db)
+        .checked()
+        .unwrap();
+    assert!(indexed.status.success());
+    // No snapshot to map: the first look assembles the tree.
+    fs::remove_dir_all(db.with_extension("trees")).unwrap();
+
+    let mut session = Session::start(&db, &dir);
+    session.initialize(&dir);
+    let warmed = std::time::Instant::now();
+    while logged_events(&db, "warm").is_empty() && warmed.elapsed().as_secs() < 30 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(logged_events(&db, "warm")[0]["step"], "tree");
+    ask(
+        &mut session,
+        &dir,
+        "textDocument/definition",
+        "app.rb",
+        7,
+        6,
+    );
+    ask(
+        &mut session,
+        &dir,
+        "textDocument/definition",
+        "app.rb",
+        7,
+        6,
+    );
+    session.stop();
+
+    let rows = usage_rows(&db);
+    let flags = |cold: bool| -> Vec<&str> {
+        rows.iter()
+            .filter(|r| r["feature"] == "definition" && r["cold"] == cold)
+            .map(|r| r["flags"].as_str().unwrap())
+            .collect()
+    };
+    assert_eq!(flags(true), ["tree-built"], "{rows:?}");
+    assert_eq!(flags(false), [""], "built once: {rows:?}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// The index the server spawns is counted once, as the server's `index`
 /// row: the child it runs records no CLI `index` row of its own.
 #[test]

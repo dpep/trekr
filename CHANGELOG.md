@@ -42,6 +42,11 @@
 - **`--usage`'s `trekr versions:` line counts uses only**: calls turned
   away for a wrong command or a path in no checkout were counted there,
   though the table above already kept them apart.
+- **`--usage` counts the language server's tree builds**: a tree it
+  assembled before the first request, or beside a request, was never
+  counted as `tree-built`, and holders or markers built beside one were
+  credited to whichever request came next. Each now counts with the
+  request that uses it (DEC-950).
 
 ### Changed
 

@@ -96,10 +96,13 @@ struct Early {
     writer: crate::store::Warming,
 }
 
+/// A tree built aside, and whether its index was still being written.
+type Built = (Tree, Option<crate::store::Warming>);
+
 /// A tree being built aside, from the store as it was at `stamp`.
 struct Next {
     stamp: Stamp,
-    done: mpsc::Receiver<anyhow::Result<(Tree, Option<crate::store::Warming>)>>,
+    done: mpsc::Receiver<(anyhow::Result<Built>, crate::usage::Apart)>,
 }
 
 /// How long a request waits for something built aside — a partial tree's
@@ -112,7 +115,7 @@ pub(crate) const ASIDE: std::time::Duration = std::time::Duration::from_millis(4
 struct Listing {
     root: PathBuf,
     stamp: Stamp,
-    done: mpsc::Receiver<anyhow::Result<Members>>,
+    done: mpsc::Receiver<(anyhow::Result<Members>, crate::usage::Apart)>,
 }
 
 /// One checkout's assembled namespace, and what it was assembled from.
@@ -607,8 +610,10 @@ impl Session {
                 Some(store) => {
                     let (send, done) = mpsc::channel();
                     crate::stack::spawn(move || {
-                        let built = Tree::build(&store, &key)
-                            .and_then(|tree| Ok((tree, store.warming(&key)?)));
+                        let built = crate::usage::apart(|| {
+                            Tree::build(&store, &key)
+                                .and_then(|tree| Ok((tree, store.warming(&key)?)))
+                        });
                         let _ = send.send(built);
                     });
                     let checkout = self.checkouts.get_mut(root).expect("placed above");
@@ -744,7 +749,8 @@ impl Session {
         let next = checkout.next.take().expect("checked above");
         // A build that failed leaves the tree that answers; the next question
         // tries again.
-        if let Some(Ok((tree, partial))) = built {
+        if let Some((Ok((tree, partial)), apart)) = built {
+            apart.hand_over();
             checkout.replace(tree, next.stamp, partial);
         }
     }
@@ -880,7 +886,8 @@ impl Session {
         let key = root.to_string_lossy().into_owned();
         let (send, done) = mpsc::channel();
         crate::stack::spawn(move || {
-            let listed = Tree::build(&store, &key).map(|tree| Members::of(&tree));
+            let listed =
+                crate::usage::apart(|| Tree::build(&store, &key).map(|tree| Members::of(&tree)));
             let _ = send.send(listed);
         });
         self.listing = Some(Listing {
@@ -913,9 +920,11 @@ impl Session {
             }
         };
         let listing = self.listing.take().expect("checked above");
-        if let (Some(Ok(members)), Some(checkout)) = (result, self.checkouts.get_mut(&listing.root))
+        if let (Some((Ok(members), apart)), Some(checkout)) =
+            (result, self.checkouts.get_mut(&listing.root))
             && checkout.built_from == Some(listing.stamp)
         {
+            apart.hand_over();
             checkout.listed(members);
         }
     }

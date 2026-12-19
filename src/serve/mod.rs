@@ -989,8 +989,7 @@ fn answer(
     log.detail("request_params", || request.params.clone());
 
     let started = std::time::Instant::now();
-    // Whatever an earlier operation noted and nobody took is not this one's.
-    let _ = crate::usage::take();
+    crate::usage::begin();
     let _ = miss::take_why();
     let _ = wait::take_from_the_file();
     let result = unwinding(|| route(session, request, out, cancel));

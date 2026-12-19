@@ -24,7 +24,7 @@ belongs to:
 | `--refs` and the CLI's contract | 021, 024, 036, 059, 067, 073, 076, 080, 121, 122, 125, 135, 170, 204, 205, 230, 233, 250, 290, 563, 812, 855, 856, 870 |
 | `--dead` | 037, 038, 074, 315, 316, 343, 344, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 402, 403, 420, 421, 422, 450, 492, 493, 494, 496, 510, 540, 562, 620, 621, 631, 652, 654, 655, 657, 660, 661, 662, 663, 664, 665, 666, 670, 680, 690, 720, 721, 730, 750, 751, 760, 762, 770, 771, 772, 791, 792, 800, 801, 802, 803, 804, 805, 806, 807, 808, 809, 815, 816, 817, 818, 819, 820, 821, 822, 842, 843, 845, 846, 857, 858, 874, 875, 877, 880, 881, 887, 893, 904 |
 | LSP and editors | 032, 034, 039, 040, 044, 045, 050, 052, 053, 056, 062, 064, 083, 167, 264, 275, 321, 322, 323, 330, 331, 332, 333, 443, 481, 511, 646, 810, 811, 836, 864, 865, 866, 867, 888 |
-| Scope and housekeeping | 030, 063, 640, 835, 838, 860, 863, 924, 941 |
+| Scope and housekeeping | 030, 063, 640, 835, 838, 860, 863, 924, 941, 950 |
 
 A few revisits are subsections filed under a neighbouring entry, as they
 were appended: DEC-022's (session 35) and DEC-033's (session 30) under
@@ -20038,7 +20038,7 @@ edits.
   `--profile` prints `includers: built` or `extenders: built`. A build often
   runs on a worker thread, whose usage note the dispatcher never reads, so
   that flag is handed back through a process-wide set `usage::take` folds
-  in.
+  in (and, for the language server's builds, revisited by DEC-950).
 - **The closure build** (algo review's B): a second statement of the class
   side's rule that still costs a per-process pass; superseded.
 - **Bitsets per module**: about five times the CSR at discourse.
@@ -21038,3 +21038,31 @@ Tests: `a_placement_moves_only_with_the_stamp`,
 `markers_placed_across_a_commit_are_not_kept`,
 `markers_placed_from_a_failed_read_are_not_kept`,
 `the_key_reads_every_tree_and_core_source` (src/tree/placed.rs).
+
+## DEC-950 — A usage count lands where a decision can read it
+
+**Decided.** What the counts say is fixed before anything is kept or cut
+by them:
+
+- **A build counts with the operation that uses it.** `tree-built`,
+  `holders-built` and `placed-built` go through one process-wide set
+  (`usage::flag_from_any_thread`) that the operation's `take` folds in,
+  whichever thread built. A build the language server runs beside its
+  requests — a partial tree's successor, completion's listing — runs in
+  `usage::apart`, which keeps what it paid for and hands it over when its
+  result is put in place: to the request that waited for it, or else the
+  next one. A request's start (`usage::begin`) clears only its own
+  thread's note, so the warm-up's tree, built while the editor was quiet,
+  is counted with the first request, the one it was built for.
+
+**Why.** `tree-built` was flagged on the building thread's note, which
+only the CLI's and the serve loop's own threads are ever asked for: a
+tree the server built on a worker was never counted, and the warm-up's,
+built on the loop thread before any request, was dropped by the next
+request's start. `holders-built` and `placed-built` went to the
+process-wide set from the same workers, so a build running beside a
+request was credited to whichever request ended first. DEC-922 and
+DEC-942 name these flags as the evidence to revisit on.
+
+Tests: `a_sessions_first_request_counts_the_tree_built_for_it`,
+`a_build_apart_is_counted_where_its_result_is_used`.

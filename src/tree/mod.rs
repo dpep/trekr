@@ -1256,7 +1256,7 @@ impl Tree {
                         phases.snapshot = miss.to_string();
                         // How often a query pays for the assembly — what
                         // decides whether building it earlier would pay.
-                        crate::usage::flag("tree-built");
+                        crate::usage::flag_from_any_thread("tree-built");
                         let names = Tree::namespace(store, &roots, stubs.as_deref(), &mut phases)?;
                         let bytes = snapshot::encode(&names, &key)?;
                         phases.mark("snapshot-encode");

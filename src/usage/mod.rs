@@ -208,17 +208,52 @@ pub(crate) fn flag(name: &'static str) {
 
 /// Flags noticed on a thread the operation handed work to — a worker that
 /// builds a shared index — which `take` folds into the dispatcher's note.
-/// Process-wide, so it holds while each front runs one operation at a time.
+/// Process-wide, so it holds while each front runs one operation at a time;
+/// a build the front runs beside its operations keeps its own (`apart`).
+/// `begin` leaves it, so a build made ahead of an operation — the language
+/// server's warm-up — counts with the operation that uses it.
 static HANDED_BACK: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
 
-/// `flag`, from whichever thread notices it.
+thread_local! {
+    /// What a build run through `apart` on this thread noticed.
+    static APART: RefCell<Option<BTreeSet<&'static str>>> = const { RefCell::new(None) };
+}
+
+/// `flag`, from whichever thread notices it: what a build paid for.
 pub(crate) fn flag_from_any_thread(name: &'static str) {
+    let kept_apart = APART.with(|apart| apart.borrow_mut().as_mut().map(|set| set.insert(name)));
+    if kept_apart.is_some() {
+        return;
+    }
     // A unit-test process runs many operations at once.
     if cfg!(test) {
         return flag(name);
     }
     let mut flags = HANDED_BACK.lock().unwrap_or_else(|e| e.into_inner());
     flags.insert(name);
+}
+
+/// What a build run beside the front's operations paid for, held until its
+/// result is put to use.
+#[must_use = "hand it over where the build's result is used"]
+#[derive(Debug, Default)]
+pub(crate) struct Apart(BTreeSet<&'static str>);
+
+impl Apart {
+    /// Count it with the operation that uses the build, or failing that the
+    /// next one taken.
+    pub(crate) fn hand_over(self) {
+        self.0.into_iter().for_each(flag_from_any_thread);
+    }
+}
+
+/// Run `build` on this thread beside whatever operation runs meanwhile: what
+/// it pays for is returned, not counted with that operation.
+pub(crate) fn apart<T>(build: impl FnOnce() -> T) -> (T, Apart) {
+    APART.with(|apart| *apart.borrow_mut() = Some(BTreeSet::new()));
+    let built = build();
+    let flags = APART.with(|apart| apart.borrow_mut().take().unwrap_or_default());
+    (built, Apart(flags))
 }
 
 /// The outcome, when the exit code alone would say less.
@@ -305,6 +340,12 @@ pub(crate) const FILES_BUCKETS: [&str; 5] = ["<100", "<1k", "<10k", "<100k", "10
 /// Which feature answered, when the dispatcher could not tell in advance.
 pub(crate) fn feature(name: &'static str) {
     NOTE.with(|n| n.borrow_mut().feature = Some(name));
+}
+
+/// An operation starts: what an earlier one noted on this thread and nobody
+/// took is not its own. What a build paid for ahead of it is.
+pub(crate) fn begin() {
+    NOTE.with(|n| *n.borrow_mut() = Note::default());
 }
 
 /// Take and clear the note, so the next operation starts from nothing.
@@ -819,6 +860,16 @@ mod tests {
             "edges round up"
         );
         assert_eq!(bucket(Duration::from_secs(12)), "10s+");
+    }
+
+    /// A build beside the operations keeps what it paid for until its
+    /// result is used.
+    #[test]
+    fn a_build_apart_is_counted_where_its_result_is_used() {
+        let ((), apart) = apart(|| flag_from_any_thread("tree-built"));
+        assert!(take().flags.is_empty(), "not the running operation's");
+        apart.hand_over();
+        assert_eq!(join(&take().flags), "tree-built");
     }
 
     #[test]
