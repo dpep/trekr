@@ -869,7 +869,8 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
     }
     // In a module, `self` is each class that holds it: one whose own lookup
     // lands ahead of the module's method runs that instead. When every
-    // holder does, the module's method never runs here.
+    // holder does, the module's method never runs here. The module's own
+    // singleton landing on `module_function`'s copy runs the same body.
     if matches
         && receiver.via == "self"
         && !module_itself
@@ -884,6 +885,8 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
                     .is_some_and(|landed| {
                         (landed.owner.as_str(), landed.singleton)
                             != (found.owner.as_str(), found.singleton)
+                            && (landed.site.path.as_str(), landed.site.line)
+                                != (found.site.path.as_str(), found.site.line)
                     })
             })
             .count();

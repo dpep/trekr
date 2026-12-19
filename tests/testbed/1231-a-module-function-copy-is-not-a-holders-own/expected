@@ -1,0 +1,8 @@
+# `module_function` copies each method to the module's singleton, so `self`
+# in its body is also the module, whose lookup lands on that copy: the same
+# body, not a holder's own. It was counted as one, excluding Fn's call and
+# downgrading Fn2's. An includer's own method still counts (Fn3).
+refs Fn#lookup confirmed=1 possible=0 excluded=2
+refs Fn2#lookup confirmed=1 possible=0 excluded=2
+refs Fn3#lookup confirmed=0 possible=1 excluded=2
+dead app.rb Fn#lookup=single-caller~ Fn2#lookup=single-caller~

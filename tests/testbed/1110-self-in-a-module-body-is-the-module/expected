@@ -10,3 +10,4 @@ def app/models/body.rb:18:17 status=resolved owner=Holder
 def app/models/body.rb:32:13 status=resolved owner=Reg
 def app/models/body.rb:38:13 status=resolved owner=Fn
 refs Holder.macro_x confirmed=0 possible=1
+dead app/models/body.rb Fn#lookup=single-caller~

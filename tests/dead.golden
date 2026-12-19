@@ -33,6 +33,7 @@
 1084-a-namespaces-grade-is-the-same-whichever-files-are-asked 4799ea4cad06c140
 1086-self-is-what-holds-the-module-on-the-side-it-holds-it d0987b998759a67a
 1087-const-get-on-self-looks-where-self-runs 4a333a4dfe4b34e8
+1110-self-in-a-module-body-is-the-module 86ac5231d82cff8a
 1111-const-get-on-a-module-that-is-its-own-self 450cdb94099f9d0c
 1112-const-get-of-a-path-looks-under-where-it-is-sent 12eaa5ceb613323c
 1114-module-function-of-a-name-makes-the-instance-method-private e17a2d54e170d82b
@@ -40,6 +41,7 @@
 1120-a-private-method-refuses-an-explicit-receiver 967995757e177644
 1128-a-protected-call-in-a-class-body-block 38d88cfbbe3e4efe
 122-a-class-eval-string-is-read-as-code 3977f0a5676a712e
+1231-a-module-function-copy-is-not-a-holders-own 89066ff8e42f3f1e
 126-a-call-typed-as-an-ancestor-reaches-an-override d7bfdab23ce13b00
 130-a-string-of-code-is-read-with-the-names-it-is-handed 1fba2bb7631967d1
 136-a-bound-call-reaches-a-module-a-subclass-mixes-in 87c8928bf5aa8d97
