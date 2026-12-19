@@ -1,0 +1,4 @@
+# Concern extends `ClassMethods` before it runs `included do`, so a module
+# that block extends sits ahead of `ClassMethods` on the includer's class
+# side, through a concern that includes the concern too.
+def app.rb:34:1 status=resolved
