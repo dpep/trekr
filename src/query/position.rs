@@ -275,6 +275,28 @@ fn compact_prefix(def: &Def, line: u32, col: u32) -> Option<ConstRef> {
     })
 }
 
+/// Each namespace a compact `class A::B::C` is opened in, as the reference
+/// it is, placed at the segment that names it: `A`, then `A::B`.
+pub(crate) fn namespaces(def: &Def) -> Vec<ConstRef> {
+    if !matches!(def.kind, Kind::Class | Kind::Module) {
+        return Vec::new();
+    }
+    let ends = def.name.match_indices("::").map(|(end, _)| end);
+    let starts = std::iter::once(0).chain(ends.clone().map(|end| end + 2));
+    starts
+        .zip(ends)
+        .filter(|&(_, end)| end > 0)
+        .map(|(start, end)| ConstRef {
+            name: def.name[..end].to_string(),
+            nesting: def.nesting.clone(),
+            pos: Pos {
+                line: def.pos.line,
+                col: def.pos.col + start as u32,
+            },
+        })
+        .collect()
+}
+
 /// The innermost fact at a position, preferring the most specific reading.
 ///
 /// Production goes through `at_or_snap`, which falls back to the nearest name

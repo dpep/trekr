@@ -6565,6 +6565,41 @@ fn an_alias_old_name_and_an_enum_member_answer_what_they_name() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// The namespace a compact `class A::B` is opened in is a mention of `A`:
+/// highlight on it marks `A` through the file, and highlight on `A`
+/// elsewhere marks it.
+#[test]
+fn highlight_marks_a_compact_paths_namespace() {
+    let source = concat!(
+        "module Shop\n",          // 1
+        "end\n",                  // 2
+        "class Shop::Deep::Er\n", // 3
+        "  def go\n",             // 4
+        "    Shop\n",             // 5
+        "  end\n",                // 6
+        "end\n",                  // 7
+    );
+    let (dir, mut session) = files_session("highlight-compact", &[("app.rb", source)], "app.rb");
+    let want = Some(vec![
+        "1:Shop".to_string(),
+        "3:Shop".to_string(),
+        "5:Shop".to_string(),
+    ]);
+    for (line, character) in [(3, 7), (5, 5)] {
+        let answer = ask(
+            &mut session,
+            &dir,
+            "textDocument/documentHighlight",
+            "app.rb",
+            line - 1,
+            character,
+        );
+        assert_eq!(marked_text(&answer, source), want, "at {line}:{character}");
+    }
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// Highlight answers `null` where the same call could be another method's:
 /// a block handed to a method that may run it on another object, a `new`
 /// that runs no `initialize` of the file's, and an unresolved constant,

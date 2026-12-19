@@ -245,6 +245,15 @@ fn constant(file: &File, under: &Under, deadline: Instant) -> Option<Vec<Mark>> 
         if defines {
             marks.extend(file.defined(def));
         }
+        // The `A` of a compact `class A::B` is a reference to `A`.
+        for reference in position::namespaces(def) {
+            let names = last_segment(&reference.name) == tail
+                && query_refs::names_constant(tree, &reference.name, &def.nesting, path, &fqn);
+            if names {
+                let at = reference.pos;
+                marks.extend(file.spelled(at.line, at.col, tail, DocumentHighlightKind::READ));
+            }
+        }
     }
     // A common constant is written many times in one nesting: placed once.
     let mut placed: HashMap<(&str, &[String]), bool> = HashMap::new();
