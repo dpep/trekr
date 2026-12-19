@@ -20963,6 +20963,18 @@ loader read that fails — reading markers, a macro's callers, methods by
 name each answer empty on error — tells the witness too, and nothing more
 is kept for that tree.
 
+**What the guard costs**, measured after the table below (interleaved
+medians of 7, load 8–14, every stdout identical), against the same
+feature without it: the witness's connection 3–4 M instructions a query,
+the key's wider source list 5–9 M (hashing `src/tree/` and `src/core/`
+once a process). Rails `--def` module self 274 → 283 M, plain 303 → 314;
+k32 concern self 254 → 264, plain 141 → 151, `--refs` 100 → 109; footprint
+within 0.3 MB. The language server on rails (one session) 6,101 → 6,131 M,
+steady 41.4 → 40.8 MB, peak 57.9 → 58.6. A scripted race on rails — an
+index committing a macro call while a query of the state before it places
+markers — poisoned the next query of that state 8 times in 30 without the
+guard, and 0 in 60 with it.
+
 **Where the time went** (rails `--def` on `callbacks.rb:479`, a module's
 self call nothing defines, release, in-process timers): 66 ms, of which
 macro-mixin placement 12 ms (9 macro rows, 396 body calls; 2 ms of SQL, the
@@ -21000,6 +21012,13 @@ verdicts (3,151 sites) are byte-identical, and `script/fuzz_mixins.py` 1 and
 - **A key over the inputs, computed in process** (DEC-922's choice for the
   holders): reading them is half the cost — rails' `test` macro alone is
   9,264 body calls, 11 ms of SQL.
+- **One read transaction across the build**: the language server's trees
+  live for minutes and place markers on demand; a read held that long pins
+  the WAL against checkpoints.
+- **The key hashing only the sources the snapshot key does not** (it
+  already holds `tree/mod.rs` and `store/mod.rs`): about 4 M instructions
+  a process, for a list split across two files that a change must keep in
+  step.
 - **Keyed by the snapshot key**: stale after a macro's body edit (the
   scripted test fails).
 - **Both kinds in one file**: every tree would place markers, 32 ms on

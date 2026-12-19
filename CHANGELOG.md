@@ -48,8 +48,8 @@
   (`trekr.trees/*.mixins`, `*.markers`), keyed by everything the checkout's
   definitions and class-body calls say, and rebuilt by the first query
   after any of them changes. On macOS, rails' `--def` on a module's self
-  call takes 0.27 G instructions where it took 0.73 G, and 13 MB where it
-  took 22; a plain `--def` there 0.30 G where 0.37 G, and a 32k-class
+  call takes 0.28 G instructions where it took 0.73 G, and 13 MB where it
+  took 22; a plain `--def` there 0.31 G where 0.37 G, and a 32k-class
   app's 0.26 G where 0.32 G. The query that rebuilds them pays 1–4 % more
   than before. `--gc` collects them with their snapshot;
   `--usage` counts a query that placed markers as `placed-built` (DEC-942).
