@@ -293,16 +293,31 @@ impl Beside {
         parse(map(&self.dir.join(self.name(what, key))).ok()?, key).ok()
     }
 
-    /// Write the `what` file under `key` in place of the checkout's previous
-    /// one. Whether it was written.
+    /// Write the `what` file under `key`, and retire the checkout's older
+    /// ones of its kind but the newest: two processes under one snapshot
+    /// with different keys — a query over unindexed edits and one without —
+    /// then each keep their own. Whether it was written.
     pub(super) fn keep(&self, what: &str, key: &Key, bytes: &[u8]) -> bool {
         let name = self.name(what, key);
         if write(&self.dir, &self.dir.join(&name), bytes).is_err() {
             return false;
         }
         let kind = format!(".{what}");
-        retire(&self.dir, &prefix(&self.root, self.slot), |file| {
-            file == name || !file.ends_with(&kind)
+        let prefix = prefix(&self.root, self.slot);
+        let newest = std::fs::read_dir(&self.dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| {
+                let file = entry.file_name().into_string().ok()?;
+                let other = file.starts_with(&prefix) && file.ends_with(&kind) && file != name;
+                other.then_some(())?;
+                Some((entry.metadata().ok()?.modified().ok()?, file))
+            })
+            .max()
+            .map(|(_, file)| file);
+        retire(&self.dir, &prefix, |file| {
+            file == name || Some(file) == newest.as_deref() || !file.ends_with(&kind)
         });
         true
     }
@@ -710,6 +725,38 @@ mod tests {
         );
         Tree::build(&store, ROOT).unwrap();
         assert!(derived(&store).is_empty(), "{:?}", snapshots(&store));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A derived file keeps the newest other of its kind and retires the
+    /// rest, so two keys under one snapshot do not evict each other.
+    #[test]
+    fn a_derived_file_keeps_the_newest_other_of_its_kind() {
+        let (dir, store) = store("newest", &[WIDGET]);
+        let tree = Tree::build(&store, ROOT).unwrap();
+        let beside = tree.beside.as_ref().unwrap();
+        let path = |key: &Key| super::dir(&store).unwrap().join(beside.name("probe", key));
+        let age = |key: &Key, secs: u64| {
+            let then = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
+            let file = std::fs::File::options()
+                .write(true)
+                .open(path(key))
+                .unwrap();
+            file.set_modified(then).unwrap();
+        };
+        let (a, b, c) = ([1; 20], [2; 20], [3; 20]);
+        assert!(beside.keep("probe", &a, b"a"));
+        age(&a, 20);
+        assert!(beside.keep("probe", &b, b"b"));
+        assert!(path(&a).exists() && path(&b).exists());
+        age(&b, 10);
+        assert!(beside.keep("probe", &c, b"c"));
+        assert!(!path(&a).exists(), "the oldest goes");
+        assert!(path(&b).exists() && path(&c).exists());
+        assert!(
+            listed(&store).iter().any(|f| f.ends_with(".mixins")),
+            "other kinds stay"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 

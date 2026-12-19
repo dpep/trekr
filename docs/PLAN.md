@@ -373,10 +373,8 @@ From the 0.12.0 freeze hunts (2026-12-18), deferred with their repro:
 - **Kept holders files (DEC-922), paper cuts from its hunt**: an older trekr
   sharing the store never collects `*.includers`/`*.extenders`, since its
   `retire` and `--gc` match only `*.tree` (bounded: two per checkout, and the
-  next new trekr cleans them); two processes on one snapshot key with
-  different placed macro mixins evict each other's file (correct, at the
-  first-query price); `--gc` judges any file in `trekr.trees/` by the stem
-  before its first `.`, whatever its suffix.
+  next new trekr cleans them); `--gc` judges any file in `trekr.trees/` by
+  the stem before its first `.`, whatever its suffix.
 
 After 0.12.0 ships, rerun the comparison (COMPARISON.md) on discourse and
 mastodon, and add two corpora:

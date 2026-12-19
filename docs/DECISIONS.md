@@ -20927,7 +20927,12 @@ mixins could fill `callers` and `made` (a lookup that misses asks
 `made_for`) without the mixins; a tree that maps its mixins makes none, so
 `set_macro_mixins` drops both with the chains it already dropped.
 
-**Lifecycle, DEC-922's**: temp → fsync → rename; checked whole on open;
+**Lifecycle, DEC-922's**, but for one rule: writing a file retires the
+checkout's older ones of its kind except the newest, so two processes under
+one snapshot with different keys — a query over unindexed edits beside the
+language server, or DEC-922's two placings of macro mixins — keep a file
+each rather than evicting each other's, holders included. Temp → fsync →
+rename; checked whole on open;
 named from the snapshot's stem, so a new snapshot, `--gc` and `--drop`
 take them with it, and 0.12.1's `retire` and sweep, which judge by stem,
 collect them too. Every tree writes a `.mixins` file, empty or not (a few
@@ -20965,7 +20970,9 @@ instructions, steady 50.0 → 41.9 MB, peak 67.1 → 60.1; discourse peak
 133.7 → 121.6, the rest within 2 %; graphql and k32 within 5 %. Disk per
 checkout: rails' markers 0.17 MB and mixins 320 bytes; k32's 0.03 MB. A
 cold index, which places nothing, measured three more times each: peak
-145–176 MB on either binary, instructions within 2 %.
+145–176 MB on either binary, instructions within 2 %. widget_shop's gold
+verdicts (3,151 sites) are byte-identical, and `script/fuzz_mixins.py` 1 and
+2 at 200 are 41 and 37 wrong, as before.
 
 **Rejected.**
 - **A key over the inputs, computed in process** (DEC-922's choice for the

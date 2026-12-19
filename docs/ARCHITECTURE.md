@@ -389,8 +389,9 @@ is the snapshot's plus this tree's placed macro mixins and the index's code,
 computed in the process that asks: placing a macro mixin reads method lookups
 and body calls, which the snapshot's key leaves out, so a key over the placed
 edges is fresh by construction, whatever a store digest covers. Modules are sorted names, holders snapshot name ids; a module most classes hold lists those that do not. A
-new snapshot retires the files named from its predecessor, and `--gc` keeps
-only those whose snapshot key is live.
+new snapshot retires the files named from its predecessor, a new file the
+older ones of its kind but the newest, and `--gc` keeps only those whose
+snapshot key is live.
 
 **Where macro mixins and markers land is kept beside it too** (DEC-942,
 [`tree/placed.rs`](../src/tree/placed.rs)): `….mixins`, placed by every tree

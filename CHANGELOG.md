@@ -48,6 +48,10 @@
   app's 0.26 G where 0.32 G. The query that rebuilds them pays 1–4 % more
   than before. `--gc` collects them with their snapshot;
   `--usage` counts a query that placed markers as `placed-built` (DEC-942).
+- **Two queries of one checkout under different edits keep a kept file
+  each**: writing one now leaves the newest other of its kind in place, so
+  a query over unindexed edits and one without no longer rebuild each
+  other's holders or placements.
 - **Parsing is Prism 2.3, at Ruby 4.0's syntax**: a parse allocates from
   Prism's own arena. On macOS, on graphql, rails and discourse, `--refs`
   takes 10–14 % fewer instructions, a cold index 7–12 %, `--dead` 4–6 %
