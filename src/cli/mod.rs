@@ -382,7 +382,7 @@ pub(crate) fn run(lsp: fn(bool) -> anyhow::Result<()>) -> ExitCode {
                 "invalid",
                 String::new(),
                 Default::default(),
-                Outcome::Error(Failure::Usage.as_str()),
+                Outcome::Error(Failure::Usage.as_str().into()),
                 started,
             );
             return fail(out, Failure::Usage, &message);
@@ -504,8 +504,8 @@ pub(crate) fn run(lsp: fn(bool) -> anyhow::Result<()>) -> ExitCode {
             (None, Ok(code)) if *code == ExitCode::from(1) => Outcome::Empty,
             (None, Ok(_)) if warming().is_some() => Outcome::NotIndexed,
             // Only `not_indexed` exits otherwise, and it names its own outcome.
-            (None, Ok(_)) => Outcome::Error(Failure::Internal.as_str()),
-            (None, Err(e)) => Outcome::Error(Failure::of(e).as_str()),
+            (None, Ok(_)) => Outcome::Error(Failure::Internal.as_str().into()),
+            (None, Err(e)) => Outcome::Error(Failure::of(e).as_str().into()),
         };
         let feature = note.feature.unwrap_or(feature);
         count(
@@ -606,7 +606,7 @@ fn clap_failure(error: clap::Error, started: std::time::Instant) -> ExitCode {
         "invalid",
         String::new(),
         Default::default(),
-        Outcome::Error(Failure::Usage.as_str()),
+        Outcome::Error(Failure::Usage.as_str().into()),
         started,
     );
     let out = requested_output(std::env::args_os().skip(1));
@@ -3593,7 +3593,8 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
             *flags.entry(key).or_default() += row.count;
         }
         // What answered: an empty answer had nothing to.
-        if !row.kind.is_empty() && matches!(row.outcome.as_str(), "hit" | "uncertain") {
+        let outcome = Outcome::parse(&row.outcome);
+        if !row.kind.is_empty() && matches!(outcome, Some(Outcome::Hit | Outcome::Uncertain)) {
             let key = format!("{} {}", row.feature, row.kind);
             *kinds.entry(key).or_default() += row.count;
         }
@@ -3683,7 +3684,10 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
         let mut failures: BTreeMap<&str, i64> = BTreeMap::new();
         for (_, f) in &shown {
             for (outcome, n) in &f.outcomes {
-                if !matches!(outcome.as_str(), "hit" | "uncertain" | "empty") {
+                if !matches!(
+                    Outcome::parse(outcome),
+                    Some(Outcome::Hit | Outcome::Uncertain | Outcome::Empty)
+                ) {
                     *failures.entry(outcome.as_str()).or_default() += n;
                 }
             }
@@ -3978,7 +3982,7 @@ mod tests {
             flags: flags.into(),
             origin: "claude-code".into(),
             outcome: outcome.into(),
-            rejected: crate::usage::rejected(outcome),
+            rejected: Outcome::parse(outcome).is_some_and(|o| o.rejected()),
             latency: "<10ms".into(),
             cold: false,
             version: String::new(),

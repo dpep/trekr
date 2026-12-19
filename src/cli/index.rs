@@ -1400,7 +1400,7 @@ pub(super) fn cmd_index(
                     false => "another trekr writer kept the write lock longer than an index waits",
                 },
             );
-            crate::usage::outcome(Outcome::Error("incomplete"));
+            crate::usage::outcome(Outcome::Error("incomplete".into()));
             return Ok(ExitCode::from(2));
         }
         other => other?,

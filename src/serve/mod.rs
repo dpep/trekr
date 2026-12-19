@@ -123,7 +123,7 @@ pub(crate) fn run(verbose: bool) -> anyhow::Result<()> {
             log.count(
                 "resume",
                 String::new(),
-                Outcome::Error("resume"),
+                Outcome::Error("resume".into()),
                 None,
                 false,
             );
@@ -746,7 +746,7 @@ fn swap(launched: &mut reload::Launched, stamp: reload::Stamp, now: Current, log
         log.count(
             "reload-failed",
             String::new(),
-            Outcome::Error("reload"),
+            Outcome::Error("reload".into()),
             None,
             false,
         );
@@ -959,7 +959,7 @@ fn dispatch(
             feature: feature_of(&method),
             flags: String::new(),
             answered: Default::default(),
-            outcome: Outcome::Error("internal"),
+            outcome: Outcome::Error("internal".into()),
             latency: None,
             miss: None,
             index_free: false,
@@ -1025,9 +1025,9 @@ fn answer(
         (Some(0), _) => Outcome::Empty,
         (Some(_), _) => note.outcome.unwrap_or(Outcome::Hit),
         (None, Some(lsp_server::ErrorCode::RequestCanceled)) => Outcome::Cancelled,
-        (None, Some(lsp_server::ErrorCode::InvalidParams)) => Outcome::Error("params"),
-        (None, Some(lsp_server::ErrorCode::MethodNotFound)) => Outcome::Error("unsupported"),
-        (None, _) => Outcome::Error("internal"),
+        (None, Some(lsp_server::ErrorCode::InvalidParams)) => Outcome::Error("params".into()),
+        (None, Some(lsp_server::ErrorCode::MethodNotFound)) => Outcome::Error("unsupported".into()),
+        (None, _) => Outcome::Error("internal".into()),
     };
     let why = miss::take_why();
     let index_free = wait::take_from_the_file() || why.as_deref().is_some_and(handlers::index_free);

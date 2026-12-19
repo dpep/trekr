@@ -17,6 +17,7 @@
 pub(crate) mod origin;
 
 use rusqlite::{Connection, params};
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -112,10 +113,34 @@ pub(crate) enum Outcome {
     Empty,
     NotIndexed,
     Cancelled,
-    Error(&'static str),
+    Error(Cow<'static, str>),
 }
 
 impl Outcome {
+    /// An outcome as a row stores it (`label`); `None` for a label no
+    /// trekr writes.
+    pub(crate) fn parse(label: &str) -> Option<Outcome> {
+        Some(match label {
+            "hit" => Outcome::Hit,
+            "uncertain" => Outcome::Uncertain,
+            "empty" => Outcome::Empty,
+            "not-indexed" => Outcome::NotIndexed,
+            "cancelled" => Outcome::Cancelled,
+            _ => Outcome::Error(label.strip_prefix("error:")?.to_string().into()),
+        })
+    }
+
+    /// Turned the call away before any work: the command line, or a path
+    /// it named, was wrong — the failures that exit 64 or 66. Not a use of
+    /// the feature, so `--usage` shows them apart (DEC-931).
+    pub(crate) fn rejected(&self) -> bool {
+        use crate::failure::Failure;
+        matches!(self, Outcome::Error(kind)
+            if [Failure::Usage, Failure::NotFound, Failure::NotARepo]
+                .iter()
+                .any(|f| f.as_str() == kind))
+    }
+
     pub(crate) fn label(&self) -> String {
         match self {
             Outcome::Hit => "hit".into(),
@@ -126,18 +151,6 @@ impl Outcome {
             Outcome::Error(kind) => format!("error:{kind}"),
         }
     }
-}
-
-/// An outcome that turned the call away before any work: the command line,
-/// or a path it named, was wrong — the failures that exit 64 or 66. Not a
-/// use of the feature, so `--usage` shows them apart (DEC-931).
-pub(crate) fn rejected(outcome: &str) -> bool {
-    use crate::failure::Failure;
-    outcome.strip_prefix("error:").is_some_and(|kind| {
-        [Failure::Usage, Failure::NotFound, Failure::NotARepo]
-            .iter()
-            .any(|f| f.as_str() == kind)
-    })
 }
 
 /// Below this, a resolved answer counts as `Uncertain`: it is the point where
@@ -567,7 +580,7 @@ pub(crate) fn read(path: &std::path::Path, days: Option<u32>) -> rusqlite::Resul
             feature: r.get(2)?,
             flags: r.get(3)?,
             origin: r.get(4)?,
-            rejected: rejected(&outcome),
+            rejected: Outcome::parse(&outcome).is_some_and(|o| o.rejected()),
             outcome,
             latency: r.get(6)?,
             cold: r.get(7)?,
@@ -749,6 +762,7 @@ mod tests {
 
     #[test]
     fn a_wrong_command_or_path_is_rejected_and_a_failure_of_trekrs_is_not() {
+        let rejected = |label: &str| Outcome::parse(label).is_some_and(|o| o.rejected());
         for kind in ["usage", "not_found", "not_a_repo"] {
             assert!(rejected(&format!("error:{kind}")), "{kind}");
         }
@@ -761,6 +775,23 @@ mod tests {
         ] {
             assert!(!rejected(outcome), "{outcome}");
         }
+    }
+
+    /// What a row stores reads back as the outcome that wrote it.
+    #[test]
+    fn an_outcome_reads_back_from_its_label() {
+        for outcome in [
+            Outcome::Hit,
+            Outcome::Uncertain,
+            Outcome::Empty,
+            Outcome::NotIndexed,
+            Outcome::Cancelled,
+            Outcome::Error("not_a_repo".into()),
+        ] {
+            assert_eq!(Outcome::parse(&outcome.label()), Some(outcome));
+        }
+        assert_eq!(Outcome::parse("error:"), Some(Outcome::Error("".into())));
+        assert_eq!(Outcome::parse("missed"), None);
     }
 
     /// An older trekr — the editor's, another machine's — keeps counting

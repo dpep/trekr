@@ -175,7 +175,7 @@ fn wait(
                     &root_str,
                     "another trekr's index of it outlasted the writer wait",
                 );
-                crate::usage::outcome(crate::usage::Outcome::Error("incomplete"));
+                crate::usage::outcome(crate::usage::Outcome::Error("incomplete".into()));
                 return Ok(Some(ExitCode::from(2)));
             }
             Seen::Filling(warming) => {
@@ -273,7 +273,7 @@ pub(super) fn after_partial(
                     &root_str,
                     "another trekr's index of it outlasted the writer wait",
                 );
-                crate::usage::outcome(crate::usage::Outcome::Error("incomplete"));
+                crate::usage::outcome(crate::usage::Outcome::Error("incomplete".into()));
                 return Ok(Then::Exit(ExitCode::from(2)));
             }
             heads.tick(Some(&warming));
@@ -493,7 +493,7 @@ fn ended(
         }
     };
     incomplete::report(out, root, why);
-    crate::usage::outcome(crate::usage::Outcome::Error("incomplete"));
+    crate::usage::outcome(crate::usage::Outcome::Error("incomplete".into()));
     Ok(ExitCode::from(2))
 }
 

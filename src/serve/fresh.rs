@@ -513,7 +513,7 @@ impl Indexer {
                 if outcome.ok {
                     crate::usage::Outcome::Hit
                 } else {
-                    crate::usage::Outcome::Error("index")
+                    crate::usage::Outcome::Error("index".into())
                 },
                 Some(job.started.elapsed()),
                 false,
@@ -634,7 +634,7 @@ impl Indexer {
                     log.count(
                         "index",
                         String::new(),
-                        crate::usage::Outcome::Error("spawn"),
+                        crate::usage::Outcome::Error("spawn".into()),
                         None,
                         false,
                     );
