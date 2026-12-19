@@ -4,6 +4,7 @@
 //! (DEC-499); and a class, module or constant's mentions, by Ruby's lookup.
 
 use super::members::{CheckoutFiles, includer_reference};
+use crate::core::text::last_segment;
 use crate::core::{Call, Facts};
 use crate::resolve::DefinedOn;
 use crate::resolve::refs::{self, Query, Reference, Target, Tier};
@@ -42,7 +43,7 @@ pub(crate) fn constant_mentions(
                 .filter(|row| names_constant(tree, written, &row.nesting, &row.path, fqn)),
         );
     }
-    let leaf = fqn.rsplit("::").next().unwrap_or(fqn);
+    let leaf = last_segment(fqn);
     // A common leaf (`Base`) is written the same way, in the same nesting,
     // many times a file: each is placed once.
     let mut placed: HashMap<(String, Vec<String>, String), bool> = HashMap::new();

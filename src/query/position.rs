@@ -6,6 +6,7 @@
 //! so this shares the extractor rather than growing a second idea of what a
 //! constant is.
 
+use crate::core::text::last_segment;
 use crate::core::{Call, ConstRef, Def, Kind, Pos, RecvShape};
 use crate::extract::vars::{Occurrence, Vars};
 use std::num::NonZeroU32;
@@ -42,7 +43,7 @@ fn covers(pos: Pos, len: usize, line: u32, col: u32) -> bool {
 /// The last segment of a written constant path is what sits at its position:
 /// `A::B` is recorded at `B`'s offset, so `B` is what the cursor can be on.
 fn tail(name: &str) -> usize {
-    name.rsplit("::").next().unwrap_or(name).len()
+    last_segment(name).len()
 }
 
 /// Where a definition's own name is written. A compact `class A::B` is
@@ -223,11 +224,6 @@ pub(crate) struct Snapped {
     pub(crate) col: u32,
     /// The other names on that line, so a re-query can be exact.
     pub(crate) alternatives: Vec<(String, u32)>,
-}
-
-/// The written last segment: `A::B` sits at `B`, so `B` is what a reader sees.
-fn last_segment(name: &str) -> &str {
-    name.rsplit("::").next().unwrap_or(name)
 }
 
 /// Every name on a line, left to right, with the column it starts at.

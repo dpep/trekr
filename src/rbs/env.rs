@@ -2,6 +2,7 @@
 //! resolves it: through the lexical scopes around where it is written.
 
 use super::parse::{self, Decl, Kind, Member, Mixin, Side, Ty, Visibility};
+use crate::core::text::last_segment;
 use std::collections::{BTreeMap, HashSet};
 
 /// Where a method or class came from: core, or a stdlib library by its
@@ -488,7 +489,7 @@ fn returns(
     let Ty::Name { path, .. } = ty else {
         return Returns::Other;
     };
-    let last = path.rsplit("::").next().unwrap_or(path);
+    let last = last_segment(path);
     if !last.starts_with(|c: char| c.is_ascii_uppercase()) {
         return Returns::Other;
     }

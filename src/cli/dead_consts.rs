@@ -8,6 +8,7 @@
 
 use crate::core::RecvShape;
 use crate::core::paths::{in_db, in_tests, set_apart};
+use crate::core::text::last_segment;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
@@ -465,7 +466,7 @@ pub(super) fn dead_constants(
                     .push(fqn.clone());
             }
         }
-        let tail = fqn.rsplit("::").next().unwrap_or(fqn).to_string();
+        let tail = last_segment(fqn).to_string();
         if kind == "class" || kind == "module" {
             classes.insert(plain(&tail));
         }

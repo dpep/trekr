@@ -6,6 +6,7 @@
 // Scans Ruby as text: a str slice must say why its offset is a char boundary (DEC-835).
 #![deny(clippy::string_slice)]
 
+use crate::core::text::last_segment;
 use std::collections::{HashMap, HashSet};
 
 use super::named::{self, Named, plain};
@@ -136,7 +137,7 @@ fn listing_of<'m, V>(map: &'m HashMap<String, V>, name: &str) -> Option<(&'m Str
 /// A class's last segment less the suffix a library finds it by:
 /// `WidgetSerializer` is `Widget`'s.
 fn stem<'a>(fqn: &'a str, suffix: &str) -> Option<&'a str> {
-    let tail = fqn.rsplit("::").next().unwrap_or(fqn);
+    let tail = last_segment(fqn);
     tail.strip_suffix(suffix).filter(|stem| !stem.is_empty())
 }
 
@@ -197,7 +198,7 @@ impl Ways<'_> {
     /// it, or its last segment when no other constant of the checkout ends
     /// so.
     fn string_naming(&self, fqn: &str) -> Option<(&str, &named::At)> {
-        let tail = fqn.rsplit("::").next().unwrap_or(fqn);
+        let tail = last_segment(fqn);
         spellings(fqn)
             .into_iter()
             .filter(|spelling| {
@@ -337,7 +338,7 @@ impl Ways<'_> {
             let Some(built) = last_star(shape, fqn) else {
                 continue;
             };
-            let class = built.rsplit("::").next().unwrap_or(built);
+            let class = last_segment(built);
             if !shape.ends_with('*') && self.classes.contains(&plain(class)) {
                 return convention(
                     "constantize",
@@ -349,7 +350,7 @@ impl Ways<'_> {
                 );
             }
         }
-        let tail = fqn.rsplit("::").next().unwrap_or(fqn);
+        let tail = last_segment(fqn);
         if self.inherits(fqn, "ActiveRecord::Base")
             && let Some((written, at)) = named.associated.get(&plain(tail))
         {
@@ -611,7 +612,7 @@ impl Ways<'_> {
                 "it is added to {namespace}, a gem's namespace, where the gem may find it by name"
             ));
         }
-        let tail = fqn.rsplit("::").next().unwrap_or(fqn);
+        let tail = last_segment(fqn);
         if let Some(at) = self
             .named
             .dynamic

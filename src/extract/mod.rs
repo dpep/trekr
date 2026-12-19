@@ -23,6 +23,7 @@ pub(crate) mod slim;
 pub(crate) mod template;
 pub(crate) mod vars;
 
+use crate::core::text::last_segment;
 use crate::core::*;
 use crate::prism::Offsets as _;
 use crate::scan::Reader;
@@ -3967,7 +3968,7 @@ impl<'pr> Extractor<'_> {
             Some(splat) => const_name(&splat.expression()?)?,
             None => const_name(arg)?,
         };
-        let last = written.rsplit("::").next()?;
+        let last = last_segment(&written);
         self.code_constants.get(last).cloned()
     }
 

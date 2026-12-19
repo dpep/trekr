@@ -3,6 +3,7 @@
 //! those callers at all, so such a row keeps its tier, is graded `lower`,
 //! and says what kind of entry point it is and what evidence would settle it.
 
+use crate::core::text::last_segment;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -358,7 +359,7 @@ impl Gems {
             return *known;
         }
         let prefix = format!("{root}/");
-        let tail = fqn.rsplit("::").next().unwrap_or(fqn).to_string();
+        let tail = last_segment(fqn).to_string();
         let sites: Vec<_> = tree
             .sites(fqn)
             .into_iter()

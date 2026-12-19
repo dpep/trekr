@@ -12,6 +12,7 @@
 use super::convert::LineIndex;
 use super::handlers::{asked_method, target};
 use super::state::Session;
+use crate::core::text::last_segment;
 use crate::core::{Call, Facts, Kind, RecvShape};
 use crate::query::position::{self, Under};
 use crate::query::refs as query_refs;
@@ -268,10 +269,6 @@ fn constant(file: &File, under: &Under, deadline: Instant) -> Option<Vec<Mark>> 
     marks.sort_by_key(|&(line, col, ..)| (line, col));
     marks.dedup_by_key(|&mut (line, col, ..)| (line, col));
     Some(marks)
-}
-
-fn last_segment(name: &str) -> &str {
-    name.rsplit("::").next().unwrap_or(name)
 }
 
 fn same(a: &Query, b: &Query) -> bool {

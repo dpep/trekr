@@ -5,6 +5,7 @@
 // Scans Ruby as text: a str slice must say why its offset is a char boundary (DEC-835).
 #![deny(clippy::string_slice)]
 
+use crate::core::text::last_segment;
 use crate::prism::Offsets as _;
 use std::collections::{HashMap, HashSet};
 
@@ -506,7 +507,7 @@ fn by_record(call: &crate::core::Call) -> bool {
 /// `Admin::WidgetsController` → `Widget`.
 fn resource_of(controller: &str) -> Option<String> {
     let plain = crate::tree::public_name(controller);
-    let plain = plain.rsplit("::").next()?.strip_suffix("Controller")?;
+    let plain = last_segment(plain).strip_suffix("Controller")?;
     let snake: String = plain
         .chars()
         .enumerate()

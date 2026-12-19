@@ -4,6 +4,7 @@
 
 use super::dead::{DeadKind, DeadRow, DeadTier, Detail, Grade, MemberDetail, SharedGroupDetail};
 use crate::core::Def;
+use crate::core::text::last_segment;
 use crate::query::members::CheckoutFiles;
 use crate::resolve::members::{self, Asked, Context, Files, Reads};
 
@@ -248,12 +249,7 @@ pub(super) fn dead_shared_groups(
             let (name, by_metadata) = ["shared_examples_for", "shared_examples", "shared_context"]
                 .iter()
                 .find_map(|call| members::literal_on(source, pos.line, call))
-                .unwrap_or_else(|| {
-                    (
-                        module.rsplit("::").next().unwrap_or_default().to_string(),
-                        false,
-                    )
-                });
+                .unwrap_or_else(|| (last_segment(&module).to_string(), false));
             written.push(SharedGroup {
                 module,
                 name,

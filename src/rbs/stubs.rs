@@ -19,6 +19,7 @@ use super::env::{Class, Env, Library, Method, Source, is_unnamed};
 use super::params::{self, Param, ParamKind};
 use super::parse::{Kind, Mixin, Visibility};
 use super::sigs;
+use crate::core::text::last_segment;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// What the stdlib's Ruby says, read from its facts.
@@ -245,7 +246,7 @@ fn render_owner(fqn: &str, owners: &BTreeMap<String, Owner>, depth: usize, out: 
     let owner = &owners[fqn];
     let indent = "  ".repeat(depth);
     let inner = "  ".repeat(depth + 1);
-    let short = fqn.rsplit("::").next().unwrap_or(fqn);
+    let short = last_segment(fqn);
     let kind = match owner.kind {
         Some(Kind::Module) => "module",
         _ => "class",

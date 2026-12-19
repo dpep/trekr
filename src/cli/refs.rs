@@ -2,6 +2,7 @@
 //! the files read once across the questions that share them.
 
 use super::*;
+use crate::core::text::last_segment;
 
 /// Every call site named `name`, tiered against the query.
 ///
@@ -449,7 +450,7 @@ fn gather_constructions(
         .chain(tree.includers_of(owner).into_iter().filter(|c| runs_own(c)))
     {
         let name = crate::tree::public_name(&class);
-        let last = name.rsplit("::").next().unwrap_or(name).to_string();
+        let last = last_segment(name).to_string();
         let first = name.split("::").next().unwrap_or(name).to_string();
         if !last.is_empty() && !names.contains(&(last.clone(), first.clone())) {
             names.push((last, first));

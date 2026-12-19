@@ -3,6 +3,11 @@
 //! `rfind(..).map_or(0, |i| i + 1)` lands inside a multi-byte character
 //! (DEC-835).
 
+/// A constant path's last segment: `B` of `A::B`, the whole of a bare name.
+pub(crate) fn last_segment(path: &str) -> &str {
+    path.rsplit("::").next().unwrap_or(path)
+}
+
 /// A character Ruby allows in an identifier: any non-ASCII one is.
 pub(crate) fn is_ident(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_' || !c.is_ascii()

@@ -17,6 +17,7 @@ use super::doc::{self, Doc};
 use super::gather;
 use super::state::{Located, Session};
 use super::variables;
+use crate::core::text::last_segment;
 use crate::core::{Def, Kind};
 use crate::query::def::{self, Subject};
 use crate::query::locations::{self, Asked};
@@ -145,12 +146,6 @@ pub(super) fn absolute_site(root: &Path, path: &str) -> Option<std::path::PathBu
     } else {
         Some(root.join(path))
     }
-}
-
-/// The last segment of a constant path — what is written at a reference's
-/// recorded position.
-fn last_segment(name: &str) -> &str {
-    name.rsplit("::").next().unwrap_or(name)
 }
 
 /// The file a request names, wherever it lives. No checkout required — enough

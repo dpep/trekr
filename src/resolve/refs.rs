@@ -18,6 +18,7 @@
 
 use super::DefinedOn;
 use super::self_is::SelfIs;
+use crate::core::text::last_segment;
 use crate::core::{Call, Facts, Visibility};
 use crate::tree::{Loaded, MethodDef, Site, Tree};
 use serde::Serialize;
@@ -1337,10 +1338,8 @@ pub(crate) fn tier_construct(
         // about only if it is written with the owner's name: an app's class
         // is no gem's ancestor.
         None if target.is_none_or(|target| {
-            let last = target.rsplit("::").next().unwrap_or(target);
-            unresolved
-                .iter()
-                .any(|name| name.rsplit("::").next() == Some(last))
+            let last = last_segment(target);
+            unresolved.iter().any(|name| last_segment(name) == last)
         }) =>
         {
             here(

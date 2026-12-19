@@ -23,6 +23,7 @@ pub(crate) mod visibility;
 /// The class a RABL template's `self` is (DEC-526).
 pub(crate) const RABL_ENGINE: &str = rabl::ENGINE;
 
+use crate::core::text::last_segment;
 use crate::core::{
     Assign, Call, Def, Facts, Pos, RecvShape, RecvValue, ValueShape, Visibility, rspec, ruby,
 };
@@ -3095,10 +3096,6 @@ fn receiver_names_a_class(text: &str) -> Option<String> {
         return None;
     }
     Some(crate::extract::camelize(bare))
-}
-
-fn last_segment(fqn: &str) -> &str {
-    fqn.rsplit("::").next().unwrap_or(fqn)
 }
 
 /// The other definitions the winner beat, for an answer that only just won.

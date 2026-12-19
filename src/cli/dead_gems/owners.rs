@@ -3,6 +3,7 @@
 //! feature's.
 
 use super::*;
+use crate::core::text::last_segment;
 
 /// Which checkout a site's path is in: the app, a gem by name, or neither
 /// (Ruby core, the stdlib).
@@ -148,7 +149,7 @@ impl Owned {
         }
         let leaves = by_fqn
             .keys()
-            .map(|fqn| fqn.rsplit("::").next().unwrap_or(fqn).to_string())
+            .map(|fqn| last_segment(fqn).to_string())
             .collect();
         Owned {
             by_fqn,
