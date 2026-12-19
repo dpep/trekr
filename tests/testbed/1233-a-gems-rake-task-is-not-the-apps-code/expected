@@ -1,0 +1,5 @@
+# A gem's `.rake` file runs only under rake, never in the app. One that
+# reopened an app class led its definition list (`class User` in
+# dry-initializer's lib/tasks) and lent it the gem's `extend`.
+def app/models/user.rb:5:1 status=resolved sites=app/models/user.rb:1
+def app/models/user.rb:6:6 status=residue

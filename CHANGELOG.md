@@ -23,6 +23,11 @@
 
 ### Fixed
 
+- **A gem's rake task file is not the app's code**: a `.rake` under a
+  gem's `lib/` that reopened an app class (dry-initializer's `class User`)
+  led Go to Definition and `--def` on that class, and its `extend` was
+  counted among the class's ancestors. A gem's `.rake` files now count only
+  when the gem is the checkout.
 - **An association in a `with_options` block reads the block's
   `class_name:`**: `with_options class_name: 'Status' do belongs_to :thread
   end` typed `thread` as `Thread`, so `--refs` excluded `thread&.reblog?`

@@ -501,6 +501,10 @@ ruby tests/testbed/1230-a-heredoc-opened-before-a-def-on-its-line/lib/heredoc4.r
 ruby tests/testbed/1230-a-heredoc-opened-before-a-def-on-its-line/lib/widget.rb bfff2bdd6cc1a4d7
 ruby tests/testbed/1231-a-module-function-copy-is-not-a-holders-own/app.rb b2c3e83707d70931
 ruby tests/testbed/1232-with-options-hands-its-class-name-to-associations/app.rb 895005403fd535db
+ruby tests/testbed/1233-a-gems-rake-task-is-not-the-apps-code/Gemfile 786d24c8898ddf2e
+ruby tests/testbed/1233-a-gems-rake-task-is-not-the-apps-code/app/models/user.rb 1e4a94a347819467
+ruby tests/testbed/1233-a-gems-rake-task-is-not-the-apps-code/vendor/bundle/ruby/9.8.0/gems/profiler-1.0/lib/profiler.rb 59ffe79f86dddb39
+ruby tests/testbed/1233-a-gems-rake-task-is-not-the-apps-code/vendor/bundle/ruby/9.8.0/gems/profiler-1.0/lib/tasks/profile.rake eecb06e4d5e4c9db
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/active_record.rb bf77279fa4459529
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/app.rb 27d0dd0659bb3d47
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/app.rb 4e5feab21068946b

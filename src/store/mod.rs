@@ -174,8 +174,17 @@ impl Roots {
         self.list.iter().map(String::as_str).collect()
     }
 
+    /// A gem's `.rake` runs only under rake, never in the app: a file is
+    /// the checkout's own when no gem root nearer it holds it.
     fn shows(&self, path: &str) -> bool {
-        !self.hidden.contains(path)
+        let own = || {
+            self.list
+                .iter()
+                .filter(|root| crate::core::paths::under(root, path))
+                .max_by_key(|root| root.len())
+                == self.list.last()
+        };
+        !self.hidden.contains(path) && (!path.ends_with(".rake") || own())
     }
 
     /// Where a checkout's rows sit in the layering: its Ruby's stdlib, then
