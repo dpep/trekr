@@ -311,6 +311,28 @@ Each ends in something runnable; earlier phases don't assume later ones.
   load a common name's first ask can pass the 5 ms budget and the same
   caret flips between marks and the word match (3 % of carets over three
   passes of a large spec); caching an answer per edit would settle it.
+- **A resident language-server tree stops keeping derived files once any
+  other process commits to the shared store** (from the freeze hunt,
+  2026-12-19; answers unaffected). DEC-942's witness is the tree's own
+  connection and its `PRAGMA data_version`, taken when the tree is built;
+  the language server keeps that tree for minutes, so after any other
+  trekr commits (an `--index` of another checkout, a query recording new
+  blobs' facts) every holders, mixins or markers file it would write is
+  refused, and is built again in process on each need. Repro: a `--lsp`
+  session on a checkout (the hunt drove it with `lsp3.py`, a pause between
+  requests running another trekr on the same `TREKR_DB`), then requests
+  that need markers or holders, and look for their files in
+  `trekr.trees/`.
+- **Kept holders files' class ids are not checked against the snapshot's
+  names.** `Held::parse` checks the frame's layout and key, but
+  `Held::of` hands each listed id to `Snapshot::fqn_of` unchecked, so a
+  file whose checksum passes and whose ids run past the snapshot's names
+  (a writer bug, or a key collision) panics where a placed file is
+  refused (`Invalid::Layout`). Repro: write a `.includers` file for the
+  current snapshot with one holder id equal to the snapshot's name count,
+  then ask anything that reads holders (`--refs` on a concern's method).
+  Refusing it at parse, as `placed::Read::of` refuses a bad offset, is the
+  likely fix.
 - **`--dead` counts a method's call to itself as a caller.** A recursive
   method no one else calls is not listed at all. Calls from inside a
   candidate's own span, on an implicit or `self` receiver, should not count.
