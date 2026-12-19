@@ -7,6 +7,9 @@
 )]
 
 use std::path::Path;
+use std::process::Command;
+
+mod support;
 
 #[test]
 fn a_script_that_runs_trekr_keeps_out_of_the_usage_counts() {
@@ -122,4 +125,61 @@ fn gold_stops_when_trekr_fails_on_every_site_rather_than_scoring_residue() {
         "{said}"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A released CHANGELOG section matches the newest tag's; the check fails,
+/// rather than passing on nothing, when there is no tag or no heading to
+/// compare from.
+#[test]
+fn the_changelog_check_refuses_a_changed_released_section() {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("script/changelog_released.sh");
+    let released =
+        "## Unreleased\n\n- new\n\n## 0.2.0 — 2026-01-02\n\n- shipped\n\n## 0.1.0\n\n- first\n";
+    let cases = [
+        ("unchanged", released.to_owned(), true, true),
+        (
+            "a line under Unreleased",
+            released.replace("- new\n", "- new\n- newer\n"),
+            true,
+            true,
+        ),
+        (
+            "a line in a released section",
+            released.replace("- shipped\n", "- shipped\n- picked\n"),
+            true,
+            false,
+        ),
+        (
+            "an older released section",
+            released.replace("- first", "- first, edited"),
+            true,
+            false,
+        ),
+        (
+            "the heading gone",
+            released.replace("## 0.2.0 — 2026-01-02", "## 0.2.1"),
+            true,
+            false,
+        ),
+        ("no tag", released.to_owned(), false, false),
+    ];
+    for (label, now, tagged, passes) in cases {
+        let dir = support::fresh(&format!("changelog-{}", label.replace(' ', "-")));
+        support::git(&dir, &["init", "-q"]);
+        std::fs::write(dir.join("CHANGELOG.md"), released).unwrap();
+        support::commit_all(&dir);
+        if tagged {
+            support::git(&dir, &["tag", "v0.2.0"]);
+        }
+        std::fs::write(dir.join("CHANGELOG.md"), &now).unwrap();
+        let out = support::strip_outside(&mut Command::new(&script))
+            .arg(&dir)
+            .output()
+            .expect("the check runs");
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.success(), passes, "{label}: {said}");
+        if !passes {
+            assert!(said.starts_with("changelog: "), "{label} says why: {said}");
+        }
+    }
 }

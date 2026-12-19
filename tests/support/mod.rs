@@ -125,7 +125,7 @@ fn outside(name: &std::ffi::OsStr) -> bool {
 
 /// Strips them, and keeps git off the machine's own config: a global
 /// `commit.gpgsign` had every fixture commit sign with the developer's key.
-fn strip_outside(command: &mut Command) -> &mut Command {
+pub fn strip_outside(command: &mut Command) -> &mut Command {
     for (name, _) in std::env::vars_os().filter(|(name, _)| outside(name)) {
         command.env_remove(name);
     }

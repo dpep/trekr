@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The commit gate: format, lint, test, docs — then the VS Code extension's unit
-# tests. CI runs the first four.
+# The commit gate: released changelog sections, then format, lint, test, docs
+# (what CI runs), then the VS Code extension's unit tests.
 #
 #   script/check.sh          # the commit gate
 #   script/check.sh --e2e    # plus the extension's e2e suite in a real VS Code
@@ -27,6 +27,7 @@ command -v cargo >/dev/null 2>&1 || {
   exit 1
 }
 
+script/changelog_released.sh
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test

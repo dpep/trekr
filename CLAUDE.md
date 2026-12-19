@@ -54,7 +54,8 @@ what you expected in your report, so it reaches rq's miss log.
 
 Rust, single crate until there's a concrete reason to split. `cargo` is keg-only:
 `/opt/homebrew/opt/rustup/bin/cargo` (or add to PATH). Gate before commit:
-`script/check.sh` — `cargo fmt --check`, `cargo clippy --all-targets -- -D
+`script/check.sh` — released CHANGELOG sections unchanged since their
+tag, `cargo fmt --check`, `cargo clippy --all-targets -- -D
 warnings`, `cargo test`, `cargo doc` with warnings denied, then the VS Code
 extension's unit tests (`npm test` in
 `editors/vscode`, installing its deps on first run). Under load, cli_e2e's
