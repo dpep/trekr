@@ -20800,3 +20800,48 @@ in that run; neither held: rails cold index 3 interleaved runs each,
 **Reverses if** Ruby gains a `def` that sees its caller's locals.
 
 Test: `a_def_alone_reaches_what_the_whole_file_does` (src/resolve/mod.rs).
+
+## DEC-946 — `--dead`'s workers read a gem's files through one shared cache
+
+**Decided.** The candidate workers keep their memos (`Memo`, one per
+worker), but every worker's `Gems` reads a file's lines through one
+`entry_points::Lines`, which claims a file's slot before reading it, so a
+worker asking for it meanwhile waits for that read instead of starting its
+own. Reading makes no rayon call, so the wait cannot come back to the
+worker holding the slot (DEC-665's concern).
+
+**Why.** After `Parsed::share_constructions`, rails `--dead` on the
+associations directory still ran 20.1–20.6 G instructions at 8 threads
+against 18.6 G at 1, and opened 7.1k `.rb` files against 4.8k
+(`DYLD_INSERT_LIBRARIES` counter). samply put the difference in
+`Gems::scope` → `marks` → `lines`: 112 ms of trekr CPU at 8 threads, 11 at
+1. Each worker asks whether a candidate's namespace is marked internal
+(`:nodoc:`, `@api private`), and answering for `ActiveRecord` reads every
+file that opens it — once per worker.
+
+**Measured.** With the shared cache, opens at 8 threads equal the 1-thread
+count (4,778), and output is byte-identical. `script/resources.py`,
+interleaved, 3 runs, load 8–13, stdout hashes identical on every query:
+rails `--dead` associations −5.2 % instructions (peak −3 %), graphql
+`--dead .` −3.4 % (peak −4 %); discourse `--dead` (an app, which asks
+nothing of `Gems`) and k32 within ±1 %.
+
+**Tried and not taken.**
+- **One memo for every worker, behind a mutex**: rails −5.7 % and graphql
+  −5.3 %, but k32 `--dead .` +10 % instructions and +0.4 s system time,
+  32k candidates contending for the lock several times each.
+- **Claiming a file's slot in `Parsed::read`** before parsing it, the same
+  check-then-insert race: no measured effect (rails, graphql, discourse
+  within ±1 % of the build without it; rails' opens unchanged at 7.1k), so
+  the duplicates it would stop do not happen on these corpora.
+
+**What is left.** rails at 8 threads is now 18.8–19.4 G against 18.6 G at 1.
+The trekr CPU that grows with threads (`extract`, `read_source`: about
++100 ms each) is the same work done slower — likely `open` and `read`
+costing more when eight threads make them, and half an M2's cores being
+efficiency cores; not profiled further.
+
+**Reverses if** a corpus shows the shared cache's lock in a profile.
+
+Test: `a_file_asked_for_by_several_workers_is_read_once`
+(src/cli/entry_points.rs).

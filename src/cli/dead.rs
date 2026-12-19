@@ -1473,14 +1473,21 @@ fn dead_in(
             memo.gems
         }
         Some((open, worker)) => {
-            let idle = std::sync::Mutex::new(vec![(worker, Memo::default())]);
+            // Each worker's memo reads a gem's files through one `Lines`: the
+            // namespaces every candidate asks about are opened in many files.
+            let lines = std::sync::Arc::new(entry_points::Lines::default());
+            let memo = || Memo {
+                gems: entry_points::Gems::reading(lines.clone()),
+                ..Memo::default()
+            };
+            let idle = std::sync::Mutex::new(vec![(worker, memo())]);
             let weighed: Vec<Option<DeadRow>> = defined
                 .par_iter()
                 .map(|candidate| {
                     let taken = idle.lock().expect("unpoisoned").pop();
                     let (store, mut memo) = match taken {
                         Some(worker) => worker,
-                        None => (open()?, Memo::default()),
+                        None => (open()?, memo()),
                     };
                     let row = weigh(&store, &mut memo, candidate);
                     idle.lock().expect("unpoisoned").push((store, memo));

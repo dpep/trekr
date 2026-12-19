@@ -6,6 +6,7 @@
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock, RwLock};
 
 use crate::tree::Tree;
 
@@ -78,10 +79,43 @@ pub(super) fn is_job(tree: &Tree, class: &str) -> bool {
 pub(super) struct Gems {
     /// A directory → whether it holds a `*.gemspec`.
     gemspecs: HashMap<PathBuf, bool>,
-    /// A file's lines, read once.
-    lines: HashMap<String, Vec<String>>,
+    /// A file's lines, read once, from `read`.
+    lines: HashMap<String, Arc<[String]>>,
+    read: Arc<Lines>,
     /// A constant's whole name → what its marks and its namespaces' make of it.
     scopes: HashMap<String, Scope>,
+}
+
+/// Files' lines, each read once for every `Gems` sharing them: a file's
+/// slot is claimed before it is read, so a worker asking for it meanwhile
+/// waits for that read rather than starting its own.
+#[derive(Default)]
+pub(super) struct Lines {
+    files: RwLock<HashMap<String, Slot>>,
+    #[cfg(test)]
+    reads: std::sync::atomic::AtomicUsize,
+}
+
+/// A file's lines, once its reader has them.
+type Slot = Arc<OnceLock<Arc<[String]>>>;
+
+impl Lines {
+    fn of(&self, path: &str) -> Arc<[String]> {
+        let held = self.files.read().expect("unpoisoned").get(path).cloned();
+        let slot = held.unwrap_or_else(|| {
+            let mut files = self.files.write().expect("unpoisoned");
+            files.entry(path.to_string()).or_default().clone()
+        });
+        slot.get_or_init(|| {
+            #[cfg(test)]
+            self.reads
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            crate::scan::read_text(path)
+                .map(|text| text.lines().map(str::to_string).collect())
+                .unwrap_or_default()
+        })
+        .clone()
+    }
 }
 
 impl Gems {
@@ -133,12 +167,20 @@ impl Gems {
         })
     }
 
+    /// A `Gems` reading files through `read`, which others may share.
+    pub(super) fn reading(read: Arc<Lines>) -> Gems {
+        Gems {
+            read,
+            ..Gems::default()
+        }
+    }
+
     fn lines(&mut self, path: &str) -> &[String] {
-        self.lines.entry(path.to_string()).or_insert_with(|| {
-            crate::scan::read_text(path)
-                .map(|text| text.lines().map(str::to_string).collect())
-                .unwrap_or_default()
-        })
+        if !self.lines.contains_key(path) {
+            let lines = self.read.of(path);
+            self.lines.insert(path.to_string(), lines);
+        }
+        &self.lines[path]
     }
 
     /// What the documentation of the definition at `path:line` marks it:
@@ -541,6 +583,35 @@ mod tests {
             in_lib,
             "an engine's symlinked gemspec still makes a library"
         );
+    }
+
+    /// Workers asking for the same files at once read each one once.
+    #[test]
+    fn a_file_asked_for_by_several_workers_is_read_once() {
+        use rayon::prelude::*;
+        let dir = std::env::temp_dir().join(format!("trekr-lines-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let paths: Vec<String> = (0..200)
+            .map(|i| {
+                let path = dir.join(format!("f{i}.rb"));
+                std::fs::write(&path, format!("module M{i}\nend\n")).unwrap();
+                path.to_string_lossy().into_owned()
+            })
+            .collect();
+        let lines = Arc::new(Lines::default());
+        let pool = crate::stack::pool().num_threads(8).build().unwrap();
+        pool.install(|| {
+            (0..8).into_par_iter().for_each(|_| {
+                let mut gems = Gems::reading(lines.clone());
+                for path in &paths {
+                    assert_eq!(gems.lines(path).len(), 2);
+                }
+            });
+        });
+        std::fs::remove_dir_all(&dir).unwrap();
+        let reads = lines.reads.load(std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(reads, paths.len());
     }
 
     #[test]

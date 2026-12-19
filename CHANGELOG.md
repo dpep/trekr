@@ -55,6 +55,10 @@
   On macOS `--refs` takes 6–14 % fewer instructions on graphql, rails and
   discourse, and a language-server session on graphql 7 %; answers are
   unchanged.
+- **`--dead` on a gem reads each file's documentation once**: its workers
+  shared no file reads, so each re-read the files every namespace is
+  opened in. On macOS `--dead` takes 5 % fewer instructions on rails'
+  associations and 3 % on graphql; answers are unchanged.
 
 ## 0.12.1 — 2026-12-18
 
