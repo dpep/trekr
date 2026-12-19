@@ -11,4 +11,5 @@ disallowed-methods = [
   { path = "std::thread::Builder::new", reason = "a thread may walk a deep tree: use stack::spawn" },
   { path = "rayon::ThreadPoolBuilder::new", reason = "a worker may walk a deep tree: use stack::pool" },
   { path = "ruby_prism::parse", reason = "facts must not depend on the newest syntax Prism knows: use prism::parse" },
+  { path = "ruby_prism::parse_with_options", reason = "facts must not depend on the newest syntax Prism knows: use prism::parse" },
 ]

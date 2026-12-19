@@ -20,6 +20,10 @@ unsafe impl Sync for Shared {}
 unsafe impl Send for Shared {}
 
 /// `ruby_prism::parse`, at trekr's syntax version.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the one caller, with the syntax version fixed"
+)]
 pub(crate) fn parse(source: &[u8]) -> ParseResult<'_> {
     ruby_prism::parse_with_options(source, &OPTIONS.0)
 }

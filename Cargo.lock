@@ -693,6 +693,7 @@ dependencies = [
  "num_cpus",
  "rayon",
  "ruby-prism",
+ "ruby-prism-sys",
  "rusqlite",
  "serde",
  "serde_json",
