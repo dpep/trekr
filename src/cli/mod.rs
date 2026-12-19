@@ -3517,6 +3517,22 @@ const LIFECYCLE: [&str; 6] = [
     "index",
 ];
 
+/// LSP operations a person asks for by a gesture of their own. The rest the
+/// editor sends by itself, as the cursor or mouse moves, a file opens or a
+/// key is typed (VS Code's completion and signature help included), so
+/// their counts are not choices to compare with these.
+const ASKED: [&str; 9] = [
+    "definition",
+    "declaration",
+    "implementation",
+    "typeDefinition",
+    "references",
+    "workspace/symbol",
+    "prepareCallHierarchy",
+    "callHierarchy/incomingCalls",
+    "callHierarchy/outgoingCalls",
+];
+
 /// Fold daily rows into one line per feature, most used first.
 fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
     use std::collections::BTreeMap;
@@ -3620,9 +3636,11 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
         if shown.is_empty() && !lifecycle {
             continue;
         }
+        // The editor's own requests after the ones a person asked for.
+        let unasked = |name: &str| surface == "lsp" && !ASKED.contains(&name);
         shown.sort_by(|a, b| {
-            (b.1.uses, b.1.rejected)
-                .cmp(&(a.1.uses, a.1.rejected))
+            (unasked(a.0), b.1.uses, b.1.rejected)
+                .cmp(&(unasked(b.0), a.1.uses, a.1.rejected))
                 .then_with(|| a.0.cmp(b.0))
         });
         let _ = writeln!(
@@ -3630,7 +3648,19 @@ fn usage_text(rows: &[crate::usage::Row], days: Option<u32>) -> String {
             "\n{:<22}{:>6}{:>6}{:>8}{:>7}{:>7}{:>9}  {:<8}{:<8}callers",
             title, "uses", "hit", "unsure", "empty", "error", "rejected", "median", "p90"
         );
+        let mut group = None;
         for (name, f) in &shown {
+            if surface == "lsp" && group != Some(unasked(name)) {
+                group = Some(unasked(name));
+                let _ = writeln!(
+                    text,
+                    "{}",
+                    match unasked(name) {
+                        false => "  asked for:",
+                        true => "  sent by the editor on its own:",
+                    }
+                );
+            }
             let hit = count(f, "hit");
             let unsure = count(f, "uncertain");
             let empty = count(f, "empty");
@@ -3862,6 +3892,57 @@ mod tests {
             let want = serde_json::to_string_pretty(&serde_json::to_value(rows).unwrap()).unwrap();
             assert_eq!(String::from_utf8(got).unwrap(), format!("{want}\n"));
         }
+    }
+
+    /// What the editor sends by itself is listed apart from what a person
+    /// asked for: 107 highlights are not 107 choices to compare with 6
+    /// Find References.
+    #[test]
+    fn the_editors_own_requests_are_listed_apart_from_the_asked() {
+        let row = |feature: &str, count| crate::usage::Row {
+            day: "2026-01-01".into(),
+            surface: "lsp".into(),
+            feature: feature.into(),
+            flags: String::new(),
+            origin: "vscode".into(),
+            outcome: "hit".into(),
+            rejected: false,
+            latency: String::new(),
+            cold: false,
+            version: String::new(),
+            kind: String::new(),
+            files: String::new(),
+            count,
+        };
+        let text = usage_text(
+            &[
+                row("documentHighlight", 107),
+                row("references", 6),
+                row("hover", 9),
+                row("definition", 2),
+            ],
+            None,
+        );
+        let names: Vec<&str> = text
+            .lines()
+            .skip_while(|line| !line.starts_with("editor"))
+            .skip(1)
+            .map(|line| line.split_whitespace().next().unwrap_or_default())
+            .take(7)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "asked",
+                "references",
+                "definition",
+                "sent",
+                "documentHighlight",
+                "hover",
+                "sessions"
+            ],
+            "{text}"
+        );
     }
 
     #[test]

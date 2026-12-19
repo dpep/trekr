@@ -15,6 +15,11 @@
 - **`--usage` says which kinds of candidate a `--dead` run returned**: its
   row's flags name `method`, `let`, `subject`, `shared-group` or
   `constant` for each kind in the answer.
+- **`--usage` lists the requests an editor sends on its own apart**:
+  highlight, document symbols and links, hover, completion and signature
+  help come under "sent by the editor on its own", after definition,
+  references, implementation, workspace symbols and call hierarchy, which
+  a person asks for.
 
 ### Fixed
 

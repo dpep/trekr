@@ -21061,6 +21061,13 @@ by them:
   upserts against, so nothing about the file changes (DEC-932). Gem mode
   adds none: its rows are only gems, and `gems` with the outcome already
   says whether any came back.
+- **The summary lists the editor's own requests apart** from the ones a
+  person asks for by a gesture (definition, declaration, implementation,
+  type definition, references, workspace symbols, call hierarchy). The
+  rest — highlight, document symbols and links, hover, completion and its
+  resolve, signature help — VS Code sends as the cursor or mouse moves, a
+  file opens or a key is typed. A static table by operation, in the
+  summary only: the stored rows are unchanged.
 
 **Why.** `tree-built` was flagged on the building thread's note, which
 only the CLI's and the serve loop's own threads are ever asked for: a
@@ -21071,6 +21078,9 @@ process-wide set from the same workers, so a build running beside a
 request was credited to whichever request ended first. DEC-922 and
 DEC-942 name these flags as the evidence to revisit on.
 
+The summary ranked 107 highlights, 101 of them empty, beside 6 Find
+References, as if each were a choice.
+
 `--dead` is the highest-upkeep feature by the pruning review's count of
 Fixed entries, and its outcome was `hit` on 289 of 290 counted runs (the local file, 2026-12-19): the
 count said it was used, not which of its surfaces were. Spec members (`dead_tests.rs`) and constants
@@ -21078,4 +21088,5 @@ count said it was used, not which of its surfaces were. Spec members (`dead_test
 
 Tests: `a_sessions_first_request_counts_the_tree_built_for_it`,
 `a_build_apart_is_counted_where_its_result_is_used`,
-`usage_names_the_kinds_of_candidate_dead_returned`.
+`usage_names_the_kinds_of_candidate_dead_returned`,
+`the_editors_own_requests_are_listed_apart_from_the_asked`.
