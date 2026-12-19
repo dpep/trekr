@@ -15,6 +15,7 @@
 //! swallowed, and callers record only after their output is written.
 
 pub(crate) mod origin;
+pub(crate) mod report;
 
 use rusqlite::{Connection, params};
 use std::borrow::Cow;
