@@ -1407,6 +1407,12 @@ impl Tree {
 
     /// Give classes the macro mixins placed, and drop what was worked out
     /// without them.
+    ///
+    /// `markers` and `kept` survive, though a lookup miss while placing can
+    /// fill them (`made_along` → `made_for` → `markers`): a marker's owner
+    /// is found through the namespace alone (`edge_owner` reads names and
+    /// lexical scopes, never a chain), and `kept` is a file under the stamp.
+    /// `dynamic` is filled only by queries, after this.
     fn set_macro_mixins(&mut self, placed: placed::Mixins) {
         if placed.is_empty() {
             return;
