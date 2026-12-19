@@ -7,8 +7,8 @@
 //! side.
 //!
 //! Each half is laid out flat and kept beside the tree snapshot, under a key
-//! over everything it is built from: the snapshot, the macro mixins this
-//! tree placed, and this file. A process maps the one an earlier process
+//! over everything it is built from: the snapshot, whose key holds the code,
+//! and the macro mixins this tree placed. A process maps the one an earlier process
 //! built, and no edit can leave it answering for other inputs (DEC-922).
 
 use super::files::Beside;
@@ -280,8 +280,8 @@ impl Tree {
     }
 
     /// Everything one side's index is a function of: the snapshot (whose key
-    /// carries the tree's code), the macro mixins placed on it, which read
-    /// methods and body calls no snapshot key covers, and this file.
+    /// carries the code, this file's too), and the macro mixins placed on
+    /// it, which read methods and body calls no snapshot key covers.
     fn held_key(&self, side: Side) -> Key {
         let mut hash = Sha1::new();
         let mut eat = |bytes: &[u8]| {
@@ -291,7 +291,6 @@ impl Tree {
         eat(b"trekr holders");
         eat(&FORMAT.to_le_bytes());
         eat(side.name().as_bytes());
-        eat(include_str!("holders.rs").as_bytes());
         eat(self.beside.as_ref().map(Beside::tree).unwrap_or(&[0; 20]));
         let mut owners: Vec<&String> = self.macro_mixins.keys().collect();
         owners.sort();

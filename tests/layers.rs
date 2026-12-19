@@ -115,3 +115,44 @@ fn only_the_extractor_and_the_tree_name_class_methods() {
         tests.join(", ")
     );
 }
+
+/// A key over the tree's code reads `files::SOURCES`, never a list of its
+/// own: a hand-picked list is how a key came to miss code it ran on
+/// (DEC-942). So the tree's and core's Rust sources are named by
+/// `include_str!` only there.
+#[test]
+fn only_the_code_digest_includes_tree_and_core_sources() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src")
+        .canonicalize()
+        .unwrap();
+    let digest = src.join("tree/files.rs");
+    let mut files = Vec::new();
+    rust_files(&src, &mut files);
+    let mut found = Vec::new();
+    for file in &files {
+        let text = std::fs::read_to_string(file).unwrap();
+        for (n, line) in text.lines().enumerate() {
+            let Some((_, rest)) = line.split_once("include_str!(\"") else {
+                continue;
+            };
+            let Some((included, _)) = rest.split_once('"') else {
+                continue;
+            };
+            let target = file.parent().unwrap().join(included);
+            let target = target.canonicalize().unwrap_or(target);
+            let code = ["tree", "core"]
+                .iter()
+                .any(|dir| target.starts_with(src.join(dir)));
+            if code && included.ends_with(".rs") && *file != digest {
+                let relative = file.strip_prefix(&src).unwrap();
+                found.push(format!("{}:{}", relative.display(), n + 1));
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "a code digest of its own: {}",
+        found.join(", ")
+    );
+}

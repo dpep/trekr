@@ -38,10 +38,9 @@ pub(super) fn dir(store: &Store) -> Option<PathBuf> {
 /// Each root's surface key, in tree order, is what the store contributes;
 /// the paths themselves, because sites are absolute; the stdlib files the app
 /// does not see (DEC-180); the signatures core is stubbed from (DEC-240); and
-/// the code that
-/// assembles and encodes, by its own source text. The last is what keeps a
+/// the code, by its own source text (`SOURCES`). The last is what keeps a
 /// rebuilt binary — a release, or a dev build between two — from reading a
-/// namespace an older assembly produced under the same format number.
+/// file an older build produced under the same format number.
 pub(super) fn key(store: &Store, roots: &Roots) -> anyhow::Result<Key> {
     let mut hash = Sha1::new();
     let mut eat = |bytes: &[u8]| {
@@ -88,8 +87,33 @@ pub(super) fn stamped(store: &Store, roots: &Roots, key: &Key) -> anyhow::Result
     Ok(hash.finalize().into())
 }
 
-/// This binary's assembly, as a digest: the part of every key that never
-/// changes while the process runs.
+/// The code every kept file is a function of: every source of the tree and
+/// of core, which is where assembly, lookups, chains, memos, placing and the
+/// layouts live, and the store's reads. A test holds the list to the
+/// directories, so a new source joins every key.
+const SOURCES: &[(&str, &str)] = &[
+    ("tree/activerecord.rb", include_str!("activerecord.rb")),
+    ("tree/corelib.rs", include_str!("corelib.rs")),
+    ("tree/dump.rs", include_str!("dump.rs")),
+    ("tree/files.rs", include_str!("files.rs")),
+    ("tree/frame.rs", include_str!("frame.rs")),
+    ("tree/holders.rs", include_str!("holders.rs")),
+    ("tree/memo.rs", include_str!("memo.rs")),
+    ("tree/mod.rs", include_str!("mod.rs")),
+    ("tree/placed.rs", include_str!("placed.rs")),
+    ("tree/rspec.rb", include_str!("rspec.rb")),
+    ("tree/snapshot.rs", include_str!("snapshot.rs")),
+    ("tree/variants.rs", include_str!("variants.rs")),
+    ("tree/views.rs", include_str!("views.rs")),
+    ("core/mod.rs", include_str!("../core/mod.rs")),
+    ("core/ruby.rs", include_str!("../core/ruby.rs")),
+    ("core/text.rs", include_str!("../core/text.rs")),
+    ("store/mod.rs", include_str!("../store/mod.rs")),
+];
+
+/// This binary's code, as a digest: the part of every key that never
+/// changes while the process runs. Each kept file's key holds it, through
+/// the snapshot's.
 fn code() -> &'static [u8] {
     static CODE: std::sync::OnceLock<Key> = std::sync::OnceLock::new();
     CODE.get_or_init(|| {
@@ -97,18 +121,11 @@ fn code() -> &'static [u8] {
         hash.update(b"trekr tree snapshot");
         hash.update(snapshot::FORMAT.to_le_bytes());
         hash.update(env!("CARGO_PKG_VERSION"));
-        for source in [
-            include_str!("mod.rs"),
-            include_str!("variants.rs"),
-            include_str!("frame.rs"),
-            include_str!("snapshot.rs"),
-            include_str!("rspec.rb"),
-            include_str!("activerecord.rb"),
-            include_str!("corelib.rs"),
-            include_str!("../store/mod.rs"),
-        ] {
-            hash.update((source.len() as u64).to_le_bytes());
-            hash.update(source);
+        for (path, source) in SOURCES {
+            for part in [path.as_bytes(), source.as_bytes()] {
+                hash.update((part.len() as u64).to_le_bytes());
+                hash.update(part);
+            }
         }
         hash.finalize().into()
     })
@@ -812,6 +829,26 @@ mod tests {
             "other kinds stay"
         );
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Every source of the tree and of core is in the code every key
+    /// holds, so a build whose code differs never maps another's file.
+    #[test]
+    fn the_code_digest_reads_every_tree_and_core_source() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = vec!["store/mod.rs".to_string()];
+        for dir in ["tree", "core"] {
+            for entry in std::fs::read_dir(src.join(dir)).unwrap().flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.ends_with(".rs") || name.ends_with(".rb") {
+                    found.push(format!("{dir}/{name}"));
+                }
+            }
+        }
+        found.sort();
+        let mut listed: Vec<String> = SOURCES.iter().map(|(p, _)| p.to_string()).collect();
+        listed.sort();
+        assert_eq!(listed, found);
     }
 
     /// Builders racing on one key each get a tree, and leave one file.

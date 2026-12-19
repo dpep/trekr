@@ -352,9 +352,11 @@ in it; they stay demand-loaded from SQL.
   namespace key — its files' declarations and ancestry, not their methods
   (DEC-194) — and path in tree order (checkout plus every gem), the key of
   the signatures core is stubbed from (DEC-240), the schema version, the
-  format number, and the source text of the code that assembles and encodes
-  it — so a rebuilt binary never reads a namespace an older assembly
-  produced.
+  format number, and the source text of every file under `tree/` and `core/`
+  and of `store/mod.rs` (`files::SOURCES`, held to the directories by a
+  test) — so a rebuilt binary never reads a namespace an older build
+  produced. Every file kept beside a snapshot carries this key in its own,
+  so the one list covers them all.
 - **Never written in place.** A snapshot is written to a temporary name,
   synced, and renamed over its final one; racing builders write identical
   bytes. A process that mapped a file keeps reading it after it is replaced or
@@ -385,8 +387,8 @@ classes whose ancestors hold a module, and those whose class side does — are
 laid out in the snapshot's frame ([`tree/frame.rs`](../src/tree/frame.rs)) and
 written as `<checkout>-<snapshot key>.<key>.includers` and `….extenders`, each
 built by the first query that needs it and mapped by every later one. The key
-is the snapshot's plus this tree's placed macro mixins and the index's code,
-computed in the process that asks: placing a macro mixin reads method lookups
+is the snapshot's plus this tree's placed macro mixins, computed in the
+process that asks: placing a macro mixin reads method lookups
 and body calls, which the snapshot's key leaves out, so a key over the placed
 edges is fresh by construction, whatever a store digest covers. Modules are sorted names, holders snapshot name ids; a module most classes hold lists those that do not. A
 new snapshot retires the files named from its predecessor, a new file the

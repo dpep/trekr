@@ -86,54 +86,16 @@ impl Tree {
     }
 }
 
-/// Everything a placement is a function of: the stamp (each root's surface,
-/// and the snapshot's key) and the code that places, by its text.
+/// Everything a placement is a function of: the stamp — each root's
+/// surface, and the snapshot's key, which holds the code that places.
 fn key(stamp: &Key, kind: &str) -> Key {
     let mut hash = Sha1::new();
-    hash.update(code());
+    hash.update(b"trekr placed");
     hash.update(FORMAT.to_le_bytes());
     hash.update((kind.len() as u64).to_le_bytes());
     hash.update(kind);
     hash.update(stamp);
     hash.finalize().into()
-}
-
-/// The code placing runs: every source of the tree and of core, which is
-/// where lookups, chains, memos and makers' shapes live. A test holds the
-/// list to the two directories.
-const SOURCES: &[(&str, &str)] = &[
-    ("tree/activerecord.rb", include_str!("activerecord.rb")),
-    ("tree/corelib.rs", include_str!("corelib.rs")),
-    ("tree/dump.rs", include_str!("dump.rs")),
-    ("tree/files.rs", include_str!("files.rs")),
-    ("tree/frame.rs", include_str!("frame.rs")),
-    ("tree/holders.rs", include_str!("holders.rs")),
-    ("tree/memo.rs", include_str!("memo.rs")),
-    ("tree/mod.rs", include_str!("mod.rs")),
-    ("tree/placed.rs", include_str!("placed.rs")),
-    ("tree/rspec.rb", include_str!("rspec.rb")),
-    ("tree/snapshot.rs", include_str!("snapshot.rs")),
-    ("tree/variants.rs", include_str!("variants.rs")),
-    ("tree/views.rs", include_str!("views.rs")),
-    ("core/mod.rs", include_str!("../core/mod.rs")),
-    ("core/ruby.rs", include_str!("../core/ruby.rs")),
-    ("core/text.rs", include_str!("../core/text.rs")),
-];
-
-/// `SOURCES`, digested once a process.
-fn code() -> &'static Key {
-    static CODE: std::sync::OnceLock<Key> = std::sync::OnceLock::new();
-    CODE.get_or_init(|| {
-        let mut hash = Sha1::new();
-        hash.update(b"trekr placed");
-        for (path, source) in SOURCES {
-            for part in [path.as_bytes(), source.as_bytes()] {
-                hash.update((part.len() as u64).to_le_bytes());
-                hash.update(part);
-            }
-        }
-        hash.finalize().into()
-    })
 }
 
 /// The markers placed in each file, in the markers' order.
@@ -704,26 +666,6 @@ mod tests {
         assert!(next.kept_markers().is_none());
         assert!(placements(&next).contains("by owner Item"));
         let _ = std::fs::remove_dir_all(dir);
-    }
-
-    /// The key reads every source of the tree and of core, so a build whose
-    /// placing code differs never maps another's file.
-    #[test]
-    fn the_key_reads_every_tree_and_core_source() {
-        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut found = Vec::new();
-        for dir in ["tree", "core"] {
-            for entry in std::fs::read_dir(src.join(dir)).unwrap().flatten() {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if name.ends_with(".rs") || name.ends_with(".rb") {
-                    found.push(format!("{dir}/{name}"));
-                }
-            }
-        }
-        found.sort();
-        let mut listed: Vec<String> = super::SOURCES.iter().map(|(p, _)| p.to_string()).collect();
-        listed.sort();
-        assert_eq!(listed, found);
     }
 
     /// A seeded xorshift: the same seed edits the same lines.
