@@ -125,6 +125,12 @@ and after a change to what a position means, not part of the gate.
 An unknown key fails loudly: a typo in an expectation is a test that proves
 nothing.
 
+## Running some of it
+
+`TESTBED_ONLY=580 cargo test --test testbed` runs the cases whose name starts
+with `580`. `TREKR_TESTBED_TIMES=10 cargo test --test testbed -- --nocapture`
+prints the ten slowest cases after the run.
+
 ## Writing a good case
 
 - **Pin behaviour, not wishes.** If the current answer is imperfect but

@@ -42,6 +42,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 mod support;
 
@@ -1087,36 +1088,43 @@ fn every_testbed_case_answers_as_recorded() {
     // by side; a worker takes the next case until none are left.
     let next = std::sync::atomic::AtomicUsize::new(0);
     let workers = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let mut outcomes: Vec<(usize, usize, Vec<String>, Option<String>)> =
-        std::thread::scope(|scope| {
-            let handles: Vec<_> = (0..workers.min(cases.len()))
-                .map(|_| {
-                    scope.spawn(|| {
-                        let mut done = Vec::new();
-                        loop {
-                            let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            let Some(case) = cases.get(at) else {
-                                return done;
-                            };
-                            let (checks, failures, dead) = run_case(case);
-                            done.push((at, checks, failures, dead));
-                        }
-                    })
+    let mut outcomes: Vec<Ran> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers.min(cases.len()))
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(case) = cases.get(at) else {
+                            return done;
+                        };
+                        let started = Instant::now();
+                        let (checks, failures, dead) = run_case(case);
+                        done.push(Ran {
+                            at,
+                            checks,
+                            failures,
+                            dead,
+                            took: started.elapsed(),
+                        });
+                    }
                 })
-                .collect();
-            handles
-                .into_iter()
-                .flat_map(|h| h.join().expect("a worker catches its cases' panics"))
-                .collect()
-        });
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().expect("a worker catches its cases' panics"))
+            .collect()
+    });
+    slowest(&cases, &outcomes);
     // Reported in case order, as a serial run would.
-    outcomes.sort_by_key(|(at, ..)| *at);
-    let checks: usize = outcomes.iter().map(|(_, checks, ..)| checks).sum();
+    outcomes.sort_by_key(|ran| ran.at);
+    let checks: usize = outcomes.iter().map(|ran| ran.checks).sum();
     let dead: Vec<(String, String)> = outcomes
         .iter()
-        .filter_map(|(at, .., dead)| Some((label_of(&cases[*at]), dead.clone()?)))
+        .filter_map(|ran| Some((label_of(&cases[ran.at]), ran.dead.clone()?)))
         .collect();
-    let mut failures: Vec<String> = outcomes.into_iter().flat_map(|(_, _, f, _)| f).collect();
+    let mut failures: Vec<String> = outcomes.into_iter().flat_map(|ran| ran.failures).collect();
     failures.extend(dead_golden(&dead));
 
     assert!(
@@ -1131,6 +1139,40 @@ fn every_testbed_case_answers_as_recorded() {
         working_tree_shapes();
         shapes::check();
     }
+}
+
+/// `TREKR_TESTBED_TIMES=N` prints the `N` slowest cases (10 for a value that
+/// is no number), slowest first: where the gate's long pole spends its time.
+/// A passing test's output is captured, so run it with `-- --nocapture`.
+fn slowest(cases: &[PathBuf], outcomes: &[Ran]) {
+    let Ok(wanted) = std::env::var("TREKR_TESTBED_TIMES") else {
+        return;
+    };
+    let mut timed: Vec<&Ran> = outcomes.iter().collect();
+    timed.sort_by_key(|ran| std::cmp::Reverse(ran.took));
+    let total: Duration = timed.iter().map(|ran| ran.took).sum();
+    eprintln!(
+        "testbed: {} cases, {:.1} s summed across workers",
+        timed.len(),
+        total.as_secs_f64()
+    );
+    for ran in timed.iter().take(wanted.parse().unwrap_or(10)) {
+        eprintln!(
+            "{:>7.2} s  {}",
+            ran.took.as_secs_f64(),
+            label_of(&cases[ran.at])
+        );
+    }
+}
+
+/// One case's run: its place in the sorted list, its checks and failures,
+/// its `--dead` answer for the golden, and how long it took.
+struct Ran {
+    at: usize,
+    checks: usize,
+    failures: Vec<String>,
+    dead: Option<String>,
+    took: Duration,
 }
 
 /// The `index` object every query that reads edits carries (DEC-035), in each
