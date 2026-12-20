@@ -77,7 +77,8 @@ use std::sync::{Arc, OnceLock, RwLock};
         TREKR_DB     the index (default ~/.local/share/trekr/trekr.db); its tree snapshots\n               \
         and Ruby core's files are kept beside it\n  \
         TREKR_USAGE  the usage-count file (default: beside the index), or `off`\n  \
-        TREKR_JOBS   an index's parse threads (default: the physical cores)\n  \
+        TREKR_JOBS   an index's parse threads (default: the physical cores; at most\n               \
+        twice the logical cores)\n  \
         TREKR_NO_INDEX  never index from a query, as --no-index\n  \
         TREKR_RETENTION  how long a file version nothing maps is kept: an age, `0`, or\n               \
         `never` (default 14d); --gc, --status and the background cleanup read it\n  \

@@ -125,6 +125,9 @@
   cannot find names the directory it was read from; and `--index`'s gems
   found only in another Ruby's directories name where they were found and
   the checkout's Ruby's version.
+- **`TREKR_JOBS` is held to twice the logical cores**: a count far past
+  them (`TREKR_JOBS=99999`) left `--index` starting threads and never
+  finishing, even on a two-file checkout.
 
 ### Changed
 

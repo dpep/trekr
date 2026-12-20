@@ -62,10 +62,13 @@ fn configured_jobs() -> anyhow::Result<usize> {
 /// Worker threads for the parse phase.
 ///
 /// **Physical** cores, not logical. Parsing is compute-bound and gains little
-/// from hyperthreads; the measurement behind this is in DECISIONS.
+/// from hyperthreads; the measurement behind this is in DECISIONS. A count
+/// asked for is held to twice the logical cores: each thread is spawned with
+/// a deep stack, and tens of thousands of them never finish starting.
 fn worker_count(requested: usize) -> usize {
     if requested > 0 {
-        return requested;
+        let logical = std::thread::available_parallelism().map_or(1, |n| n.get());
+        return requested.min(2 * logical);
     }
     num_cpus::get_physical().max(1)
 }
@@ -1751,6 +1754,14 @@ fn gem_home(gem_root: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_thread_count_asked_for_is_held_to_twice_the_logical_cores() {
+        let logical = std::thread::available_parallelism().map_or(1, |n| n.get());
+        assert_eq!(worker_count(99_999), 2 * logical);
+        assert_eq!(worker_count(1), 1);
+        assert_eq!(worker_count(0), num_cpus::get_physical().max(1));
+    }
 
     /// A file opened while the checkout's bulk write holds the store goes to
     /// an early store — a copy of the store with it and its neighbours added —
