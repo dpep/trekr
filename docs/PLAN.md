@@ -469,9 +469,16 @@ repro:
   not the rustup toolchain (1.98) this repo's notes name, so the gate's
   clippy and rustfmt can differ from a run with rustup first. `command -v
   cargo` shows which.
+- **A reload unit test can fail on Linux CI.**
+  `serve::reload::tests::a_probe_tells_a_resumable_build_from_an_old_one_from_a_broken_one`
+  read a current build as "broken" once on ubuntu and passed on re-run;
+  likely `ETXTBSY` from exec'ing a script the test has just written.
+- **graphql's cold index peaks higher at 0.12.2**: 106 → 112 MB of
+  footprint (`script/resources.py`, reproduced over five runs) while every
+  other corpus's falls. Unexplained (COMPARISON.md).
 
-After 0.12.0 ships, rerun the comparison (COMPARISON.md) on discourse and
-mastodon, and add two corpora:
+The comparison was rerun at 0.12.2 on discourse and mastodon. Two corpora
+are still to add:
 
 - **brew** (`~/code/lib/ruby/brew`, Homebrew/brew): non-Rails and
   Sorbet-typed, so Sorbet can be scored honestly. Gold from its own RSpec
