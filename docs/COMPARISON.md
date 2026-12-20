@@ -3,72 +3,71 @@
 Each engine is asked `textDocument/definition` over LSP at call sites whose
 answer Ruby itself recorded: the TracePoint gold set
 ([BASELINE.md](BASELINE.md#runtime-truth-the-tracepoint-gold-set-session-12)).
-`script/compare.py` produces every row. Latest run: **2026-12-16**, the released
-trekr **0.11.1**, on gold sets traced the same day.
+`script/compare.py` produces every row. Latest run: **2026-12-20**, the released
+trekr **0.12.2**, on gold sets traced 2026-12-16.
 
 **correct@1** means the first location returned is the file and line Ruby ran
 (±1). **wrong@1** means the engine answered and the first location is
 something else. **found** means the truth appears anywhere in the answer.
 **Ready** runs from launch to the end of indexing, either on a checkout the
 engine has never indexed (**cold**) or launched again (**restart**). **Warm**
-is the median latency of one request. **RSS** is peak memory, including child
-processes.
+is the median latency of one request. **Peak RSS** is the largest resident
+set of the server and every process it started, sampled every 0.2 s; for
+trekr it counts the pages of its store the server has mapped, which
+footprint does not ([What 0.12.2 costs](#what-0122-costs-against-0121)).
 
 ## discourse — 500 app-code sites, public
 
-| engine | answered | correct@1 | wrong@1 | found | ready, cold | ready, restart | warm | RSS |
+| engine | answered | correct@1 | wrong@1 | found | ready, cold | ready, restart | warm | peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| trekr 0.11.1 | **88.6 %** | **80.6 %** | **8.0 %** | **81.4 %** | **6.7 s** | **0.02 s** | 7.0 ms | **370 MB** |
-| ruby-lsp 0.26.9 | 64.0 % | 50.2 % | 13.8 % | 56.2 % | 16 s | 16 s | **0.65 ms** | 940 MB |
+| trekr 0.12.2 | **88.2 %** | **81.0 %** | **7.2 %** | **81.8 %** | **7.6 s** | **0.01 s** | 1.4 ms | **260 MB** |
+| ruby-lsp 0.26.9 | 64.0 % | 50.2 % | 13.8 % | 56.2 % | 18 s | 18 s | **0.70 ms** | 880 MB |
 
-trekr is right at 156 sites where ruby-lsp is not, and ruby-lsp at 4 where
-trekr is not. Of the 40 sites where trekr's first location is wrong, ruby-lsp
-answers nothing at 28, is also wrong at 10, and is right at 2.
+trekr is right at 156 sites where ruby-lsp is not, and ruby-lsp at 2 where
+trekr is not; trekr declines both. Of the 36 sites where trekr's first
+location is wrong, ruby-lsp answers nothing at 27 and is also wrong at 9.
 
-**ruby-lsp answers faster here**: 0.65 ms to trekr's 7.0 ms. trekr's 2026-10-02
-build took 0.73 ms in the same rounds, so this is a regression. It falls on the
-first request after a file is opened; asked again, trekr answers in 0.6 ms.
-Most of it was one query, rewritten since 0.11.1: timed on its own over 80
-discourse files, that first request went from 6.6 ms to 1.4 ms. The table keeps
-the release's number.
+**ruby-lsp answers faster**: 0.70 ms to trekr's 1.4 ms. 0.11.1, run in the
+same rounds, took 7.1–9.5 ms: the first request after a file is opened no
+longer runs most of a query.
 
 trekr declines a call it could not resolve when its best guess is a weak one
 (DEC-443). With every guess shown (`unresolved: peek`), it answers 97.0 %, is
-right at 81.4 % and wrong at 15.6 %.
+right at 81.8 % and wrong at 15.2 %.
 
 ## mastodon — 500 app-code sites, public
 
-| engine | answered | correct@1 | wrong@1 | found | ready, cold | ready, restart | warm | RSS |
+| engine | answered | correct@1 | wrong@1 | found | ready, cold | ready, restart | warm | peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| trekr 0.11.1 | **82.0 %** | **62.8 %** | **19.2 %** | **65.0 %** | 3.5 s | **0.01 s** | 1.8 ms | **330 MB** |
-| ruby-lsp 0.26.11 | 72.8 % | 49.2 % | 23.6 % | 56.8 % | 10 s | 10 s | **0.92 ms** | 680 MB |
-| ruby-lsp 0.27.0.beta5 (Rubydex 0.4.4) | 69.0 % | 45.6 % | 23.4 % | 54.6 % | **3.0 s** | 3.0 s | 1.5 ms | 520 MB |
+| trekr 0.12.2 | **81.6 %** | **63.4 %** | **18.2 %** | **65.0 %** | 7.6 s | **0.01 s** | 1.2 ms | **220 MB** |
+| ruby-lsp 0.26.11 | 72.8 % | 49.2 % | 23.6 % | 56.8 % | 12 s | 12 s | **1.0 ms** | 680 MB |
+| ruby-lsp 0.27.0.beta5 (Rubydex 0.4.4) | 69.0 % | 45.6 % | 23.4 % | 54.6 % | **3.5 s** | 3.5 s | 1.6 ms | 460 MB |
 
 A narrower lead. mastodon calls more through untyped receivers (serializer
 `object`, controller `params`, association readers) and declares more of its
-methods through Rails (`scope`, `belongs_to`, columns in `db/schema.rb`), which
-this scorer counts against an answer that names the declaration: 64 of trekr's
-96 wrong@1 are such declarations. The Rubydex-based beta answers less often
-than 0.26 and is right less often.
+methods through Rails (`scope`, `belongs_to`, columns in `db/schema.rb`, route
+helpers), which this scorer counts against an answer that names the
+declaration: 67 of trekr's 91 wrong@1 are such declarations. The
+Rubydex-based beta answers less often than 0.26 and is right less often.
 
-**Where ruby-lsp is better.** It is right at 15 sites where trekr is not; trekr
-is right at 83 where ruby-lsp is not. ruby-lsp answers an untyped call with
-whatever defines that name, so it wins when the name is rare: `uri_for`,
-`silenced?`, `uses`. trekr declines 12 of the 15. With `unresolved: peek`,
-trekr is right at 65.6 %, at the price of 32.8 % wrong. ruby-lsp also answers in
-half the time, and the beta is ready sooner than a cold trekr.
+**Where ruby-lsp is better.** It is right at 8 sites where trekr is not; trekr
+is right at 79 where ruby-lsp is not. ruby-lsp answers an untyped call with
+whatever defines that name, so it wins when the name is rare: `silenced?`,
+`uses`, `reload`. trekr declines all 8. With `unresolved: peek`, trekr is
+right at 67.6 %, at the price of 31.4 % wrong. ruby-lsp also answers sooner
+per request, and the beta is ready sooner than a cold trekr.
 
 ## widget_shop — 63 sites, private
 
-| engine | answered | correct@1 | wrong@1 | found | ready, cold | ready, restart | warm | RSS |
+| engine | answered | correct@1 | wrong@1 | found | ready, cold | ready, restart | warm | peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| trekr 0.11.1 | **100 %** | **67 %** | 33 % | **67 %** | 2.7 s | **0.01 s** | 0.54 ms | 280 MB |
-| ruby-lsp 0.26.11 † | 78 % | 49 % | 29 % | 54 % | 7.0 s | 7.0 s | **0.27 ms** | 540 MB |
-| ruby-lsp 0.27.0.beta5 (Rubydex) † | 56 % | 35 % | 21 % | 38 % | 1.9 s | 1.9 s | 1.8 ms | 370 MB |
-| Sorbet 0.6.13439, as configured | 13 % | 0 % | **13 %** | 0 % | 0.82 s | 0.82 s | 0.32 ms | **150 MB** |
-| Sorbet 0.6.13439, `--typed=true` | 59 % | 19 % | 40 % | 19 % | **0.60 s** | 0.60 s | **0.27 ms** | **150 MB** |
+| trekr 0.12.2 | **100 %** | **67 %** | 33 % | **67 %** | 4.2 s | **0.01 s** | 0.35 ms | 170 MB |
+| ruby-lsp 0.26.11 † | 78 % | 49 % | 29 % | 54 % | 9.8 s | 9.8 s | 0.28 ms | 480 MB |
+| ruby-lsp 0.27.0.beta5 (Rubydex) † | 56 % | 35 % | 21 % | 38 % | 3.7 s | 3.7 s | 1.9 ms | 400 MB |
+| Sorbet 0.6.13439, as configured | 13 % | 0 % | **13 %** | 0 % | 0.78 s | 0.78 s | **0.17 ms** | **150 MB** |
+| Sorbet 0.6.13439, `--typed=true` | 59 % | 19 % | 40 % | 19 % | **0.77 s** | 0.77 s | 0.26 ms | 160 MB |
 
-† Run on a worktree without `sorbet/` and with byte-identical app code, where
+† Run on a copy without `sorbet/` and with byte-identical app code, where
 trekr scores the same.
 
 20 of trekr's 21 wrong@1 here are Rails-generated methods. trekr answers with
@@ -76,13 +75,33 @@ the macro (`belongs_to :supplier`), and the scorer wants the `define_method`
 inside Rails, so its wrong@1 is high by construction. No file in this app has
 a `# typed:` sigil, so Sorbet as configured resolves no method calls.
 
+## What moved since 0.11.1
+
+0.11.1, 0.12.1 and 0.12.2 were run on the same sites in the same rounds.
+0.12.1 and 0.12.2 answer every site alike.
+
+* **mastodon, 14 sites gained, 11 lost.** `.instance` of an `include
+  Singleton` class and the `uri_for` called on it (10, DEC-897); two
+  serializer `object.unavailable?` calls, Parslet's `subtree`, and an `id`
+  in a module. Lost: `resources` and `resource` inside `routes.draw do`,
+  which 0.11.1 guessed right at 11 sites. 0.12.2 grades a call on a `self`
+  no class names as an untyped one, 0.2 (DEC-900), and declines it, as it
+  now declines the `get`, `namespace` and `configure do`'s `config` that
+  0.11.1 guessed wrong. Three route helpers 0.11.1 left unanswered are
+  answered with their route (DEC-902), which this scorer counts as wrong.
+* **discourse, 3 gained, 1 lost.** `MessageBus.publish` and
+  `DiscourseEvent.trigger` no longer land in a module only the specs prepend
+  (DEC-896), and a plugin's `prepend` is followed (DEC-901). Lost: `any?` on
+  an untyped chain in a serializer block, now declined, as is a
+  `raw_changed?` in a plugin's `validate` block 0.11.1 had wrong.
+
 ## LSP features offered
 
 What each server offers in its `initialize` response, plus anything it registers
 later, read off the wire by `script/compare.py --features`. **An offer is not a
 measure of quality**: only `definition` is scored on this page.
 
-| feature | trekr 0.11.1 | ruby-lsp 0.26.11 | ruby-lsp 0.27.0.beta5 | Sorbet 0.6.13439 |
+| feature | trekr 0.12.2 | ruby-lsp 0.26.11 | ruby-lsp 0.27.0.beta5 | Sorbet 0.6.13439 |
 | --- | --- | --- | --- | --- |
 | definition | yes | yes | yes | yes |
 | declaration | yes | — | — | — |
@@ -93,7 +112,7 @@ measure of quality**: only `definition` is scored on this page.
 | type hierarchy | — | yes | yes | — |
 | hover | yes | yes | yes | yes |
 | completion | yes | yes | yes | yes |
-| signature help | — ⁴ | yes | yes | experimental ² |
+| signature help | yes | yes | yes | experimental ² |
 | document symbols | yes | yes | yes | yes |
 | workspace symbols | yes | yes ¹ | yes ¹ | yes |
 | document highlight | yes | yes | yes | experimental ² |
@@ -114,8 +133,6 @@ measure of quality**: only `definition` is scored on this page.
 none of the three and leaves them to Sorbet.
 ² Behind `--enable-all-experimental-lsp-features`.
 ³ Only with a formatter (RuboCop or Syntax Tree) in the bundle.
-⁴ Built since 0.11.1 (DEC-895), along with completion of keyword arguments and
-instance variables.
 
 **ruby-lsp offers the most**: formatting, code lens, semantic tokens, inlay
 hints, folding and selection ranges are its alone here. trekr alone offers call hierarchy and
@@ -126,25 +143,49 @@ capabilities.
 
 ## Where trekr's wrong@1 comes from
 
-Every wrong@1 and unanswered site, by root cause (`wrong@1 / none`):
+Every wrong@1 and unanswered site, by root cause (`wrong@1 / none`), classified
+by hand at 0.11.1 and moved site by site to 0.12.2:
 
 | cause | discourse | mastodon | fix |
 | --- | ---: | ---: | --- |
-| a generated method, answered by its declaration (column, `belongs_to`, `scope`, `after_save`) | 23 / 0 | 64 / 0 | by construction |
+| a generated method, answered by its declaration (column, `belongs_to`, `scope`, `after_save`, a route helper's route) | 23 / 0 | 67 / 0 | by construction |
 | a forwarded call, answered with the method it sends to first (DEC-211), or with its own line in a multi-line `delegate` | 3 / 0 | 17 / 0 | by choice |
-| untyped receiver, and the first candidate is another class's method | 0 / 39 | 5 / 74 | partly a general rule |
-| a call on `self` whose class is incomplete or unknown (a `params do` contract, `routes.draw do`, a concern nothing includes), and the first candidate is another class's method | 9 / 1 | 7 / 0 | a general rule, not yet |
-| `include Singleton`: `.instance`, and what is called on it | 0 / 0 | 0 / 10 | fixed after 0.11.1 (DEC-897) |
-| metaprogramming trekr does not model (SiteSetting, route helpers, `composed_of`) | 0 / 17 | 0 / 6 | route helpers after 0.11.1 (DEC-902); the rest by construction |
-| resolved, to the wrong method (a nil receiver, a subclass's override, a plugin's `prepend`, a module only the specs prepend) | 5 / 0 | 3 / 0 | the specs' module (DEC-896) and the plugins' `prepend` (DEC-901) after 0.11.1; the rest partly a general rule |
+| untyped receiver, and the first candidate is another class's method | 0 / 40 | 3 / 74 | partly a general rule |
+| a call on `self` whose class is incomplete or unknown (a `params do` contract, `routes.draw do`, `configure do`, a concern nothing includes) | 8 / 2 | 2 / 15 | a general rule, not yet |
+| metaprogramming trekr does not model (SiteSetting, `composed_of`) | 0 / 17 | 0 / 3 | by construction |
+| resolved, to the wrong method (a nil receiver, a subclass's override) | 2 / 0 | 2 / 0 | partly a general rule |
 
 A residue — trekr unsure — carries a confidence counted on gold sets (DEC-442):
-0.7 when the call is on `self` or the name has at most three definitions, 0.2
-otherwise. The LSP returns a residue's guesses only at 0.5 or above (DEC-443).
-Of the sites it declines for that reason, the guess would have been wrong at 38
-of 42 on discourse and 68 of 82 on mastodon. The 0.7 was generous to a call on
-`self` when no candidate belongs to that class: all 16 in the fourth row
-carried it. After 0.11.1, one on a `self` nothing names carries 0.2 (DEC-900).
+0.7 when the call is on a `self` some class names, or the name has at most
+three definitions, 0.2 otherwise. The LSP returns a residue's guesses only at
+0.5 or above (DEC-443). Of the sites it declines for that reason, the guess
+would have been wrong at 40 of 44 on discourse and 66 of 87 on mastodon.
+
+## What 0.12.2 costs, against 0.12.1
+
+`script/resources.py`, both releases interleaved, medians of 3 CLI runs and 3
+LSP sessions, load 4–6. Instructions are retired instructions; megabytes are
+**peak footprint** (`phys_footprint`), not RSS. k32 is generated: 32k
+classes, a concern in every 50th.
+
+| corpus | cold index, instructions | cold index, peak footprint | LSP session, instructions | LSP footprint, steady | LSP footprint, peak | store |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| graphql | 23.8 → 21.0 G (−12 %) | 106 → 112 MB (**+6.5 %**) | 9.1 → 7.7 G (−15 %) | 44 → 38 MB | 68 → 50 MB | 30 MB |
+| rails | 53.2 → 48.3 G (−9 %) | 175 → 156 MB (−11 %) | 6.8 → 6.1 G (−10 %) | 92 → 41 MB | 95 → 61 MB | 80 MB |
+| discourse | 92.4 → 86.6 G (−6 %) | 238 → 163 MB (−32 %) | 27.1 → 23.6 G (−13 %) | 111 → 75 MB | 156 → 129 MB | 130 MB |
+| k32 | 9.2 → 8.7 G (−6 %) | 111 → 100 MB (−10 %) | 1.8 → 1.7 G (−4 %) | 37 → 23 MB | 40 → 29 MB | 19 MB |
+
+Every `--def`, `--refs` and `--dead` query in the script takes 1.6–62 % fewer
+instructions and no more footprint; the store is the same size to 0.1 %.
+**One move is a regression**: graphql's cold index peaks higher, and did
+again over five runs each (109 → 118 MB), while every other corpus's falls.
+Not yet explained.
+
+**Footprint and RSS measure different things.** RSS counts the store's pages
+the server has mapped, which the system can drop at no cost; footprint
+counts what the process holds. On discourse the comparison's restarted
+server peaks at 165 MB of RSS over 500 files; the script's session, over
+fewer, peaks at 129 MB of footprint and settles at 75 MB.
 
 ## Reading the numbers
 
@@ -155,11 +196,6 @@ carried it. After 0.11.1, one on a `self` nothing names carries 0.2 (DEC-900).
 * **500 sites is a sample.** The 95 % interval on each percentage is about ±4
   points, and on widget_shop's 63 sites about ±12. Two engines asked the same
   sites compare more tightly than that.
-* **On the same sites, trekr is level with its 2026-10-02 build**, not ahead of
-  it. That build scores 80.6 % correct@1 and 6.8 % wrong@1 on this discourse
-  sample, and 62.8 % and 19.6 % on this mastodon one. discourse's extra wrong@1
-  is six attribute calls now answered with their column in `db/structure.sql`
-  (DEC-480), which this scorer counts as wrong, and one nil receiver.
 * **A call through `delegate` answers the method it sends to first**
   (DEC-211), and the delegate second. Ruby's trace records the delegate, so
   `Model.where` scores wrong@1 and found.
@@ -190,11 +226,13 @@ carried it. After 0.11.1, one on a `self` nothing names carries 0.2 (DEC-900).
 * **mastodon is upstream `2f40549d4`**, discourse `d55f1dcce56`. The bench
   corpus at `~/code/lib/ruby/mastodon` cannot boot (no `config/*.yml`, `bin/`
   or `.ruby-version`), so the engines ran on a full checkout.
-* **The machine was busy**: Apple M2, 8 cores, load average 4–46. Each timing is
-  the median of 4 interleaved rounds. The first ran under the heaviest load and
-  was several times slower than the rest, which agree closely. Compare timings
-  within a table. trekr's RSS is a cold run's; restarted, it peaks at 210 MB on
-  discourse. Accuracy moved by at most one site between rounds.
+* **The machine was busy**: Apple M2, 8 cores, load average 4–15. Each timing
+  and peak RSS is the median of the runs taken at load 8 or below, 3 or 4 per
+  row, from six interleaved rounds. Accuracy did not move between rounds. A
+  cold ready moves with load more than anything else: 0.11.1, run beside
+  0.12.2, took 7.1–14 s on discourse and 7.3–9.3 s on mastodon. trekr's peak
+  RSS is a cold run's; restarted, it peaks at 165 MB on discourse and 120 MB
+  on mastodon.
 
 ## Rubydex as a library
 

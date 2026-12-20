@@ -7,8 +7,8 @@ references**. Supports Rails, RSpec, RBIs, gems, worktrees, and scale.
 
 On real Rails code, trekr puts the right definition first 81% of the time on
 discourse and 63% on mastodon, to ruby-lsp's 50% and 49%, is wrong less often
-than ruby-lsp on both, uses under half the memory, and restarts instantly from
-its saved index ([how it compares](docs/COMPARISON.md)).
+than ruby-lsp on both, peaks at under half its resident memory, and restarts
+instantly from its saved index ([how it compares](docs/COMPARISON.md)).
 
 ## Install
 
