@@ -336,6 +336,16 @@ Each ends in something runnable; earlier phases don't assume later ones.
 - **`--dead` counts a method's call to itself as a caller.** A recursive
   method no one else calls is not listed at all. Calls from inside a
   candidate's own span, on an implicit or `self` receiver, should not count.
+- **References from an alias's old name merge every definition of the
+  name on the owner** (from the freeze hunt, 2026-12-19). With `class Foo;
+  def save = 1; end` in `lib.rb` and a `patch.rb` reopening `Foo` with
+  `alias_method :plain_save, :save` and its own `def save` calling `save`,
+  Go to Definition on the alias's `:save` answers `lib.rb`'s `def`, but Find
+  References there (and `--refs patch.rb:2:30`) lists `patch.rb`'s `def
+  save` and its self call too, since references are keyed by `Foo#save`.
+  Anchoring the old name's references to the one definition would need
+  references told apart by definition site, which nothing in `--refs`
+  does yet.
 
 From the 0.12.0 user tests and hunt (2026-12-17), deferred with their repro:
 
