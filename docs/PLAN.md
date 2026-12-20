@@ -473,9 +473,14 @@ repro:
   `serve::reload::tests::a_probe_tells_a_resumable_build_from_an_old_one_from_a_broken_one`
   read a current build as "broken" once on ubuntu and passed on re-run;
   likely `ETXTBSY` from exec'ing a script the test has just written.
-- **graphql's cold index peaks higher at 0.12.2**: 106 → 112 MB of
-  footprint (`script/resources.py`, reproduced over five runs) while every
-  other corpus's falls. Unexplained (COMPARISON.md).
+- **graphql's and rails' cold index peak higher at 0.12.2** (+7 %, +5.5 %),
+  by Prism 2.3 (DEC-941):
+  built at each commit and run interleaved, 7f36562c is the step (99 → 121
+  MB, medians of 5), and the gap grows with parse threads (`TREKR_JOBS` 1:
+  +2 MB, 2: +5, 4 and 8: +16–17), with `MallocMaxMagazines=1` changing
+  nothing, so it is memory live across concurrent parses, not the system
+  zone's per-CPU caches. DEC-941 recorded the rise; whether to cap it (fewer
+  parse threads on a small corpus, Prism's arena on jemalloc) is open.
 
 The comparison was rerun at 0.12.2 on discourse and mastodon. Two corpora
 are still to add:

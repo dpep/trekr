@@ -20,16 +20,16 @@ footprint does not ([What 0.12.2 costs](#what-0122-costs-against-0121)).
 
 | engine | answered | correct@1 | wrong@1 | found | ready, cold | ready, restart | warm | peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| trekr 0.12.2 | **88.2 %** | **81.0 %** | **7.2 %** | **81.8 %** | **7.6 s** | **0.01 s** | 1.4 ms | **260 MB** |
-| ruby-lsp 0.26.9 | 64.0 % | 50.2 % | 13.8 % | 56.2 % | 18 s | 18 s | **0.70 ms** | 880 MB |
+| trekr 0.12.2 | **88.2 %** | **81.0 %** | **7.2 %** | **81.8 %** | **13 s** | **0.01 s** | 1.4 ms | **260 MB** |
+| ruby-lsp 0.26.9 | 64.0 % | 50.2 % | 13.8 % | 56.2 % | 17 s | 17 s | **0.72 ms** | 860 MB |
 
 trekr is right at 156 sites where ruby-lsp is not, and ruby-lsp at 2 where
 trekr is not; trekr declines both. Of the 36 sites where trekr's first
 location is wrong, ruby-lsp answers nothing at 27 and is also wrong at 9.
 
-**ruby-lsp answers faster**: 0.70 ms to trekr's 1.4 ms. 0.11.1, run in the
-same rounds, took 7.1–9.5 ms: the first request after a file is opened no
-longer runs most of a query.
+**ruby-lsp answers faster**: 0.72 ms to trekr's 1.4 ms. 0.11.1 took 7.1–9.5
+ms beside 0.12.2 in the loaded run before this one: the first request after a
+file is opened no longer runs most of a query.
 
 trekr declines a call it could not resolve when its best guess is a weak one
 (DEC-443). With every guess shown (`unresolved: peek`), it answers 97.0 %, is
@@ -39,9 +39,9 @@ right at 81.8 % and wrong at 15.2 %.
 
 | engine | answered | correct@1 | wrong@1 | found | ready, cold | ready, restart | warm | peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| trekr 0.12.2 | **81.6 %** | **63.4 %** | **18.2 %** | **65.0 %** | 7.6 s | **0.01 s** | 1.2 ms | **220 MB** |
-| ruby-lsp 0.26.11 | 72.8 % | 49.2 % | 23.6 % | 56.8 % | 12 s | 12 s | **1.0 ms** | 680 MB |
-| ruby-lsp 0.27.0.beta5 (Rubydex 0.4.4) | 69.0 % | 45.6 % | 23.4 % | 54.6 % | **3.5 s** | 3.5 s | 1.6 ms | 460 MB |
+| trekr 0.12.2 | **81.6 %** | **63.4 %** | **18.2 %** | **65.0 %** | 5.8 s | **0.01 s** | **1.0 ms** | **190 MB** |
+| ruby-lsp 0.26.11 | 72.8 % | 49.2 % | 23.6 % | 56.8 % | 13 s | 13 s | 1.1 ms | 650 MB |
+| ruby-lsp 0.27.0.beta5 (Rubydex 0.4.4) | 69.0 % | 45.6 % | 23.4 % | 54.6 % | **3.9 s** | 3.9 s | 1.4 ms | 470 MB |
 
 A narrower lead. mastodon calls more through untyped receivers (serializer
 `object`, controller `params`, association readers) and declares more of its
@@ -54,18 +54,19 @@ Rubydex-based beta answers less often than 0.26 and is right less often.
 is right at 79 where ruby-lsp is not. ruby-lsp answers an untyped call with
 whatever defines that name, so it wins when the name is rare: `silenced?`,
 `uses`, `reload`. trekr declines all 8. With `unresolved: peek`, trekr is
-right at 67.6 %, at the price of 31.4 % wrong. ruby-lsp also answers sooner
-per request, and the beta is ready sooner than a cold trekr.
+right at 67.6 %, at the price of 31.4 % wrong. The beta is ready sooner than
+a cold trekr; per request, ruby-lsp and trekr are within each other's
+spread (0.90–1.1 ms and 1.0–1.6 ms).
 
 ## widget_shop — 63 sites, private
 
 | engine | answered | correct@1 | wrong@1 | found | ready, cold | ready, restart | warm | peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| trekr 0.12.2 | **100 %** | **67 %** | 33 % | **67 %** | 4.2 s | **0.01 s** | 0.35 ms | 170 MB |
-| ruby-lsp 0.26.11 † | 78 % | 49 % | 29 % | 54 % | 9.8 s | 9.8 s | 0.28 ms | 480 MB |
-| ruby-lsp 0.27.0.beta5 (Rubydex) † | 56 % | 35 % | 21 % | 38 % | 3.7 s | 3.7 s | 1.9 ms | 400 MB |
-| Sorbet 0.6.13439, as configured | 13 % | 0 % | **13 %** | 0 % | 0.78 s | 0.78 s | **0.17 ms** | **150 MB** |
-| Sorbet 0.6.13439, `--typed=true` | 59 % | 19 % | 40 % | 19 % | **0.77 s** | 0.77 s | 0.26 ms | 160 MB |
+| trekr 0.12.2 | **100 %** | **67 %** | 33 % | **67 %** | 4.3 s | **0.01 s** | 0.37 ms | **120 MB** |
+| ruby-lsp 0.26.11 † | 78 % | 49 % | 29 % | 54 % | 8.1 s | 8.1 s | 0.24 ms | 420 MB |
+| ruby-lsp 0.27.0.beta5 (Rubydex) † | 56 % | 35 % | 21 % | 38 % | 2.0 s | 2.0 s | 1.5 ms | 350 MB |
+| Sorbet 0.6.13439, as configured | 13 % | 0 % | **13 %** | 0 % | 0.76 s | 0.76 s | **0.14 ms** | 160 MB |
+| Sorbet 0.6.13439, `--typed=true` | 59 % | 19 % | 40 % | 19 % | **0.73 s** | 0.73 s | 0.22 ms | 170 MB |
 
 † Run on a copy without `sorbet/` and with byte-identical app code, where
 trekr scores the same.
@@ -163,29 +164,38 @@ would have been wrong at 40 of 44 on discourse and 66 of 87 on mastodon.
 
 ## What 0.12.2 costs, against 0.12.1
 
-`script/resources.py`, both releases interleaved, medians of 3 CLI runs and 3
-LSP sessions, load 4–6. Instructions are retired instructions; megabytes are
-**peak footprint** (`phys_footprint`), not RSS. k32 is generated: 32k
-classes, a concern in every 50th.
+`script/resources.py`, both releases interleaved: medians of 3 runs per
+query and of 3 LSP sessions, and of 5 cold indexes per corpus. Load was 4–5
+for the LSP sessions and 5–8 for the CLI; instructions and footprint hold
+under load where wall time does not. Instructions are retired
+instructions; megabytes are **peak footprint** (`phys_footprint`), not RSS.
+k32 is generated: 32k classes, a concern in every 50th.
 
 | corpus | cold index, instructions | cold index, peak footprint | LSP session, instructions | LSP footprint, steady | LSP footprint, peak | store |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| graphql | 23.8 → 21.0 G (−12 %) | 106 → 112 MB (**+6.5 %**) | 9.1 → 7.7 G (−15 %) | 44 → 38 MB | 68 → 50 MB | 30 MB |
-| rails | 53.2 → 48.3 G (−9 %) | 175 → 156 MB (−11 %) | 6.8 → 6.1 G (−10 %) | 92 → 41 MB | 95 → 61 MB | 80 MB |
-| discourse | 92.4 → 86.6 G (−6 %) | 238 → 163 MB (−32 %) | 27.1 → 23.6 G (−13 %) | 111 → 75 MB | 156 → 129 MB | 130 MB |
-| k32 | 9.2 → 8.7 G (−6 %) | 111 → 100 MB (−10 %) | 1.8 → 1.7 G (−4 %) | 37 → 23 MB | 40 → 29 MB | 19 MB |
+| graphql | 23.4 → 21.6 G (−8 %) | 110 → 118 MB (**+7 %**) | 9.2 → 7.8 G (−16 %) | 57 → 40 MB | 69 → 51 MB | 30 MB |
+| rails | 52.5 → 49.1 G (−6 %) | 159 → 168 MB (**+5.5 %**) | 6.8 → 6.2 G (−9 %) | 92 → 42 MB | 96 → 61 MB | 80 MB |
+| discourse | 92.2 → 86.3 G (−6 %) | 240 → 181 MB (−25 %) | 27.0 → 23.8 G (−12 %) | 117 → 78 MB | 155 → 126 MB | 130 MB |
+| k32 | 9.2 → 8.9 G (−3 %) | 110 → 101 MB (−8 %) | 1.8 → 1.7 G (−4 %) | 37 → 23 MB | 40 → 29 MB | 19 MB |
 
-Every `--def`, `--refs` and `--dead` query in the script takes 1.6–62 % fewer
-instructions and no more footprint; the store is the same size to 0.1 %.
-**One move is a regression**: graphql's cold index peaks higher, and did
-again over five runs each (109 → 118 MB), while every other corpus's falls.
-Not yet explained.
+Every `--def`, `--refs` and `--dead` query in the script takes 0–61 % fewer
+instructions and no more footprint; a no-op `--index` takes 3–9 % more, on
+a base of 0.1–0.4 G. The store is the same size to 0.3 %.
+
+**Two moves are regressions**: graphql's and rails' cold index peak higher,
+every run of 0.12.2 above every run of 0.12.1. The cause is Prism 2.3's
+per-parse arena (DEC-941, which measured rails' rise at +7 to +19 MB).
+Bisected by builds between the releases, graphql's rise is all at 7f36562c,
+the move to Prism 2.3 (100 → 121 MB against the commit before it), and it
+grows with parse threads (`TREKR_JOBS` 1: +2 MB; 2: +5 MB; 4 and 8: +16–17
+MB): memory held by parses running at once. discourse's and k32's cold
+peaks fall all the same; discourse's runs spread widely (152–188 MB).
 
 **Footprint and RSS measure different things.** RSS counts the store's pages
 the server has mapped, which the system can drop at no cost; footprint
 counts what the process holds. On discourse the comparison's restarted
-server peaks at 165 MB of RSS over 500 files; the script's session, over
-fewer, peaks at 129 MB of footprint and settles at 75 MB.
+server peaks at 166 MB of RSS over 500 files; the script's session, over
+fewer, peaks at 126 MB of footprint and settles at 78 MB.
 
 ## Reading the numbers
 
@@ -226,13 +236,15 @@ fewer, peaks at 129 MB of footprint and settles at 75 MB.
 * **mastodon is upstream `2f40549d4`**, discourse `d55f1dcce56`. The bench
   corpus at `~/code/lib/ruby/mastodon` cannot boot (no `config/*.yml`, `bin/`
   or `.ruby-version`), so the engines ran on a full checkout.
-* **The machine was busy**: Apple M2, 8 cores, load average 4–15. Each timing
-  and peak RSS is the median of the runs taken at load 8 or below, 3 or 4 per
-  row, from six interleaved rounds. Accuracy did not move between rounds. A
-  cold ready moves with load more than anything else: 0.11.1, run beside
-  0.12.2, took 7.1–14 s on discourse and 7.3–9.3 s on mastodon. trekr's peak
-  RSS is a cold run's; restarted, it peaks at 165 MB on discourse and 120 MB
-  on mastodon.
+* **The machine was quiet**: Apple M2, 8 cores, load average 3.0–4.0 as each
+  run started and at most 5.3 as it ended. Each timing and peak RSS is the
+  median of 3 interleaved rounds, every run of them kept. Accuracy is the
+  same in every round, and as in the six loaded rounds before them. A cold
+  ready moves more than anything else: trekr's on discourse took 9.1–18 s,
+  where `trekr --index` of the same checkout took 6.0 s, once, at load 5.7;
+  the gap is not explained. trekr's peak RSS is
+  a cold run's; restarted, it peaks at 166 MB on discourse and 121 MB on
+  mastodon.
 
 ## Rubydex as a library
 
