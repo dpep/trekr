@@ -1921,11 +1921,13 @@ impl Tree {
                     break;
                 };
                 // Concern's `append_features` runs nothing on a class whose
-                // superclass has the concern already (`base < self`).
-                if how == "include" && self.is_concern(&module) && self.inherited(&scope, &module) {
-                    applied.insert((how.to_string(), module));
-                    continue;
-                }
+                // superclass has the concern already (`base < self`): its
+                // block prepends nothing to the class side. What it mixes
+                // into the instance side is already ahead of the class.
+                let inherited = |tree: &Tree, module: &str| {
+                    how == "include" && tree.is_concern(module) && tree.inherited(&scope, module)
+                };
+                let again = inherited(self, &module);
                 let mut edges = Vec::new();
                 // Concern includes the concerns this one includes into the
                 // base first, and each one's `included do` runs there: what
@@ -1933,7 +1935,7 @@ impl Tree {
                 // reaches the base through the concern's chain (DEC-103).
                 if carried(how) {
                     for (dependency, prepends) in self.prepended_by_dependencies(mixed, &module) {
-                        if !self.inherited(&scope, &dependency)
+                        if !inherited(self, &dependency)
                             && applied.insert((how.to_string(), dependency))
                         {
                             edges.extend(prepends);
@@ -1945,6 +1947,9 @@ impl Tree {
                     false => {
                         applied.insert((how.to_string(), module));
                     }
+                }
+                if again {
+                    edges.retain(|edge| edge.relation != "singleton_prepend");
                 }
                 let entry = self
                     .names

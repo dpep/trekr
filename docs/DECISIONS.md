@@ -5850,8 +5850,10 @@ concern that includes it, since Concern includes a concern's concerns into
 the base and each one's block runs there; the outer concern's chain has no
 class side to carry it, as it carries DEC-103's includes. Testbeds 1239,
 1247. A class whose superclass has the concern already, itself or through a
-concern that includes it, gets none of the block's edges: Concern's
-`append_features` asks `base < self` and runs nothing then. Testbed 1246.
+concern that includes it, gets none of the block's singleton prepends:
+Concern's `append_features` asks `base < self` and runs nothing then. What
+the block mixes into the instance side is ahead of the superclass already.
+Testbed 1246.
 
 A class side that both prepends a module and extends it, directly or through
 what it extends, holds it once, ahead: its singleton prepends are kept apart
