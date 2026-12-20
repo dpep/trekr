@@ -46,6 +46,19 @@ fn still_indexing(root: &str) {
     }));
 }
 
+/// `TREKR_JOBS`, the parse threads asked for: 0, or unset, for the default.
+fn configured_jobs() -> anyhow::Result<usize> {
+    match std::env::var("TREKR_JOBS") {
+        Err(_) => Ok(0),
+        Ok(value) if value.trim().is_empty() => Ok(0),
+        Ok(value) => value.trim().parse().map_err(|_| {
+            Failure::Usage.error(format!(
+                "TREKR_JOBS is `{value}`; it takes a count of threads, or 0 for the default"
+            ))
+        }),
+    }
+}
+
 /// Worker threads for the parse phase.
 ///
 /// **Physical** cores, not logical. Parsing is compute-bound and gains little
@@ -1397,7 +1410,6 @@ pub(super) struct Unlocated {
 pub(super) fn cmd_index(
     out: Output,
     path: &Path,
-    jobs: usize,
     want_profile: bool,
     with_gems: bool,
 ) -> anyhow::Result<ExitCode> {
@@ -1405,7 +1417,7 @@ pub(super) fn cmd_index(
     crate::background::yield_if_background();
     incomplete::watch_signals();
     let mut profile = want_profile.then(profile::Profile::default);
-    let jobs = worker_count(jobs);
+    let jobs = worker_count(configured_jobs()?);
     if let Some(profile) = profile.as_mut() {
         profile.jobs = jobs;
     }

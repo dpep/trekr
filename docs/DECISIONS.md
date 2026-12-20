@@ -21091,7 +21091,7 @@ Tests: `a_sessions_first_request_counts_the_tree_built_for_it`,
 `usage_names_the_kinds_of_candidate_dead_returned`,
 `the_editors_own_requests_are_listed_apart_from_the_asked`.
 
-## DEC-951 — Clean breaks in the CLI surface
+## DEC-951 — Four clean breaks in the CLI surface
 
 **Decided.** Pre-1.0, each without an alias (as DEC-863):
 
@@ -21105,13 +21105,27 @@ Tests: `a_sessions_first_request_counts_the_tree_built_for_it`,
 2. **`index.refreshed` and `index.busy` are dropped.** Each named the file
    asked about when it was among `refreshed_files` or `busy_files`, which
    the caller already knows; the lists say the same.
+3. **`--jobs` is removed; `TREKR_JOBS` stays**, as `--retention` went and
+   `TREKR_RETENTION` stayed: the environment does the same for one run, and
+   is what a standing setting wants. A value that is not a count is a
+   usage error (exit 64), as clap's parse of it was. The `jobs` usage flag
+   is no longer recorded; the report still reads older rows that carry it.
+4. **`--lsp --profile` is refused** (clap's conflict, exit 64). It set the
+   log to debug and turned on the tree build's phase report; debug logging
+   (`TREKR_LOG_LEVEL=debug`) now does both: the wire-level params in the
+   log, as before, and the tree build's phases on stderr, which only
+   `--profile` or `TREKR_PROFILE` turned on. Each request's duration is in
+   the log at every level. CLI `--profile` is unchanged.
 
 **Why.** Each was a second way to say something, or a shape apart: the one
 answer that was not an object had to send its freshness to stderr and
-needed its own paragraph in OUTPUT.md; two fields restated their lists.
-Nothing outside the repo named any of them: not the plugin skill, the VS
-Code extension, or a script.
+needed its own paragraph in OUTPUT.md; two fields restated their lists;
+two flags duplicated an environment variable. Nothing outside the repo
+named any of them: not the plugin skill, the VS Code extension, or a
+script.
 
 Tests: `whole_checkout_questions_read_edits_and_say_what_may_lag`,
-`ndjson_streams_a_row_set_one_row_per_line_then_the_answer`, and the
-shape golden.
+`ndjson_streams_a_row_set_one_row_per_line_then_the_answer`,
+`jobs_comes_from_the_environment_then_the_machine`,
+`a_removed_flag_in_an_old_row_is_still_read`,
+`debug_logging_is_the_servers_profile`, and the shape golden.

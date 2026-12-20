@@ -446,6 +446,30 @@ mod tests {
         }
     }
 
+    /// A row an older trekr counted with `--jobs`, a flag since removed
+    /// (DEC-951), is still summarized with its flag.
+    #[test]
+    fn a_removed_flag_in_an_old_row_is_still_read() {
+        let row = Row {
+            day: "2026-01-01".into(),
+            surface: "cli".into(),
+            feature: "index".into(),
+            flags: "jobs,no-gems".into(),
+            origin: "terminal".into(),
+            outcome: "hit".into(),
+            rejected: false,
+            latency: "<10ms".into(),
+            cold: false,
+            version: "0.12.1".into(),
+            kind: String::new(),
+            files: String::new(),
+            count: 2,
+        };
+        let text = summary(&[row], None);
+        assert!(text.contains("index jobs 2"), "{text}");
+        assert!(text.contains("index no-gems 2"), "{text}");
+    }
+
     #[test]
     fn the_summary_says_which_resolver_answered() {
         let row = |kind: &str, outcome: &str, count| Row {

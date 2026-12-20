@@ -77,13 +77,14 @@ use std::sync::{Arc, OnceLock, RwLock};
         TREKR_DB     the index (default ~/.local/share/trekr/trekr.db); its tree snapshots\n               \
         and Ruby core's files are kept beside it\n  \
         TREKR_USAGE  the usage-count file (default: beside the index), or `off`\n  \
-        TREKR_JOBS   parse threads, as --jobs\n  \
+        TREKR_JOBS   an index's parse threads (default: the physical cores)\n  \
         TREKR_NO_INDEX  never index from a query, as --no-index\n  \
         TREKR_RETENTION  how long a file version nothing maps is kept: an age, `0`, or\n               \
         `never` (default 14d); --gc, --status and the background cleanup read it\n  \
         TREKR_LOG    the language server's log (default lsp.log beside the index): a path,\n               \
         `-` for stderr, or `off`\n  \
-        TREKR_LOG_LEVEL  `debug` adds the wire-level params to that log"
+        TREKR_LOG_LEVEL  `debug` adds the wire-level params to that log, and the\n               \
+        tree build's phases on stderr"
 )]
 struct Cli {
     /// What to look up, dispatched on its shape. `FILE:LINE:COL` and
@@ -235,11 +236,6 @@ struct Cli {
     #[arg(long, hide = true, value_name = "STORE", conflicts_with_all = ["index", "status", "gc", "lsp"])]
     cleanup: Option<PathBuf>,
 
-    /// Worker threads for parsing. 0 (the default) picks the machine's
-    /// **physical** core count; `TREKR_JOBS` sets it too, and the flag wins.
-    #[arg(long, value_name = "N", env = "TREKR_JOBS", default_value_t = 0)]
-    jobs: usize,
-
     /// List the call sites `--refs Owner#method` ruled out, with the reason.
     ///
     /// The exclusion count is the product's central claim, so it has to be
@@ -270,12 +266,12 @@ struct Cli {
 
     /// Speak LSP over stdio. The editor owns the process: no auto-spawn, no
     /// lockfile, and it stops when stdin closes.
-    #[arg(long, conflicts_with_all = ["index", "status", "symbols", "refs", "def", "ancestors", "drop"])]
+    #[arg(long, conflicts_with_all = ["index", "status", "symbols", "refs", "def", "ancestors", "drop", "profile"])]
     lsp: bool,
 
     /// Report where the time went, on stderr. For `--index`, the phases of the
-    /// index; for a query, the phases of the tree build behind it. With
-    /// `--lsp`, logs the wire-level params of every request too.
+    /// index; for a query, the phases of the tree build behind it. The
+    /// language server's are `TREKR_LOG_LEVEL=debug`'s.
     #[arg(long)]
     profile: bool,
 
@@ -314,7 +310,7 @@ enum Output {
 
 /// The CLI, handing `--lsp` to `lsp`: the crate root wires in the language
 /// server, so neither front imports the other.
-pub(crate) fn run(lsp: fn(bool) -> anyhow::Result<()>) -> ExitCode {
+pub(crate) fn run(lsp: fn() -> anyhow::Result<()>) -> ExitCode {
     let started = std::time::Instant::now();
     crate::store::untracked_memory();
     // The matches are kept to tell a knob given from its default, for the count.
@@ -392,14 +388,14 @@ pub(crate) fn run(lsp: fn(bool) -> anyhow::Result<()>) -> ExitCode {
     // The feature each branch counts as; `None` for what is not a use of the
     // engine (`--usage` itself) or is counted by its own front (`--lsp`).
     let (feature, result) = if cli.lsp {
-        (None, lsp(cli.profile).map(|()| ExitCode::SUCCESS))
+        (None, lsp().map(|()| ExitCode::SUCCESS))
     } else if let Some(store) = &cli.cleanup {
         crate::cleanup::command(store);
         (None, Ok(ExitCode::SUCCESS))
     } else if let Some(path) = &cli.index {
         (
             Some("index"),
-            cmd_index(out, path, cli.jobs, cli.profile, !cli.no_gems),
+            cmd_index(out, path, cli.profile, !cli.no_gems),
         )
     } else if let Some(path) = &cli.symbols {
         (Some("symbols"), cmd_symbols(out, path))
@@ -543,7 +539,7 @@ fn count(
 
 /// Which knobs a call reached for — names only, never their values.
 fn cli_flags(cli: &Cli, matches: &clap::ArgMatches, out: Output) -> Vec<&'static str> {
-    // Written on this command line: a standing `TREKR_JOBS` would mark every call.
+    // Written on this command line, not a default.
     let given = |id: &str| matches.value_source(id) == Some(clap::parser::ValueSource::CommandLine);
     [
         (out == Output::Json, "json"),
@@ -557,7 +553,6 @@ fn cli_flags(cli: &Cli, matches: &clap::ArgMatches, out: Output) -> Vec<&'static
         (cli.profile, "profile"),
         (cli.all, "all"),
         (given("older_than"), "older-than"),
-        (given("jobs"), "jobs"),
     ]
     .into_iter()
     .filter_map(|(on, name)| on.then_some(name))
@@ -3526,7 +3521,10 @@ mod tests {
             (&["-jJ"], Output::Ndjson),
             (&["x"], Output::Text),
             (&["--", "-j"], Output::Text),
-            (&["--refs", "Widget#save", "--jobs", "2"], Output::Text),
+            (
+                &["--refs", "Widget#save", "--older-than", "2d"],
+                Output::Text,
+            ),
         ] {
             assert!(mode(args) == want, "{args:?}");
         }

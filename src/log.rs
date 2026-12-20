@@ -55,8 +55,8 @@ impl Log {
     ///
     /// A log that cannot be opened is not an error worth refusing to serve
     /// over — it degrades to silence.
-    pub(crate) fn open(verbose: bool) -> Log {
-        let level = if verbose || env_is("TREKR_LOG_LEVEL", "debug") {
+    pub(crate) fn open() -> Log {
+        let level = if env_is("TREKR_LOG_LEVEL", "debug") {
             Level::Debug
         } else {
             Level::Summary

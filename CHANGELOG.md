@@ -97,6 +97,12 @@
 - **`index.refreshed` and `index.busy` are gone** from every `--json`
   answer; `index.refreshed_files` and `index.busy_files` list the same
   files (DEC-951).
+- **`--jobs` is gone**: set an index's parse threads with `TREKR_JOBS`
+  (DEC-951).
+- **`--lsp --profile` is a usage error**: run the language server with
+  `TREKR_LOG_LEVEL=debug` for the wire-level params in its log and each tree
+  build's phases on stderr. `--profile` on `--index` and on a query is
+  unchanged (DEC-951).
 - **A question that asks where a macro placed a mixin or made a method
   maps the answer an earlier query kept.** Where class macros' mixins land
   and where their markers are placed is kept beside the tree snapshot

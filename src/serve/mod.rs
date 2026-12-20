@@ -102,13 +102,18 @@ fn capabilities() -> ServerCapabilities {
 /// so this is set by how stale an idle session may go, not by cost.
 const RECHECK: Duration = Duration::from_secs(2);
 
-pub(crate) fn run(verbose: bool) -> anyhow::Result<()> {
+pub(crate) fn run() -> anyhow::Result<()> {
     if reload::answer_probe() {
         return Ok(());
     }
     // First, so an upgrade that lands while starting up is still a change.
     let launched = reload::Launched::now();
-    let log = Log::open(verbose);
+    let log = Log::open();
+    // Debug is the server's profile: the wire-level params in the log, and
+    // each tree build's phases on stderr.
+    if log.debugging() {
+        crate::tree::profile();
+    }
     let mut resumed = match reload::resuming() {
         None => None,
         Some(Ok(handoff)) => Some(handoff),

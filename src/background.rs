@@ -144,7 +144,7 @@ pub(crate) fn yield_if_background() {
         lower_io();
         libc::getpriority(libc::PRIO_PROCESS, 0)
     };
-    Log::open(false).event(
+    Log::open().event(
         "index_priority",
         serde_json::json!({ "pid": std::process::id(), "nice": nice, "io": io_class() }),
     );

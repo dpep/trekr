@@ -488,7 +488,7 @@ pub(crate) fn now() -> i64 {
 }
 
 fn log(event: &str, fields: serde_json::Value) {
-    crate::log::Log::open(false).event(event, fields);
+    crate::log::Log::open().event(event, fields);
 }
 
 /// The hidden `--cleanup STORE`: one pass over the store an index named,

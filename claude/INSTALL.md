@@ -148,5 +148,5 @@ engine looked and found nothing.
 The server reads its own environment, not your terminal's: a variable such as
 `TREKR_RETENTION` belongs where the editor inherits it too (a shell profile).
 
-`TREKR_LOG` takes a path, `-` for stderr, or `off`. `TREKR_LOG_LEVEL=debug` (or
-running `trekr --lsp --profile` by hand) adds the wire-level params.
+`TREKR_LOG` takes a path, `-` for stderr, or `off`. `TREKR_LOG_LEVEL=debug` adds
+the wire-level params, and each tree build's phases on stderr.

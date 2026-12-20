@@ -86,7 +86,7 @@ impl Session {
             .env("TREKR_LOG", log_path(db))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(fs::File::create(db.with_extension("stderr")).unwrap())
             .spawn()
             .expect("start trekr --lsp");
         let stdin = child.stdin.take().unwrap();
@@ -2179,9 +2179,50 @@ fn the_log_records_each_request_and_how_much_came_back() {
     assert!(requests[0]["ms"].is_number(), "and how long it took");
     assert!(
         lines.iter().all(|l| l["event"] != "request_params"),
-        "wire-level params stay behind --profile"
+        "wire-level params stay behind debug"
     );
 
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// Debug logging is the server's profile: the wire-level params in the log,
+/// and each tree build's phases on stderr. `--lsp --profile` is refused
+/// (DEC-951).
+#[test]
+fn debug_logging_is_the_servers_profile() {
+    let (dir, db) = ruby_scratch("debug-profile");
+    let source = repo(&dir);
+    let mut session = Session::start_with(&db, &dir, &[("TREKR_LOG_LEVEL", "debug")]);
+    session.initialize(&dir);
+    session.notify(
+        "textDocument/didOpen",
+        serde_json::json!({"textDocument": {
+            "uri": uri_of(&dir, "app.rb"), "languageId": "ruby", "version": 1, "text": source
+        }}),
+    );
+    session.request(
+        "textDocument/definition",
+        serde_json::json!({
+            "textDocument": {"uri": uri_of(&dir, "app.rb")},
+            "position": {"line": 7, "character": 6},
+        }),
+    );
+    session.stop();
+    let lines = log_lines(&db);
+    assert!(
+        lines.iter().any(|l| l["event"] == "request_params"),
+        "{lines:?}"
+    );
+    let stderr = fs::read_to_string(db.with_extension("stderr")).unwrap();
+    assert!(stderr.contains("tree: "), "{stderr}");
+
+    let refused = trekr_command()
+        .args(["--lsp", "--profile"])
+        .current_dir(&dir)
+        .env("TREKR_DB", &db)
+        .checked()
+        .unwrap();
+    assert_eq!(refused.status.code(), Some(64), "{refused:?}");
     let _ = fs::remove_dir_all(&dir);
 }
 

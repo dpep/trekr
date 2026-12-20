@@ -679,8 +679,9 @@ fn without_the_flag_no_profile_is_printed() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// `TREKR_JOBS` sets an index's parse threads; there is no flag (DEC-951).
 #[test]
-fn jobs_comes_from_the_flag_then_the_environment_then_the_machine() {
+fn jobs_comes_from_the_environment_then_the_machine() {
     let (dir, db) = ruby_scratch("jobs");
     repo(&dir);
 
@@ -690,14 +691,6 @@ fn jobs_comes_from_the_flag_then_the_environment_then_the_machine() {
             .as_u64()
             .unwrap()
     };
-
-    let flagged = trekr(
-        &db,
-        &dir,
-        &["--index", "--profile", "--json", "--jobs", "3"],
-    );
-    assert_eq!(jobs(&flagged), 3);
-
     let from_env = trekr_env(
         &db,
         &dir,
@@ -705,22 +698,19 @@ fn jobs_comes_from_the_flag_then_the_environment_then_the_machine() {
         &[("TREKR_JOBS", "2")],
     );
     assert_eq!(jobs(&from_env), 2);
-
-    let both = trekr_env(
-        &db,
-        &dir,
-        &["--index", "--profile", "--json", "--jobs", "5"],
-        &[("TREKR_JOBS", "2")],
-    );
-    assert_eq!(jobs(&both), 5, "the flag wins over the environment");
-
-    let auto = trekr_env(
-        &db,
-        &dir,
-        &["--index", "--profile", "--json"],
-        &[("TREKR_JOBS", "0")],
-    );
-    assert!(jobs(&auto) >= 1, "0 means pick for me, never zero workers");
+    for unset in ["0", ""] {
+        let auto = trekr_env(
+            &db,
+            &dir,
+            &["--index", "--profile", "--json"],
+            &[("TREKR_JOBS", unset)],
+        );
+        assert!(jobs(&auto) >= 1, "0 means pick for me, never zero workers");
+    }
+    let bad = trekr_env(&db, &dir, &["--index"], &[("TREKR_JOBS", "many")]);
+    assert_eq!(bad.status.code(), Some(64), "{bad:?}");
+    let flag = trekr(&db, &dir, &["--index", "--jobs", "3"]);
+    assert_eq!(flag.status.code(), Some(64), "the flag is gone: {flag:?}");
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -2742,7 +2732,7 @@ fn usage_tells_modes_and_knobs_apart_and_records_the_version() {
         &["--status", "--all"],
         &["--gc", "--dry-run"],
         &["--gc", "--dry-run", "--older-than", "1d"],
-        &["--index", "--jobs", "1"],
+        &["--index", "--no-gems"],
     ] {
         trekr(&db, &dir, args);
     }
@@ -2770,7 +2760,11 @@ fn usage_tells_modes_and_knobs_apart_and_records_the_version() {
     );
     assert_eq!(flags("status"), ["", "all"], "{rows:?}");
     assert_eq!(flags("gc"), ["dry-run", "dry-run,older-than"], "{rows:?}");
-    assert!(flags("index").contains(&"jobs"), "{rows:?}");
+    assert!(flags("index").contains(&"no-gems"), "{rows:?}");
+    assert!(
+        !flags("index").iter().any(|f| f.contains("jobs")),
+        "{rows:?}"
+    );
     // A test binary runs from cargo's target/, so it counts as a dev build.
     let version = format!("{}+dev", env!("CARGO_PKG_VERSION"));
     assert!(
