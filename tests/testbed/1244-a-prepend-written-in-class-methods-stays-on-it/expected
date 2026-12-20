@@ -1,0 +1,3 @@
+# A `prepend` written in a concern's `ClassMethods` stays on that module, so
+# each class side holding it runs the prepended module's method first.
+def app.rb:24:7 status=resolved owner=Loud
