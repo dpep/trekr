@@ -55,6 +55,12 @@
   the association's own: one that writes its own `class_name:`, even a
   computed one, or is `polymorphic:`, does not take the block's. The store
   is rebuilt on the next run.
+- **A computed `class_name:` leaves an association's class unknown**:
+  `belongs_to :thread_item, class_name: KLASS.to_s` typed `thread_item` as
+  `ThreadItem`, the class its name infers, so `--def` on its methods
+  answered that class's. Its reader is now untyped, as is one in a
+  `with_options` block whose `class_name:` is computed, at any depth. The
+  store is rebuilt on the next run.
 - **A named capture's local is placed on its name**: in
   `/(?<who>\w+)-(?<what>\d+)/ =~ s`, each local was placed at the regex's
   start, so Go to Definition on `who` answered `what`, and on `what` the

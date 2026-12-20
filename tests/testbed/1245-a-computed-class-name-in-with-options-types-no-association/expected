@@ -3,3 +3,6 @@
 # association's reader is untyped, not the class its name infers.
 def app/models/post.rb:13:16 status=residue
 def app/models/post.rb:14:11 status=residue
+def app/models/post.rb:12:17 status=residue
+def app/models/post.rb:21:24 status=residue
+def app/models/note.rb:4:24 status=residue

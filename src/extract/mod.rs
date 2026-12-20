@@ -1289,8 +1289,29 @@ fn path_prefixes(path: &ruby_prism::ConstantPathNode<'_>, out: &mut Vec<(String,
 /// The association options a `with_options` block hands the macros in it.
 #[derive(Clone, Default)]
 struct Merged {
-    class_name: Option<String>,
+    class_name: ClassName,
     source: bool,
+}
+
+/// A `class_name:` option: not written, a literal, or computed — a class
+/// the index cannot know, so not the one the association's name infers.
+#[derive(Clone, Default)]
+enum ClassName {
+    #[default]
+    Absent,
+    Named(String),
+    Computed,
+}
+
+impl ClassName {
+    fn of(args: &[Node<'_>]) -> ClassName {
+        match keyword_value(args, "class_name") {
+            None => ClassName::Absent,
+            Some(_) => {
+                keyword_literal(args, "class_name").map_or(ClassName::Computed, ClassName::Named)
+            }
+        }
+    }
 }
 
 /// Is a keyword present in a macro's trailing options hash?
@@ -2208,9 +2229,9 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
             let args = arg_nodes(node);
             let outer = self.merged().cloned().unwrap_or_default();
             let merged = Merged {
-                class_name: match keyword_value(&args, "class_name") {
-                    Some(_) => keyword_literal(&args, "class_name"),
-                    None => outer.class_name,
+                class_name: match ClassName::of(&args) {
+                    ClassName::Absent => outer.class_name,
+                    own => own,
                 },
                 source: keyword_value(&args, "source").is_some() || outer.source,
             };
@@ -5078,10 +5099,15 @@ impl<'pr> Extractor<'_> {
         let merged = self.merged().cloned().unwrap_or_default();
         // Its own `class_name:`, even computed, wins; a polymorphic one's
         // class is the record's, never the block's.
-        let class_name = match keyword_value(args, "class_name") {
-            Some(_) => keyword_literal(args, "class_name"),
-            None if keyword_value(args, "polymorphic").is_some() => None,
-            None => merged.class_name,
+        let class_name = match ClassName::of(args) {
+            ClassName::Absent if keyword_value(args, "polymorphic").is_some() => ClassName::Absent,
+            ClassName::Absent => merged.class_name,
+            own => own,
+        };
+        let computed = matches!(class_name, ClassName::Computed);
+        let class_name = match class_name {
+            ClassName::Named(name) => Some(name),
+            _ => None,
         };
         let source = keyword_value(args, "source").is_some() || merged.source;
         // `define_model_callbacks :initialize, only: :after` makes only the
@@ -5131,9 +5157,11 @@ impl<'pr> Extractor<'_> {
         let accessor_options = macro_name == "class_attribute" || macro_name.contains("attr_");
 
         for (literal, pos) in names {
-            let associated = macros::associated_class(macro_name, &literal, class_name.as_deref());
+            let associated = macros::associated_class(macro_name, &literal, class_name.as_deref())
+                .filter(|_| !computed);
             let collection =
-                macros::collection_class(macro_name, &literal, class_name.as_deref(), source);
+                macros::collection_class(macro_name, &literal, class_name.as_deref(), source)
+                    .filter(|_| !computed);
 
             for made in macros::generated(macro_name, &literal) {
                 if off("reset_token") && made.name.contains("reset_token") {
