@@ -4557,6 +4557,54 @@ impl Tree {
             .map(|landing| land(&defs, &landing))
     }
 
+    /// What `alias new old` or `alias_method` written in `fqn`'s body at
+    /// `path:line` copies: the method Ruby's lookup of `old` finds there as
+    /// the alias runs, which no subclass overrides. A `def` of it on `fqn`
+    /// later in that file is not there yet, and one earlier is the one there.
+    /// Of `fqn`'s own in other files, which have loaded is not known: each
+    /// comes back, the last written first.
+    pub(crate) fn aliased(
+        &self,
+        fqn: &str,
+        singleton: bool,
+        name: &str,
+        path: &str,
+        line: u32,
+    ) -> Vec<MethodDef> {
+        let own = |m: &MethodDef| m.owner == fqn && m.singleton == singleton;
+        let path = self.site_path(path);
+        let here = |m: &MethodDef| own(m) && self.site_path(&m.site.path) == path;
+        let named = self.named(name);
+        if let Some(before) = named
+            .iter()
+            .filter(|m| here(m) && m.site.line < line)
+            .max_by_key(|m| m.site.line)
+        {
+            return vec![before.clone()];
+        }
+        let chain = self.chain_for(fqn, singleton, false);
+        let from = chain.iter().position(|(o, s)| o == fqn && s == singleton);
+        let defs = self.ensure(name);
+        let not_yet = |m: &MethodDef| here(m) && m.site.line > line;
+        let Some(found) = self
+            .best_in_chain(&defs, &chain, from.unwrap_or_default(), &|m| !not_yet(m))
+            .map(|landing| land(&defs, &landing))
+        else {
+            return Vec::new();
+        };
+        let mut all = vec![found];
+        if own(&all[0]) {
+            let rivals = named.iter().rev().filter(|m| {
+                own(m)
+                    && !not_yet(m)
+                    && !m.site.is_rbi()
+                    && (&m.site.path, m.site.line) != (&all[0].site.path, all[0].site.line)
+            });
+            all.extend(rivals.cloned().collect::<Vec<_>>());
+        }
+        all
+    }
+
     /// The visibility of the method entry Ruby finds for `name` on `fqn`'s
     /// side, and the owner holding that entry: the first in the lookup chain
     /// with a definition of the name or a visibility asserted of it, so a

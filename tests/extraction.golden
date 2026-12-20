@@ -516,6 +516,10 @@ ruby tests/testbed/1238-a-concerns-class-methods-holds-no-module-its-included-bl
 ruby tests/testbed/1239-a-singleton-class-mixin-in-an-included-block-is-the-includers/app.rb e2c7a46dc2e014f1
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/active_record.rb bf77279fa4459529
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/app.rb 27d0dd0659bb3d47
+ruby tests/testbed/1240-an-alias-copies-the-method-there-as-it-runs/app.rb 457e1ffd5bd0cb0d
+ruby tests/testbed/1240-an-alias-copies-the-method-there-as-it-runs/extra.rb 518b4e0c30e4168e
+ruby tests/testbed/1240-an-alias-copies-the-method-there-as-it-runs/lib.rb 43e7cb29ff8680ca
+ruby tests/testbed/1240-an-alias-copies-the-method-there-as-it-runs/patch.rb f307f2f313086d99
 ruby tests/testbed/1241-with-options-class-name-skips-a-polymorphic-or-computed-own/app.rb 863bffe3a756863b
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/app.rb 4e5feab21068946b
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/db/schema.rb 605660cd74dede06

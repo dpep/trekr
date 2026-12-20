@@ -21153,3 +21153,22 @@ Tests: `whole_checkout_questions_read_edits_and_say_what_may_lag`,
 `jobs_comes_from_the_environment_then_the_machine`,
 `a_removed_flag_in_an_old_row_is_still_read`,
 `debug_logging_is_the_servers_profile`, and the shape golden.
+
+## DEC-952 — An alias's old name is the method there as the alias runs
+
+**Decided.** The old name of `alias new old` or `alias_method :new, :old`
+answers the method Ruby copies: the lookup of `old` from the alias's own
+class, which no subclass overrides, as the alias runs. A `def old` on that
+class later in the same file has not run yet, and one earlier is the one
+there. Of the class's own definitions in other files, which loaded before
+the alias is not known: the answer is `ambiguous` and offers each, the
+last written first (`Tree::aliased`). The answer's `receiver` and
+`resolved_via` are `symbol`: the old name names a method, as
+`alias_method`'s symbol does, and nothing calls it there.
+
+**Why.** It was read as a call of `old` on `self`: the last `def` of the
+name won, so a monkey-patch's `alias plain_save save; def save … end`
+answered the new `save`, and a subclass's override made the alias's own
+class ambiguous. Neither is what the alias copies.
+
+Tests: testbed 1240.

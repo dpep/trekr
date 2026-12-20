@@ -289,6 +289,11 @@ fn call_on(tree: &Tree, facts: &Facts, call: &Call, path: &str, called: bool) ->
     if let Some(local) = views::partial_local(tree, call, path) {
         return local_answer(call, local);
     }
+    if let Some(alias) = aliasing(facts, call)
+        && let Some(answer) = aliased_answer(tree, call, alias, path)
+    {
+        return answer;
+    }
     if call.recv == RecvShape::Symbol
         && let Some(target) = &call.stands_for
     {
@@ -731,6 +736,63 @@ pub(super) fn handed_on(
 /// Rails builds has a delegation to each model class method that Kernel also
 /// answers (`display`, `format`), ahead of Kernel's own, so the model's wins
 /// (DEC-136).
+/// The `alias new old` or `alias_method :new, :old` whose old name `call`
+/// is.
+fn aliasing<'f>(facts: &'f Facts, call: &Call) -> Option<&'f Def> {
+    if !matches!(call.recv, RecvShape::Implicit | RecvShape::Symbol) {
+        return None;
+    }
+    facts.defs.iter().find(|def| {
+        matches!(def.via.as_deref(), Some("alias" | "alias_method"))
+            && def.target.as_deref() == Some(call.name.as_str())
+            && def.pos.line == call.pos.line
+            && def.pos != call.pos
+            && def.singleton == call.singleton
+            && def.nesting[..] == call.nesting[..]
+    })
+}
+
+/// An alias's old name: the method the alias copies as it runs, where it is
+/// written, whatever a subclass or a later `def` of the name does
+/// ([`Tree::aliased`]). Several of the owner's own, written in other files,
+/// are each what it copies if that file loaded last.
+fn aliased_answer(tree: &Tree, call: &Call, alias: &Def, path: &str) -> Option<MethodAnswer> {
+    let owner = tree.def_owner(alias);
+    let found = tree.aliased(&owner, alias.singleton, &call.name, path, alias.pos.line);
+    let (first, rest) = found.split_first()?;
+    let rivals: Vec<Candidate> = rest
+        .iter()
+        .map(|method| Candidate {
+            owner: method.owner.clone(),
+            singleton: method.singleton,
+            why: "defines the same name in another file, which may load after the alias",
+            kind: method.kind(),
+            site: method.site.clone(),
+        })
+        .collect();
+    Some(MethodAnswer {
+        status: match rivals.is_empty() {
+            true => Status::Resolved,
+            false => Status::Ambiguous,
+        },
+        confidence: share(1, found.len()),
+        // The old name names a method, as a symbol does: nothing calls it.
+        resolved_via: Some("symbol".to_string()),
+        receiver: RecvShape::Symbol.as_str(),
+        receiver_kind: tree.kind_of(&owner).map(str::to_string),
+        receiver_type: Some(owner),
+        owner: Some(first.owner.clone()),
+        kind: Some(first.kind()),
+        defined_via: first.declared_via(),
+        sites: vec![MethodSite::of(first)],
+        agreement: None,
+        signatures: Vec::new(),
+        unresolved_ancestors: Vec::new(),
+        candidates: rivals.into_iter().take(MAX_CANDIDATES).collect(),
+        reason: None,
+    })
+}
+
 pub(super) fn lookup_on(
     tree: &Tree,
     call: &Call,

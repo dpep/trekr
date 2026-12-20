@@ -80,8 +80,15 @@
   "Go to Definition guesses `UserBadge.for_enabled_badges`."
 - **The old name of `alias new old` goes to the method it names**: on
   `user` in `alias current_user user`, Go to Definition, hover and `--def`
-  answered nothing, where `alias_method`'s did. It now answers as a call of
-  `user` on `self` would.
+  answered nothing, where `alias_method`'s did. It now answers the method
+  the alias copies.
+- **An alias's old name goes to the method the alias copies**: on `save`
+  in `alias_method :plain_save, :save`, `--def` and Go to Definition
+  answered a `def save` written after the alias in the same file, which
+  has not run when the alias does, and a subclass's own `save` made the
+  answer ambiguous. They now answer the method there as the alias runs;
+  where the class defines the name in other files too, which loaded last
+  is not known, and the answer is ambiguous, offering each.
 - **A tree built while another trekr's index commits keeps no snapshot**:
   its namespace could be read from the newer state and kept under the
   older state's key, so the next query of that state mapped the newer one.

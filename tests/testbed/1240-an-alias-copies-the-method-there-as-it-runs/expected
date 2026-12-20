@@ -1,0 +1,9 @@
+# An alias copies the method its old name finds as the alias runs, where it
+# is written: a `def` of the name later in the file is not there yet, a
+# subclass's override never is, and of the class's own in other files any
+# may have loaded last, so each is offered.
+def patch.rb:2:20 status=resolved owner=Widget site=lib.rb:2
+def patch.rb:3:31 status=resolved owner=Widget site=lib.rb:2
+def patch.rb:11:20 status=ambiguous owner=Gizmo candidates=1
+def app.rb:3:22 status=resolved owner=User site=app.rb:2
+def app.rb:7:20 status=resolved owner=User site=app.rb:2
