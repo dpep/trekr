@@ -1,6 +1,6 @@
 # Each testbed input's stored facts, hashed, at the store version below.
 # Regenerate: UPDATE_GOLDEN=1 cargo test --lib extraction_matches_its_golden
-version 96
+version 97
 erb tests/testbed/1058-a-route-helper-goes-to-its-route/app/views/posts/show.html.erb 5e6f51e250165b3e
 erb tests/testbed/1067-render-of-a-symbol-names-a-template/app/views/posts/edit.html.erb cc463c8566791699
 erb tests/testbed/1099-an-isolated-engine-with-no-named-route/engines/blog/app/views/blog/posts/index.html.erb a85a49f93cb38dc2
@@ -516,7 +516,7 @@ ruby tests/testbed/1238-a-concerns-class-methods-holds-no-module-its-included-bl
 ruby tests/testbed/1239-a-singleton-class-mixin-in-an-included-block-is-the-includers/app.rb e2c7a46dc2e014f1
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/active_record.rb bf77279fa4459529
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/app.rb 27d0dd0659bb3d47
-ruby tests/testbed/1241-with-options-class-name-skips-a-polymorphic-or-computed-own/app.rb ecf7a12a284bc121
+ruby tests/testbed/1241-with-options-class-name-skips-a-polymorphic-or-computed-own/app.rb 863bffe3a756863b
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/app.rb 4e5feab21068946b
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/db/schema.rb 605660cd74dede06
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/stubs.rb 58a7bd9cbd080618

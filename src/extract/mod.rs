@@ -2208,7 +2208,10 @@ impl<'pr> Visit<'pr> for Extractor<'_> {
             let args = arg_nodes(node);
             let outer = self.merged().cloned().unwrap_or_default();
             let merged = Merged {
-                class_name: keyword_literal(&args, "class_name").or(outer.class_name),
+                class_name: match keyword_value(&args, "class_name") {
+                    Some(_) => keyword_literal(&args, "class_name"),
+                    None => outer.class_name,
+                },
                 source: keyword_value(&args, "source").is_some() || outer.source,
             };
             self.merging.insert(block.location().start_offset(), merged);
@@ -5073,7 +5076,13 @@ impl<'pr> Extractor<'_> {
         };
         // Rails merges a `with_options` block's options under the macro's own.
         let merged = self.merged().cloned().unwrap_or_default();
-        let class_name = keyword_literal(args, "class_name").or(merged.class_name);
+        // Its own `class_name:`, even computed, wins; a polymorphic one's
+        // class is the record's, never the block's.
+        let class_name = match keyword_value(args, "class_name") {
+            Some(_) => keyword_literal(args, "class_name"),
+            None if keyword_value(args, "polymorphic").is_some() => None,
+            None => merged.class_name,
+        };
         let source = keyword_value(args, "source").is_some() || merged.source;
         // `define_model_callbacks :initialize, only: :after` makes only the
         // `after_` half. A computed `only:` narrows to nothing rather than

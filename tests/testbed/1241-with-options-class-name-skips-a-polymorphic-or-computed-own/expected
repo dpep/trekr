@@ -2,3 +2,5 @@
 # it reaches neither an association that writes its own, computed or not,
 # nor a polymorphic one, whose class is the record's.
 def app.rb:11:12 status=resolved owner=Status
+def app.rb:9:13 status=residue
+def app.rb:10:12 status=residue
