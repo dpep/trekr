@@ -1,0 +1,6 @@
+# An alias copies what its old name finds as it runs: a prepend written
+# below it in the body has not run, one above has, and one written
+# elsewhere may have run or not, so that answer is ambiguous.
+def app.rb:7:25 status=resolved owner=Early
+def app.rb:14:15 status=resolved owner=P
+def app.rb:19:25 status=ambiguous owner=Patched candidates=1 candidate1=P

@@ -290,7 +290,7 @@ fn call_on(tree: &Tree, facts: &Facts, call: &Call, path: &str, called: bool) ->
         return local_answer(call, local);
     }
     if let Some(alias) = aliasing(facts, call)
-        && let Some(answer) = aliased_answer(tree, call, alias, path)
+        && let Some(answer) = aliased_answer(tree, facts, call, alias, path)
     {
         return answer;
     }
@@ -755,17 +755,37 @@ fn aliasing<'f>(facts: &'f Facts, call: &Call) -> Option<&'f Def> {
 /// An alias's old name: the method the alias copies as it runs, where it is
 /// written, whatever a subclass or a later `def` of the name does
 /// ([`Tree::aliased`]). Several of the owner's own, written in other files,
-/// are each what it copies if that file loaded last.
-fn aliased_answer(tree: &Tree, call: &Call, alias: &Def, path: &str) -> Option<MethodAnswer> {
+/// are each what it copies if that file loaded last, and a module prepended
+/// from elsewhere is what it copies if that prepend ran first.
+fn aliased_answer(
+    tree: &Tree,
+    facts: &Facts,
+    call: &Call,
+    alias: &Def,
+    path: &str,
+) -> Option<MethodAnswer> {
     let owner = tree.def_owner(alias);
-    let found = tree.aliased(&owner, alias.singleton, &call.name, path, alias.pos.line);
+    let relation = match alias.singleton {
+        true => crate::core::Relation::SingletonPrepend,
+        false => crate::core::Relation::Prepend,
+    };
+    let body: Vec<&crate::core::Ancestry> = facts
+        .ancestry
+        .iter()
+        .filter(|edge| edge.relation == relation && edge.owner == alias.nesting)
+        .collect();
+    let at = (path, alias.pos.line);
+    let found = tree.aliased(&owner, alias.singleton, &call.name, at, &body);
     let (first, rest) = found.split_first()?;
     let rivals: Vec<Candidate> = rest
         .iter()
         .map(|method| Candidate {
             owner: method.owner.clone(),
             singleton: method.singleton,
-            why: "defines the same name in another file, which may load after the alias",
+            why: match method.owner == owner {
+                true => "defines the same name in another file, which may load after the alias",
+                false => "a module prepended elsewhere, which may run before the alias",
+            },
             kind: method.kind(),
             site: method.site.clone(),
         })

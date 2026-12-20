@@ -4691,18 +4691,21 @@ impl Tree {
 
     /// What `alias new old` or `alias_method` written in `fqn`'s body at
     /// `path:line` copies: the method Ruby's lookup of `old` finds there as
-    /// the alias runs, from `fqn` itself and so through its prepends first,
-    /// which no subclass overrides. A `def` of it on `fqn` later in that file
-    /// is not there yet, and one earlier is the one there. Of `fqn`'s own in
-    /// other files, which have loaded is not known: each comes back, the last
-    /// written first.
+    /// the alias runs, from `fqn` itself and so through the prepends that
+    /// have run, which no subclass overrides. `body` is the prepends to that
+    /// side the file writes in the alias's nesting: one above the alias has
+    /// run, one below has not; a module only a prepend from elsewhere brings
+    /// may have run or not, and its method comes back last. A `def` of it on
+    /// `fqn` later in that file is not there yet, and one earlier is the one
+    /// there. Of `fqn`'s own in other files, which have loaded is not known:
+    /// each comes back, the last written first.
     pub(crate) fn aliased(
         &self,
         fqn: &str,
         singleton: bool,
         name: &str,
-        path: &str,
-        line: u32,
+        (path, line): (&str, u32),
+        body: &[&crate::core::Ancestry],
     ) -> Vec<MethodDef> {
         let own = |m: &MethodDef| m.owner == fqn && m.singleton == singleton;
         let path = self.site_path(path);
@@ -4713,38 +4716,92 @@ impl Tree {
             .iter()
             .position(|(o, s)| o == fqn && s == singleton)
             .unwrap_or_default();
+        let ahead = |m: &MethodDef| {
+            chain
+                .iter()
+                .take(from)
+                .any(|(o, s)| o == m.owner.as_str() && s == m.singleton)
+        };
+        let brings = |module: &str, of: &str| self.ancestors(module).chain.iter().any(|a| a == of);
+        let written: Vec<(u32, String)> = body
+            .iter()
+            .filter_map(|edge| {
+                let fqn = self.resolve(&edge.target, &edge.owner).fqn?;
+                Some((edge.pos.line, self.namespace_of(&fqn)))
+            })
+            .collect();
+        let mut unresolved = Ancestry::default();
+        let prepends: Vec<String> = match singleton {
+            false => self
+                .mixed_in(fqn)
+                .0
+                .iter()
+                .filter(|(kind, _, _)| *kind == MixinKind::Prepend)
+                .filter_map(|(_, target, _)| self.mixed_module(target, &mut unresolved))
+                .collect(),
+            true => self
+                .names
+                .get(fqn)
+                .map(EntryRef::singleton_prepends)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|target| self.resolve_written(target))
+                .map(|module| self.namespace_of(&module))
+                .collect(),
+        };
+        // Whether the prepend that brings `module` ran before the alias.
+        let ran = |module: &str| -> Option<bool> {
+            let mine: Vec<u32> = written
+                .iter()
+                .filter(|(_, m)| brings(m, module))
+                .map(|(at, _)| *at)
+                .collect();
+            if mine.iter().any(|at| *at < line) {
+                return Some(true);
+            }
+            let all = prepends.iter().filter(|m| brings(m, module)).count();
+            (!mine.is_empty() && all <= mine.len()).then_some(false)
+        };
         let defs = self.ensure(name);
         let not_yet = |m: &MethodDef| here(m) && m.site.line > line;
-        let Some(found) = self
-            .best_in_chain(&defs, &chain, 0, &|m| !not_yet(m))
-            .map(|landing| land(&defs, &landing))
-        else {
+        let unrun = |m: &MethodDef, unknown: bool| {
+            ahead(m)
+                && match ran(&m.owner) {
+                    Some(ran) => !ran,
+                    None => unknown,
+                }
+        };
+        let found = |unknown: bool| {
+            self.best_in_chain(&defs, &chain, 0, &|m| !not_yet(m) && !unrun(m, unknown))
+                .map(|landing| land(&defs, &landing))
+        };
+        let Some(first) = found(false) else {
             return Vec::new();
         };
-        let prepended = chain
-            .iter()
-            .take(from)
-            .any(|(o, s)| o == found.owner.as_str() && s == found.singleton);
-        if prepended {
-            return vec![found];
-        }
-        if let Some(before) = named
+        let (found, maybe) = match ahead(&first) && ran(&first.owner).is_none() {
+            true => (found(true), Some(first)),
+            false => (Some(first), None),
+        };
+        let before = named
             .iter()
             .filter(|m| here(m) && m.site.line < line)
-            .max_by_key(|m| m.site.line)
-        {
-            return vec![before.clone()];
-        }
-        let mut all = vec![found];
-        if own(&all[0]) {
-            let rivals = named.iter().rev().filter(|m| {
-                own(m)
-                    && !not_yet(m)
-                    && !m.site.is_rbi()
-                    && (&m.site.path, m.site.line) != (&all[0].site.path, all[0].site.line)
-            });
-            all.extend(rivals.cloned().collect::<Vec<_>>());
-        }
+            .max_by_key(|m| m.site.line);
+        let mut all = match (found, before) {
+            (Some(found), _) if ahead(&found) => vec![found],
+            (_, Some(before)) => vec![before.clone()],
+            (Some(found), None) if own(&found) => {
+                let rivals = named.iter().rev().filter(|m| {
+                    own(m)
+                        && !not_yet(m)
+                        && !m.site.is_rbi()
+                        && (&m.site.path, m.site.line) != (&found.site.path, found.site.line)
+                });
+                let rivals: Vec<MethodDef> = rivals.cloned().collect();
+                std::iter::once(found).chain(rivals).collect()
+            }
+            (found, None) => found.into_iter().collect(),
+        };
+        all.extend(maybe);
         all
     }
 
