@@ -142,7 +142,9 @@
 - **A file deleted since the index is said to be removed**: a query that
   read the checkout's edits said `a.rb changed since the index — read as
   it is now` of a file that is gone; it now says `a.rb removed since the
-  index — answered without it`.
+  index — answered without it`. Of one still there that cannot be read —
+  unreadable, or now a pipe — it says `a.rb could not be read — answered
+  without it`.
 
 ### Changed
 

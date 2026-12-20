@@ -18,6 +18,9 @@ struct Freshness {
     refreshed: Vec<String>,
     /// Those of `refreshed` that are gone.
     removed: Vec<String>,
+    /// Those of `refreshed` still there that could not be read: no longer
+    /// a regular file, or not readable.
+    unreadable: Vec<String>,
     /// Changed, and left at the indexed version: another trekr is writing,
     /// so a new blob's facts could not be recorded.
     busy: Vec<String>,
@@ -53,11 +56,13 @@ impl Freshness {
 
     /// On stderr, so stdout stays the answer.
     fn say(&self) {
+        let listed = |list: &[String], path: &str| list.iter().any(|p| p == path);
         let (removed, changed): (Vec<&str>, Vec<&str>) = self
             .refreshed
             .iter()
             .map(String::as_str)
-            .partition(|path| self.removed.iter().any(|gone| gone == path));
+            .filter(|path| !listed(&self.unreadable, path))
+            .partition(|path| listed(&self.removed, path));
         if !changed.is_empty() {
             eprintln!(
                 "trekr: {} changed since the index — read as it is now",
@@ -68,6 +73,12 @@ impl Freshness {
             eprintln!(
                 "trekr: {} removed since the index — answered without it",
                 removed.join(", ")
+            );
+        }
+        if !self.unreadable.is_empty() {
+            eprintln!(
+                "trekr: {} could not be read — answered without it",
+                self.unreadable.join(", ")
             );
         }
         if !self.busy.is_empty() {
@@ -282,7 +293,7 @@ fn changes(
         }
     }
     let (mut refreshed, mut busy, mut overlay) = (Vec::new(), Vec::new(), Vec::new());
-    let mut removed = Vec::new();
+    let (mut removed, mut unreadable) = (Vec::new(), Vec::new());
     for (path, oid) in changed {
         let oid = match oid {
             Some(oid) if !store.has_blob(&oid).unwrap_or(false) => {
@@ -315,7 +326,10 @@ fn changes(
             known => known,
         };
         if oid.is_none() {
-            removed.push(path.clone());
+            match root.join(&path).symlink_metadata() {
+                Ok(_) => unreadable.push(path.clone()),
+                Err(_) => removed.push(path.clone()),
+            }
         }
         refreshed.push(path.clone());
         overlay.push((path, oid));
@@ -324,6 +338,7 @@ fn changes(
         root: root_str,
         refreshed,
         removed,
+        unreadable,
         busy,
         lag,
         overlay: overlay.into_iter().collect(),

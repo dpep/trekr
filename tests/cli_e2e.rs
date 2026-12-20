@@ -4427,6 +4427,41 @@ fn a_card_reads_every_file_changed_since_the_index() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A file still there that can no longer be read is said so, not said to
+/// be removed: one made unreadable, and one replaced by a pipe.
+#[cfg(unix)]
+#[test]
+fn a_file_that_cannot_be_read_is_not_said_to_be_removed() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, db) = ruby_scratch("unreadable");
+    repo(&dir);
+    fs::write(dir.join("locked.rb"), "class Locked\nend\n").unwrap();
+    fs::write(dir.join("piped.rb"), "class Piped\nend\n").unwrap();
+    commit_all(&dir);
+    assert!(trekr(&db, &dir, &["--index"]).status.success());
+
+    let locked = dir.join("locked.rb");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    fs::remove_file(dir.join("piped.rb")).unwrap();
+    let made = Command::new("mkfifo")
+        .arg(dir.join("piped.rb"))
+        .status()
+        .unwrap();
+    assert!(made.success());
+
+    let limit = std::time::Duration::from_secs(30);
+    let out = trekr_within(&db, &dir, &["Widget"], &[], limit);
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("trekr: locked.rb, piped.rb could not be read — answered without it"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("removed"), "{stderr}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// A running `--index` holds the write lock for seconds. A read command
 /// answers from what is committed and exits without waiting on it, and `--def`
 /// says when the file it asked about could not be refreshed (DEC-065).
