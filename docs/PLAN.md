@@ -355,11 +355,6 @@ From the 0.12.0 user tests and hunt (2026-12-17), deferred with their repro:
   `no_such_method` (certain, exit 1) for `m4`. DEC-901 leaves such mixins out of
   the chain; recording them as "may be mixed in" would make the chain
   incomplete instead (a store VERSION bump).
-- **A prepended concern's `ClassMethods` go ahead of a later
-  `singleton_class.prepend`**, and a concern's `included do extend X` applies
-  on `prepend`, where Rails runs only `prepended do`. Ordering needs each
-  singleton prepend's position stored (the tree snapshot keeps none). Rare:
-  about 10 `singleton_class.prepend` across rails, discourse and mastodon.
 - **Minitest's `test "x" do` without gems indexed lands on `Kernel#test`**, so
   `on_class_itself` takes the block for the class's and a route helper in it
   becomes a residue. With the bundle indexed it resolves.
@@ -368,8 +363,6 @@ From the 0.12.0 user tests and hunt (2026-12-17), deferred with their repro:
 - **`--refs` from an ivar's write omits readers in subclasses**, and an ivar
   read in a concern or a parent that a subclass writes says "no assignment
   found".
-- **`super` inside `class_methods do` stays a residue** where the instance-side
-  `super` in a concern resolves.
 - **Shared groups nested only in a group nothing includes, and lets made by
   macros (`fab!`, `let_it_be`) make a route helper `ambiguous`** in specs.
 - **Columns are bytes** (OUTPUT.md says so). Taking characters in
@@ -435,7 +428,47 @@ their repro:
   (`footprint` 178–216 MB, peak 291–335 MB). `footprint` labels about
   173 MB of the dirty memory "CoreMedia Capture Data", a macOS VM tag of
   the allocator's mappings, which will confuse someone reading Activity
-  Monitor.
+  Monitor. DEC-939's numbers are a scripted session's steady footprint
+  (`script/resources.py`), not RSS, and not this session's shape.
+
+From the 0.12.2 fix rounds and hunts (2026-12-20), deferred with their
+repro:
+
+- **A singleton prepend's position is not stored**, so the class side's
+  order around it is guessed. A prepended concern's `ClassMethods` go ahead
+  of a later `singleton_class.prepend`, and a class side that both prepends
+  and extends one module keeps a copy Ruby has behind the extend: `super`
+  past it is residue (DEC-103, testbed 1248). DEC-103's last
+  `script/fuzz_mixins.py` run (seeds 1 and 2, 200 each) still found 35 and
+  39 wrong, none on ancestors or on which `m` runs. Rare: about 10
+  `singleton_class.prepend` across rails, discourse and mastodon.
+- **A hook block's call is `possible` where Ruby's answer is known.** With
+  testbed 1250's `B` (`prepended do pre_hook end`): `--refs Pre.pre_hook`
+  for `class Pre; prepend B; end` is possible, not confirmed; so is
+  `Both.pre_hook` for a class that includes and prepends `B`, and
+  `Sub.pre_hook` for `class Sub < Pre`, though the block runs only on `Pre`.
+  `def self.prepended(base); base.x; end` in a module `Host` prepends makes
+  `--refs Host.x` possible: "untyped receiver".
+- **A polymorphic association's own `class_name:` types it.**
+  `belongs_to :thing, polymorphic: true, class_name: 'Status'` resolves
+  `thing.reblog?` to `Status#reblog?` at 1.0; Rails reads the class from
+  `thing_type`. Testbed 1241 covers only `with_options`' `class_name:`
+  skipping a polymorphic one.
+- **Two receivers read as the enclosing class.** In
+  `has_many :statuses, -> { reblogs }`, `--def` on `reblogs` is residue,
+  "the receiver's type is known, and nothing indexed in its ancestors
+  defines this name": `self` there is a relation of `Status`, not the
+  model. In an unassigned
+  `Class.new(ApplicationRecord) do def go2; helper; end; def helper; end
+  end`, `--def` on `helper` says the same, though the block defines it.
+- **A `class_name:` string is not a class position.** `--def` on
+  `'Status'` in `belongs_to :status, class_name: 'Status'` snaps to
+  `status`.
+- **`script/check.sh` runs whichever `cargo` is first on `PATH`.** With
+  Homebrew's `rust` installed that is `/opt/homebrew/bin/cargo` (1.100),
+  not the rustup toolchain (1.98) this repo's notes name, so the gate's
+  clippy and rustfmt can differ from a run with rustup first. `command -v
+  cargo` shows which.
 
 After 0.12.0 ships, rerun the comparison (COMPARISON.md) on discourse and
 mastodon, and add two corpora:

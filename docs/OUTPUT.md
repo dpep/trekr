@@ -79,7 +79,7 @@ checkout you asked about relative to it, and anything else absolute.
 index still running: it may change, and claims nothing certain.
 
 **`--ndjson`**: a row set (`--refs`, `--dead`, `--symbols`, `--usage`) is one
-row per line, as the `--json` array holds it, then a last `{"answer": {…}}`
+row per line, as the `--json` answer lists it, then a last `{"answer": {…}}`
 line: the rest of the `--json` answer (`counts`, `summary`, `status`…) and
 `rows`, the count. Filter rows with `select(.answer | not)`.
 
