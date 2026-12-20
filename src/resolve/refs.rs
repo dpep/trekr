@@ -19,7 +19,7 @@
 use super::DefinedOn;
 use super::self_is::SelfIs;
 use crate::core::text::last_segment;
-use crate::core::{Call, Facts, Visibility};
+use crate::core::{Call, Facts, RecvShape, Visibility};
 use crate::tree::{Loaded, MethodDef, Site, Tree};
 use serde::Serialize;
 
@@ -693,7 +693,9 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
         && !matches
         && !module_itself
         && target.is_some_and(|target| {
-            receiver.singleton == query.singleton && tree.inherits(target, &receiver.fqn)
+            receiver.singleton == query.singleton
+                && tree.inherits(target, &receiver.fqn)
+                && hook_runs_on(tree, facts, call, target)
         })
     {
         let why = if tree.kind_of(&receiver.fqn) == Some("module") {
@@ -802,6 +804,7 @@ fn tier(tree: &Tree, facts: &Facts, call: &Call, path: &str, asked: &Target) -> 
         && target.is_some_and(|target| {
             receiver.singleton == query.singleton
                 && below_reaches(tree, &receiver.fqn, target, query)
+                && hook_runs_on(tree, facts, call, target)
         })
     {
         let below = target.is_some_and(|target| tree.inherits(target, &receiver.fqn));
@@ -1212,6 +1215,23 @@ pub(crate) fn may_run(made: &Construct, own: &crate::tree::MethodDef) -> bool {
 /// The classes `self` in a module's body stands for, each on the side it
 /// runs on (DEC-903). The module's own `def self.x` runs on the module,
 /// which nothing includes.
+/// Does the mixin hook block the call is in, if any, run on `class`: an
+/// `included` block on a class that includes the module, a `prepended`
+/// block on one that prepends it.
+fn hook_runs_on(tree: &Tree, facts: &Facts, call: &Call, class: &str) -> bool {
+    if !matches!(call.recv, RecvShape::Implicit | RecvShape::SelfRecv) {
+        return true;
+    }
+    match super::self_is::self_is(tree, facts, call) {
+        Some(SelfIs::Holders {
+            module,
+            hook: Some(hook),
+            ..
+        }) => tree.mixes_in_by(class, &module, hook == super::self_is::Hook::Prepended),
+        _ => true,
+    }
+}
+
 fn includer_side(tree: &Tree, facts: &Facts, call: &Call) -> Option<Vec<(String, bool)>> {
     let holders @ SelfIs::Holders { .. } = super::self_is::self_is(tree, facts, call)? else {
         return None;

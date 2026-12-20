@@ -1,0 +1,10 @@
+# A concern's `included` block runs on a class that includes it, and its
+# `prepended` block on one that prepends it, directly or through another
+# concern: a class that mixes it in the other way never runs that block's
+# calls on itself.
+refs Inc.inc_hook confirmed=0 possible=1 excluded=0
+refs Inc.pre_hook confirmed=0 possible=0 excluded=1
+refs Pre.inc_hook confirmed=0 possible=0 excluded=1
+refs Pre.pre_hook confirmed=0 possible=1 excluded=0
+refs ViaPre.inc_hook confirmed=0 possible=0 excluded=1
+refs ViaPre.pre_hook confirmed=0 possible=1 excluded=0

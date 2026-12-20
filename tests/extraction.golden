@@ -537,6 +537,7 @@ ruby tests/testbed/1249-an-alias-sees-only-the-prepends-that-ran-before-it/patch
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/app.rb 4e5feab21068946b
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/db/schema.rb 605660cd74dede06
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/stubs.rb 58a7bd9cbd080618
+ruby tests/testbed/1250-a-hook-blocks-call-is-no-call-from-a-class-that-mixes-in-the-other-way/app.rb bf4c3fd54f9b187f
 ruby tests/testbed/126-a-call-typed-as-an-ancestor-reaches-an-override/app/context.rb 0522ab26593aedbe
 ruby tests/testbed/126-a-call-typed-as-an-ancestor-reaches-an-override/app/policy.rb 985f3aaa2f6c71b2
 ruby tests/testbed/126-a-call-typed-as-an-ancestor-reaches-an-override/sorbet/rbi/gems/lib@1.0.0.rbi 90ebac5993a58a2f
