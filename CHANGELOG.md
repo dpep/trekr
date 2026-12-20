@@ -34,7 +34,10 @@
   was residue ("no class the index knows mixes it in"), and `--dead` graded
   the method `unreferenced` though it overrides one a framework calls
   (`_insert_record`). It now lands on the next method up the class side,
-  and `--dead` grades the method `override`.
+  and `--dead` grades the method `override`. A concern's `included do`
+  that mixes into the class side with `singleton_class.include M` or
+  `singleton_class.prepend M` counts as the `extend M` or singleton
+  prepend it is. The store is rebuilt on the next run.
 - **A column behind a concern's `enum` is not an override of it**: in a
   concern whose `included` block declares `enum :visibility`, `--def` on
   `self.visibility` was ambiguous, offering the model's schema column as "a

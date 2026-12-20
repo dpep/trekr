@@ -1,6 +1,6 @@
 # Each testbed input's stored facts, hashed, at the store version below.
 # Regenerate: UPDATE_GOLDEN=1 cargo test --lib extraction_matches_its_golden
-version 95
+version 96
 erb tests/testbed/1058-a-route-helper-goes-to-its-route/app/views/posts/show.html.erb 5e6f51e250165b3e
 erb tests/testbed/1067-render-of-a-symbol-names-a-template/app/views/posts/edit.html.erb cc463c8566791699
 erb tests/testbed/1099-an-isolated-engine-with-no-named-route/engines/blog/app/views/blog/posts/index.html.erb a85a49f93cb38dc2
@@ -513,7 +513,7 @@ ruby tests/testbed/1235-super-in-a-module-a-class-side-holds/app.rb 412c18ac93f3
 ruby tests/testbed/1236-an-included-blocks-extend-sits-ahead-of-class-methods/app.rb ebeb90e22e0374d0
 ruby tests/testbed/1237-a-module-extended-twice-stays-where-it-first-went/app.rb be6e7cece6aa88a2
 ruby tests/testbed/1238-a-concerns-class-methods-holds-no-module-its-included-block-extends/app.rb 08b37109404fbd51
-ruby tests/testbed/1239-a-singleton-class-mixin-in-an-included-block-is-the-includers/app.rb 83c843a69e91e644
+ruby tests/testbed/1239-a-singleton-class-mixin-in-an-included-block-is-the-includers/app.rb e2c7a46dc2e014f1
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/active_record.rb bf77279fa4459529
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/app.rb 27d0dd0659bb3d47
 ruby tests/testbed/1241-with-options-class-name-skips-a-polymorphic-or-computed-own/app.rb ecf7a12a284bc121

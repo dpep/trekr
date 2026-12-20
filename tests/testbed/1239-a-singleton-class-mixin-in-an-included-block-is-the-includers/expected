@@ -2,3 +2,7 @@
 # of the includer, and `singleton_class.prepend M` a prepend to its class
 # side: a `super` from a `ClassMethods` method below reaches M.
 def app.rb:53:3 status=resolved owner=Cached::ClassMethods
+def app.rb:36:7 status=resolved owner=Tracing
+def app.rb:54:3 status=resolved owner=Shouting
+def app.rb:11:5 status=resolved owner=Root
+dead app.rb Tracing#k=super-only Shouting#k=single-caller Root.k=super-only

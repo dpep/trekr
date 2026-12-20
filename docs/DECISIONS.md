@@ -5840,6 +5840,13 @@ prepend of the concern runs no `included do`, so brings none of them.
 as a module does not get them. A `prepend` written inside a concern's
 `ClassMethods` is read the same way. Testbeds 1237, 1238.
 
+`singleton_class.include M` and `singleton_class.prepend M` in `included
+do` are the `extend M` and `class << self; prepend M; end` written there,
+and are routed as those are. The prepend is a mixed edge, so it reaches the
+class whose own `include` names the concern; through a concern that
+includes the concern it stops at that concern, as DEC-103's includes do.
+Testbed 1239.
+
 ## DEC-104 — An `on_load` block's parameter and `def`s are the hooked class's
 
 **Decided.** Two leftovers of DEC-098:

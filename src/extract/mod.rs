@@ -1098,6 +1098,16 @@ impl<'a> Extractor<'a> {
         owner
     }
 
+    /// `extend M` inside `included do` extends the includer, as Concern does
+    /// with `ClassMethods`, and after it: M sits ahead of it. So it is a
+    /// prepend to `ClassMethods`, which the tree reads back as an `extend`
+    /// after it (DEC-103).
+    fn extend_the_includer(&mut self, owner: &mut Vec<String>) -> Relation {
+        owner.insert(0, "ClassMethods".to_string());
+        self.declare_class_methods();
+        Relation::Prepend
+    }
+
     /// Declare the concern's `ClassMethods` that `included do` routes into,
     /// once per concern: it may be written nowhere else, and the module has
     /// to exist for the tree to carry what is routed there.
@@ -3179,12 +3189,8 @@ impl<'pr> Extractor<'_> {
             owner = self.mixed_owner(Relation::Include);
             own = None;
         }
-        // `extend M` inside `included do` extends the includer, as Concern
-        // does with `ClassMethods`, and after it: M sits ahead of it.
         if relation == Relation::Extend && self.in_concerns_included_block() {
-            owner.insert(0, "ClassMethods".to_string());
-            relation = Relation::Prepend;
-            self.declare_class_methods();
+            relation = self.extend_the_includer(&mut owner);
         }
         let any = self.push_mixins(owner, relation, args, own);
         if any {
@@ -3474,6 +3480,26 @@ impl<'pr> Extractor<'_> {
             }
             None => call.receiver(),
         };
+        // `singleton_class.include M` in a concern's `included do` is the
+        // `extend M` written there, and `singleton_class.prepend M` the
+        // `class << self; prepend M; end`: each is routed as that is.
+        if singleton.is_some()
+            && receiver.as_ref().is_none_or(|r| r.as_self_node().is_some())
+            && self.includer_how().is_none()
+            && self.in_concerns_included_block()
+            && !self.in_method_body()
+            && let Some(mut owner) = self.mixin_owner()
+        {
+            let relation = match relation {
+                Relation::Extend => self.extend_the_includer(&mut owner),
+                _ => {
+                    owner = self.mixed_owner(Relation::Include);
+                    relation
+                }
+            };
+            self.push_mixins(owner, relation, args, None);
+            return;
+        }
         // Only what runs as its file loads is recorded (DEC-097), or, sent
         // to a hook's `base`, as its module is mixed in (DEC-102).
         let owners: Vec<Vec<String>> = match receiver {
