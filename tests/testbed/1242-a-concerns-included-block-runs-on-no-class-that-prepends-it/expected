@@ -1,0 +1,7 @@
+# A concern's `included` block runs on what includes it, never on a class
+# that prepends it: `q` there is D's, A's, and X's own `Root.q` is not it.
+# A `prepended` block runs on the class that prepends.
+def app.rb:15:5 status=resolved owner=A
+refs A#q confirmed=1 possible=0 excluded=0
+dead app.rb A#q=single-caller Root.q=unreferenced
+refs Root.r confirmed=0 possible=1 excluded=0

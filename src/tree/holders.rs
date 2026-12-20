@@ -159,6 +159,32 @@ impl Tree {
         held
     }
 
+    /// Does something in `class`'s chain mix `module` in by `prepend` (or,
+    /// `false`, by `include`)? Which of a module's hooks ran there: a class
+    /// that only prepends it never ran its `included` block. A concern's
+    /// mixins go in as the class mixed the concern that carries them.
+    pub(crate) fn mixes_in_by(&self, class: &str, module: &str, prepend: bool) -> bool {
+        let kind = match prepend {
+            true => super::MixinKind::Prepend,
+            false => super::MixinKind::Include,
+        };
+        let mut unresolved = super::Ancestry::default();
+        self.ancestors(class).chain.iter().any(|entry| {
+            let direct = !self.is_concern(entry)
+                && self.mixed_in(entry).0.iter().any(|(how, target, _)| {
+                    *how == kind
+                        && self.mixed_module(target, &mut unresolved).as_deref() == Some(module)
+                });
+            direct
+                || (self.kind_of(entry) == Some("class")
+                    && self
+                        .ancestors(entry)
+                        .concerns
+                        .iter()
+                        .any(|(_, how, fqn)| *how == kind && fqn.as_str() == module))
+        })
+    }
+
     /// The classes that mix in this module, directly or through another
     /// module: `holders_of`'s instance side.
     ///

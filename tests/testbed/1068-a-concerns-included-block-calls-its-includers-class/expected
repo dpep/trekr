@@ -1,6 +1,7 @@
 # A concern's `included do` runs on the class that includes it, so a class
 # method an includer has is called there: `--dead` called it unreferenced,
-# clear, and `--refs` excluded the call.
+# clear, and `--refs` excluded the call. Its `prepended` block runs on no
+# class that only includes it.
 def app/models/record.rb:11:5 status=resolved owner=Record via=includer
-refs Record.on_save confirmed=0 possible=2 excluded=0
-dead app Record.on_save=none Record.never=unreferenced
+refs Record.on_save confirmed=0 possible=1 excluded=1
+dead app Record.on_save=single-caller Record.never=unreferenced

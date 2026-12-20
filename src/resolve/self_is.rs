@@ -6,6 +6,13 @@ use super::{Made, made_side};
 use crate::core::{Call, Facts, RecvShape};
 use crate::tree::Tree;
 
+/// The mixin hook whose block a call is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Hook {
+    Included,
+    Prepended,
+}
+
 /// What `self` is where a call on it is written.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum SelfIs {
@@ -18,12 +25,15 @@ pub(crate) enum SelfIs {
     /// when given, and as side `runs`, when given — else each on the side
     /// it holds it. An `included` block runs on an includer's class. And
     /// the module `itself`, when its own singleton holds the method the
-    /// call is in (`extend self`, `module_function`).
+    /// call is in (`extend self`, `module_function`). A hook's block runs
+    /// only on the classes that mix the module in its way: `included` on
+    /// an include, `prepended` on a prepend.
     Holders {
         module: String,
         held: Option<bool>,
         runs: Option<bool>,
         itself: bool,
+        hook: Option<Hook>,
     },
     /// The top of a file: `main`, an Object.
     Main,
@@ -41,10 +51,14 @@ impl SelfIs {
                 held,
                 runs,
                 itself,
+                hook,
             } => tree
                 .holders_of(module)
                 .into_iter()
                 .filter(|(_, side)| held.is_none_or(|held| held == *side))
+                .filter(|(class, _)| {
+                    hook.is_none_or(|hook| tree.mixes_in_by(class, module, hook == Hook::Prepended))
+                })
                 .map(|(class, side)| (class, runs.unwrap_or(side)))
                 .chain(itself.then(|| (module.clone(), true)))
                 .collect(),
@@ -86,10 +100,13 @@ pub(crate) fn self_is(tree: &Tree, facts: &Facts, call: &Call) -> Option<SelfIs>
             held: None,
             runs: None,
             itself: false,
+            hook: None,
         });
     }
-    let hook = singleton && !made && in_hook_block(facts, call);
-    if singleton && !hook && (in_own_singleton_def(facts, call) || !made) {
+    let hook = (singleton && !made)
+        .then(|| in_hook_block(facts, call))
+        .flatten();
+    if singleton && hook.is_none() && (in_own_singleton_def(facts, call) || !made) {
         return Some(SelfIs::Module { fqn });
     }
     // A method of the module runs on whatever holds it, on the side it is
@@ -106,6 +123,7 @@ pub(crate) fn self_is(tree: &Tree, facts: &Facts, call: &Call) -> Option<SelfIs>
         held,
         runs,
         itself,
+        hook,
     })
 }
 
@@ -113,46 +131,47 @@ pub(crate) fn self_is(tree: &Tree, facts: &Facts, call: &Call) -> Option<SelfIs>
 /// `included` or `prepended` hands to the module (DEC-127), or one the
 /// module's `included`/`prepended` hook hands to its parameter's
 /// `class_eval`, `class_exec`, `instance_eval` or `instance_exec`?
-fn in_hook_block(facts: &Facts, call: &Call) -> bool {
+fn in_hook_block(facts: &Facts, call: &Call) -> Option<Hook> {
+    let hook = |name: &str| match name {
+        "prepended" => Hook::Prepended,
+        _ => Hook::Included,
+    };
     let base = hook_parameter(facts, call);
     let mut current = call;
     // Each step goes to an enclosing block, which is earlier in the file.
     for _ in 0..facts.calls.len() {
-        let Some(at) = current.block_owner else {
-            return false;
-        };
-        let Some(owner) = facts
+        let at = current.block_owner?;
+        let owner = facts
             .calls
             .iter()
-            .find(|c| c.pos == at && c.recv != RecvShape::Symbol)
-        else {
-            return false;
-        };
+            .find(|c| c.pos == at && c.recv != RecvShape::Symbol)?;
         if matches!(owner.recv, RecvShape::Implicit | RecvShape::SelfRecv)
             && owner.singleton
             && matches!(owner.name.as_str(), "included" | "prepended")
         {
-            return true;
+            return Some(hook(&owner.name));
         }
         if owner.recv == RecvShape::Local
-            && base.is_some_and(|base| owner.recv_text.as_deref() == Some(base))
+            && let Some((name, base)) = base
+            && owner.recv_text.as_deref() == Some(base)
             && EVALUATORS.contains(&owner.name.as_str())
         {
-            return true;
+            return Some(hook(name));
         }
         current = owner;
     }
-    false
+    None
 }
 
 /// The parameter of the module's `def self.included(base)` or
-/// `def self.prepended(base)` the call is written in: the includer.
-fn hook_parameter<'f>(facts: &'f Facts, call: &Call) -> Option<&'f str> {
+/// `def self.prepended(base)` the call is written in, the includer, with
+/// the hook's name.
+fn hook_parameter<'f>(facts: &'f Facts, call: &Call) -> Option<(&'f str, &'f str)> {
     let def = enclosing_def(facts, call, &call.nesting, true)?;
     matches!(def.name.as_str(), "included" | "prepended")
         .then(|| def.params.first())
         .flatten()
-        .map(|param| param.name.as_str())
+        .map(|param| (def.name.as_str(), param.name.as_str()))
 }
 
 /// The innermost method on `side`, in scope `nesting`, the call is written in.

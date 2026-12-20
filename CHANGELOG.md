@@ -128,6 +128,11 @@
 - **`TREKR_JOBS` is held to twice the logical cores**: a count far past
   them (`TREKR_JOBS=99999`) left `--index` starting threads and never
   finishing, even on a two-file checkout.
+- **A concern's `prepended` block runs only where the concern is
+  prepended**: `--refs` counted a call in it as a possible call from each
+  class that includes the concern, which never runs the block, and a call in
+  its `included` block from a class that only prepends it. Each block's
+  calls now count from the classes that mix the concern in its way.
 - **A file deleted since the index is said to be removed**: a query that
   read the checkout's edits said `a.rb changed since the index — read as
   it is now` of a file that is gone; it now says `a.rb removed since the
