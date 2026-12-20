@@ -423,8 +423,7 @@ mod tests {
                 }
             }
             let mut extends = Vec::new();
-            for (kind, module) in tree.class_mixins(class, as_self) {
-                let ids = tree.own_chain(&module);
+            for (kind, ids) in tree.class_mixins(class, as_self) {
                 let ids = ids.into_iter().map(|id| (id, false)).collect();
                 match kind {
                     super::super::MixinKind::Prepend => {

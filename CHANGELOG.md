@@ -26,7 +26,8 @@
 - **A module a concern's `included` block extends sits ahead of its
   `ClassMethods`**: Concern extends `ClassMethods` first and runs the block
   after, so `extend ActiveModel::Naming` there comes first on the
-  includer's class side. A class method both define answered the
+  includer's class side, unless the class side has it already, where Ruby
+  skips the `extend`. A class method both define answered the
   `ClassMethods` one. The store is rebuilt on the next run.
 - **`super` in a module a class extends lands**: in a concern's
   `class_methods` block, or a module a class `extend`s, `--def` on `super`

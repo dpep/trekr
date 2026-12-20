@@ -1,0 +1,8 @@
+# Ruby skips an `extend` of a module the class side has already, so a
+# module an `included do` extends stays where it first went: behind the
+# `ClassMethods` of a concern included after it, and behind one included
+# into a class that extended it itself. A prepend runs no `included do`.
+def app.rb:55:9 status=resolved owner=Validating::ClassMethods
+def app.rb:56:7 status=resolved owner=Translating::ClassMethods
+def app.rb:57:12 status=resolved owner=Loud::ClassMethods
+dead app.rb Naming#label=override Validating::ClassMethods#label=single-caller Translating::ClassMethods#label=single-caller Loud::ClassMethods#label=single-caller

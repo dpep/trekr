@@ -4150,17 +4150,15 @@ impl Tree {
         let mixins: Vec<_> = self
             .class_mixins(class, as_self)
             .into_iter()
-            .map(|(kind, module)| {
-                let ids = self.own_chain(&module);
-                (kind, ids.into_iter().map(|id| (id, false)).collect())
-            })
+            .map(|(kind, ids)| (kind, ids.into_iter().map(|id| (id, false)).collect()))
             .collect();
         let brings = !(prepends.is_empty() && mixins.is_empty());
         brings.then(|| Box::new(SideLevel { prepends, mixins }))
     }
 
-    /// What goes into the class side of `class`, oldest first: what it is
-    /// extended with, as an include, and each concern's nested `ClassMethods`.
+    /// What goes into the class side of `class`, oldest first, each with the
+    /// chain it brings: what it is extended with, as an include, and each
+    /// concern's nested `ClassMethods`.
     ///
     /// ActiveSupport::Concern extends those into whatever includes the concern
     /// when the include runs, and prepends them to whatever prepends it, ahead
@@ -4169,7 +4167,7 @@ impl Tree {
     /// Rails class methods come to exist. Not into a concern: it defers its
     /// own and its dependencies' to its includer (DEC-105), whose class
     /// `as_self` asks for.
-    fn class_mixins(&self, class: &str, as_self: bool) -> Vec<(MixinKind, String)> {
+    fn class_mixins(&self, class: &str, as_self: bool) -> Vec<(MixinKind, Vec<Fqn>)> {
         let concerns = match self.is_concern(class) {
             false => self.ancestors(class).concerns.clone(),
             true if as_self => {
@@ -4186,18 +4184,47 @@ impl Tree {
         let mut extends = extends.into_iter().peekable();
         let extended = |target| {
             let module = self.extended_module(class, &target)?;
-            Some((MixinKind::Include, module))
+            Some((MixinKind::Include, self.own_chain(&module)))
         };
         let mut mixed = Vec::new();
         for (at, kind, concern) in concerns {
             while let Some((_, target)) = extends.next_if(|(after, _)| *after <= at) {
                 mixed.extend(extended(target));
             }
-            let methods = self.concern_class_methods(concern.as_str());
-            mixed.extend(methods.map(|module| (kind, module)));
+            if let Some(methods) = self.concern_class_methods(concern.as_str()) {
+                self.class_methods_steps(kind, &methods, &mut mixed);
+            }
         }
         mixed.extend(extends.filter_map(|(_, target)| extended(target)));
         mixed
+    }
+
+    /// What Concern's mixing of `methods`, a concern's `ClassMethods`, does to
+    /// the class side: the module, and then, on an include, each module the
+    /// concern's `included do` extends, which the extractor routes to it as a
+    /// prepend (DEC-103). Each is an `extend` of its own, a no-op where the
+    /// side has it already. A prepend of the concern runs no `included do`.
+    fn class_methods_steps(
+        &self,
+        kind: MixinKind,
+        methods: &str,
+        steps: &mut Vec<(MixinKind, Vec<Fqn>)>,
+    ) {
+        let mut chain = self.own_chain(methods);
+        let at = chain.iter().position(|id| id.as_str() == methods);
+        chain.drain(..at.unwrap_or_default());
+        steps.push((kind, chain));
+        if kind == MixinKind::Prepend {
+            return;
+        }
+        let mut unseen = Ancestry::default();
+        for (mixin, target, _) in self.mixed_in(methods).0 {
+            if mixin == MixinKind::Prepend
+                && let Some(module) = self.mixed_module(&target, &mut unseen)
+            {
+                steps.push((MixinKind::Include, self.own_chain(&module)));
+            }
+        }
     }
 
     /// What `extend module` brings: a concern's chain without the concerns it

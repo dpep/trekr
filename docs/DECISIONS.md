@@ -5830,6 +5830,14 @@ on the class side. As an include it sat behind: ActiveRecord::Base's
 `ActiveModel::Naming#inherited` and `Validations::ClassMethods#inherited`
 answered each other's `super`. Testbed 1236.
 
+The prepend is the extractor's record, not the includer's chain: assembling
+the includer's class side, the tree mixes in `ClassMethods` alone and then
+each such module as an `extend` of its own, which Ruby skips where the class
+side has it already — a second concern extending `ActiveModel::Naming`, or a
+class that extended it itself, leaves it behind the first `ClassMethods`. A
+prepend of the concern runs no `included do`, so brings none of them. A
+`prepend` written inside `ClassMethods` is read the same way. Testbed 1237.
+
 ## DEC-104 — An `on_load` block's parameter and `def`s are the hooked class's
 
 **Decided.** Two leftovers of DEC-098:

@@ -43,6 +43,7 @@
 122-a-class-eval-string-is-read-as-code 3977f0a5676a712e
 1231-a-module-function-copy-is-not-a-holders-own 89066ff8e42f3f1e
 1235-super-in-a-module-a-class-side-holds f273038ad8403afc
+1237-a-module-extended-twice-stays-where-it-first-went e04299e421e4bef2
 126-a-call-typed-as-an-ancestor-reaches-an-override d7bfdab23ce13b00
 130-a-string-of-code-is-read-with-the-names-it-is-handed 1fba2bb7631967d1
 136-a-bound-call-reaches-a-module-a-subclass-mixes-in 87c8928bf5aa8d97
