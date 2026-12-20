@@ -16,6 +16,8 @@ struct Freshness {
     /// Read as they are now rather than as indexed: edited, added or deleted
     /// since `--index`.
     refreshed: Vec<String>,
+    /// Those of `refreshed` that are gone.
+    removed: Vec<String>,
     /// Changed, and left at the indexed version: another trekr is writing,
     /// so a new blob's facts could not be recorded.
     busy: Vec<String>,
@@ -51,10 +53,21 @@ impl Freshness {
 
     /// On stderr, so stdout stays the answer.
     fn say(&self) {
-        if !self.refreshed.is_empty() {
+        let (removed, changed): (Vec<&str>, Vec<&str>) = self
+            .refreshed
+            .iter()
+            .map(String::as_str)
+            .partition(|path| self.removed.iter().any(|gone| gone == path));
+        if !changed.is_empty() {
             eprintln!(
                 "trekr: {} changed since the index — read as it is now",
-                self.refreshed.join(", ")
+                changed.join(", ")
+            );
+        }
+        if !removed.is_empty() {
+            eprintln!(
+                "trekr: {} removed since the index — answered without it",
+                removed.join(", ")
             );
         }
         if !self.busy.is_empty() {
@@ -269,6 +282,7 @@ fn changes(
         }
     }
     let (mut refreshed, mut busy, mut overlay) = (Vec::new(), Vec::new(), Vec::new());
+    let mut removed = Vec::new();
     for (path, oid) in changed {
         let oid = match oid {
             Some(oid) if !store.has_blob(&oid).unwrap_or(false) => {
@@ -300,12 +314,16 @@ fn changes(
             }
             known => known,
         };
+        if oid.is_none() {
+            removed.push(path.clone());
+        }
         refreshed.push(path.clone());
         overlay.push((path, oid));
     }
     (lag.is_some() || !refreshed.is_empty() || !busy.is_empty()).then_some(Freshness {
         root: root_str,
         refreshed,
+        removed,
         busy,
         lag,
         overlay: overlay.into_iter().collect(),

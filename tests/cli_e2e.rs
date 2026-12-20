@@ -4387,6 +4387,7 @@ fn a_card_reads_every_file_changed_since_the_index() {
     let (dir, db) = ruby_scratch("card-fresh");
     repo(&dir);
     fs::write(dir.join("trackable.rb"), "module Trackable\nend\n").unwrap();
+    fs::write(dir.join("loner.rb"), "class Loner\nend\n").unwrap();
     commit_all(&dir);
     assert!(trekr(&db, &dir, &["--index"]).status.success());
 
@@ -4399,6 +4400,7 @@ fn a_card_reads_every_file_changed_since_the_index() {
     )
     .unwrap();
     fs::write(dir.join("gizmo.rb"), "class Gizmo\nend\n").unwrap();
+    fs::remove_file(dir.join("loner.rb")).unwrap();
 
     let out = trekr(&db, &dir, &["Widget#helper"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
@@ -4406,12 +4408,17 @@ fn a_card_reads_every_file_changed_since_the_index() {
     assert!(text.contains("trackable.rb:2"), "{text}");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("changed since the index"), "{stderr}");
+    assert!(
+        stderr.contains("trekr: loner.rb removed since the index"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("loner.rb, "), "{stderr}");
 
     let value = json(&trekr(&db, &dir, &["Widget#helper", "--json"]));
     assert_eq!(value["definition"][0]["path"], "trackable.rb", "{value}");
     assert_eq!(
         value["index"]["refreshed_files"],
-        serde_json::json!(["gizmo.rb", "trackable.rb", "widget.rb"]),
+        serde_json::json!(["gizmo.rb", "loner.rb", "trackable.rb", "widget.rb"]),
         "{value}"
     );
     let gizmo = json(&trekr(&db, &dir, &["Gizmo", "--json"]));

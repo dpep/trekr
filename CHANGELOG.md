@@ -128,6 +128,10 @@
 - **`TREKR_JOBS` is held to twice the logical cores**: a count far past
   them (`TREKR_JOBS=99999`) left `--index` starting threads and never
   finishing, even on a two-file checkout.
+- **A file deleted since the index is said to be removed**: a query that
+  read the checkout's edits said `a.rb changed since the index — read as
+  it is now` of a file that is gone; it now says `a.rb removed since the
+  index — answered without it`.
 
 ### Changed
 
