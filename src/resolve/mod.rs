@@ -1991,6 +1991,7 @@ fn super_at(tree: &Tree, call: &Call, path: &str) -> MethodAnswer {
                 site: method.site.clone(),
             })
             .collect();
+        answer.reason = Some(reason.to_string());
         return answer;
     }
     let same_place = |method: &crate::tree::MethodDef| {
@@ -3853,6 +3854,27 @@ mod tests {
 
     fn owner(source: &str, name: &str) -> Option<String> {
         answer(source, name).owner
+    }
+
+    /// A `super` whose landing turns on which of a class side's mixins ran
+    /// offers those landings, and its reason speaks of them, not of every
+    /// definition of the name.
+    #[test]
+    fn an_unordered_supers_reason_describes_the_landings_it_offers() {
+        let others: String = (0..10)
+            .map(|n| format!("class O{n}\n def k; end\nend\n"))
+            .collect();
+        let source = format!(
+            "module N1\n def k; end\nend\n\
+             module N2\n include N1\n def k\n  super\n end\nend\n\
+             class Root\n def self.k; end\nend\n\
+             class X < Root\n extend N2\n class << self\n  prepend N1\n end\nend\n{others}"
+        );
+        let answer = answer(&source, "k");
+        assert_eq!(answer.status, Status::Residue);
+        assert_eq!(answer.candidates.len(), 2);
+        let reason = answer.reason.unwrap_or_default();
+        assert!(!reason.contains("showing"), "{reason}");
     }
 
     /// `self` is decided twice, for a call from stored facts and for a
