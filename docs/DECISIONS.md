@@ -5835,8 +5835,10 @@ the includer's class side, the tree mixes in `ClassMethods` alone and then
 each such module as an `extend` of its own, which Ruby skips where the class
 side has it already — a second concern extending `ActiveModel::Naming`, or a
 class that extended it itself, leaves it behind the first `ClassMethods`. A
-prepend of the concern runs no `included do`, so brings none of them. A
-`prepend` written inside `ClassMethods` is read the same way. Testbed 1237.
+prepend of the concern runs no `included do`, so brings none of them.
+`ClassMethods`' own ancestors leave them out, so a class that includes it
+as a module does not get them. A `prepend` written inside a concern's
+`ClassMethods` is read the same way. Testbeds 1237, 1238.
 
 ## DEC-104 — An `on_load` block's parameter and `def`s are the hooked class's
 

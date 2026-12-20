@@ -2316,7 +2316,14 @@ impl Tree {
 
         // A concern leaves the concerns it includes to whoever includes it.
         let applies = !self.is_concern(fqn);
+        // What a concern's `ClassMethods` has prepended is what its
+        // `included do` extends the includer with (DEC-103): the includer's
+        // class side has it, and the module does not.
+        let routed = self.is_concern_class_methods(fqn);
         for (at, (kind, target, _)) in self.mixed_in(fqn).0.into_iter().enumerate() {
+            if routed && kind == MixinKind::Prepend {
+                continue;
+            }
             let Some(module) = self.mixed_module(&target, out) else {
                 continue;
             };
@@ -4210,10 +4217,7 @@ impl Tree {
         methods: &str,
         steps: &mut Vec<(MixinKind, Vec<Fqn>)>,
     ) {
-        let mut chain = self.own_chain(methods);
-        let at = chain.iter().position(|id| id.as_str() == methods);
-        chain.drain(..at.unwrap_or_default());
-        steps.push((kind, chain));
+        steps.push((kind, self.own_chain(methods)));
         if kind == MixinKind::Prepend {
             return;
         }

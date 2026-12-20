@@ -512,6 +512,7 @@ ruby tests/testbed/1234-a-column-behind-a-concerns-enum-is-no-override/db/schema
 ruby tests/testbed/1235-super-in-a-module-a-class-side-holds/app.rb 412c18ac93f316f5
 ruby tests/testbed/1236-an-included-blocks-extend-sits-ahead-of-class-methods/app.rb ebeb90e22e0374d0
 ruby tests/testbed/1237-a-module-extended-twice-stays-where-it-first-went/app.rb be6e7cece6aa88a2
+ruby tests/testbed/1238-a-concerns-class-methods-holds-no-module-its-included-block-extends/app.rb 08b37109404fbd51
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/active_record.rb bf77279fa4459529
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/app.rb 27d0dd0659bb3d47
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/app.rb 4e5feab21068946b

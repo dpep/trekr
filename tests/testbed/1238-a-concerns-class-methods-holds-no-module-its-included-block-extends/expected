@@ -1,0 +1,6 @@
+# What a concern's `included do` extends goes to the includer's class side,
+# not into its `ClassMethods`: a class including `ClassMethods` itself runs
+# that module's method.
+def app.rb:21:12 status=resolved owner=Tracked::ClassMethods
+ancestors Tracked::ClassMethods Tracked::ClassMethods
+ancestors Report Report,Tracked::ClassMethods,Object
