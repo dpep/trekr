@@ -1,0 +1,4 @@
+# `singleton_class.include M` in a concern's `included do` is an `extend M`
+# of the includer, and `singleton_class.prepend M` a prepend to its class
+# side: a `super` from a `ClassMethods` method below reaches M.
+def app.rb:53:3 status=resolved owner=Cached::ClassMethods

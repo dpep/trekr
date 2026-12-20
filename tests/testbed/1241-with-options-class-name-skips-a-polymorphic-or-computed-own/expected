@@ -1,0 +1,4 @@
+# A `with_options` block's `class_name:` is merged under a macro's own, so
+# it reaches neither an association that writes its own, computed or not,
+# nor a polymorphic one, whose class is the record's.
+def app.rb:11:12 status=resolved owner=Status
