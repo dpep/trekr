@@ -2765,8 +2765,16 @@ fn usage_tells_modes_and_knobs_apart_and_records_the_version() {
         !flags("index").iter().any(|f| f.contains("jobs")),
         "{rows:?}"
     );
-    // A test binary runs from cargo's target/, so it counts as a dev build.
-    let version = format!("{}+dev", env!("CARGO_PKG_VERSION"));
+    // A binary run from a `target` directory counts as a dev build; a
+    // `CARGO_TARGET_DIR` elsewhere is not one.
+    let dev = Path::new(env!("CARGO_BIN_EXE_trekr"))
+        .components()
+        .any(|c| c.as_os_str() == "target");
+    let version = format!(
+        "{}{}",
+        env!("CARGO_PKG_VERSION"),
+        if dev { "+dev" } else { "" }
+    );
     assert!(
         rows.iter().all(|r| r["version"] == version.as_str()),
         "{rows:?}"
