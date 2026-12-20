@@ -16,7 +16,7 @@ use super::{Entry, MixinKind, Nesting, Site, Target, Written};
 use std::collections::HashMap;
 
 /// Bumped whenever the layout below changes shape.
-pub(super) const FORMAT: u32 = 5;
+pub(super) const FORMAT: u32 = 6;
 const KIND: frame::Kind = frame::Kind {
     magic: b"trekrtre",
     format: FORMAT,
@@ -46,8 +46,11 @@ const MIXIN_WORDS: usize = 2;
 /// A mixin kind's bit for one an `.rbi` wrote.
 const RBI: u32 = 2;
 /// A singleton mixin: kind (0 extend, 1 singleton prepend, 2 includer
-/// extend), target, and for an extend how many mixins were written before it.
+/// extend; plus `RBI_EXTEND` for an extend an `.rbi` wrote), target, and for
+/// an extend how many mixins were written before it.
 const EXTEND_WORDS: usize = 3;
+/// An extend kind's bit for one an `.rbi` wrote.
+const RBI_EXTEND: u32 = 4;
 /// A target: name, nesting list.
 const TARGET_WORDS: usize = 2;
 
@@ -215,25 +218,31 @@ impl<'a> NameRef<'a> {
             .collect()
     }
 
-    /// `extend`s, each with how many mixins were written before it, or
-    /// with `prepended` the singleton class's prepends.
-    pub(super) fn extends(self, prepended: bool) -> Vec<(u32, Written<'a>)> {
+    /// `extend`s, each with how many mixins were written before it and
+    /// whether an `.rbi` wrote it, or with `prepended` the singleton class's
+    /// prepends.
+    pub(super) fn extends(self, prepended: bool) -> Vec<(u32, Written<'a>, bool)> {
         self.singleton_mixins(u32::from(prepended))
     }
 
     pub(super) fn includer_extends(self) -> Vec<Written<'a>> {
         let all = self.singleton_mixins(2).into_iter();
-        all.map(|(_, target)| target).collect()
+        all.map(|(_, target, _)| target).collect()
     }
 
     /// The singleton mixins of one `kind` (`EXTEND_WORDS`).
-    fn singleton_mixins(self, kind: u32) -> Vec<(u32, Written<'a>)> {
+    fn singleton_mixins(self, kind: u32) -> Vec<(u32, Written<'a>, bool)> {
         let s = self.snap;
         self.range(6)
-            .filter(|i| s.word(EXTENDS, i * EXTEND_WORDS) == kind)
+            .filter(|i| s.word(EXTENDS, i * EXTEND_WORDS) & !RBI_EXTEND == kind)
             .map(|i| {
                 let at = i * EXTEND_WORDS;
-                (s.word(EXTENDS, at + 2), s.target(s.word(EXTENDS, at + 1)))
+                let rbi = s.word(EXTENDS, at) & RBI_EXTEND != 0;
+                (
+                    s.word(EXTENDS, at + 2),
+                    s.target(s.word(EXTENDS, at + 1)),
+                    rbi,
+                )
             })
             .collect()
     }
@@ -274,7 +283,10 @@ pub(super) fn encode(names: &HashMap<String, Entry>, key: &Key) -> anyhow::Resul
             w.mixins.extend([kind, target]);
         }
         let extends = w.extends.len() / EXTEND_WORDS;
-        let singleton = entry.extends.iter().map(|(after, t)| (0, t, *after));
+        let singleton = entry.extends.iter().map(|(after, t, rbi)| {
+            let kind = if *rbi { RBI_EXTEND } else { 0 };
+            (kind, t, *after)
+        });
         let prepended = entry.singleton_prepends.iter().map(|t| (1, t, 0));
         let includer = entry.includer_extends.iter().map(|t| (2, t, 0));
         for (kind, target, after) in singleton.chain(prepended).chain(includer) {
@@ -395,6 +407,7 @@ mod tests {
                 "module Outer\n  class W < Aliased\n    include M\n    prepend P\n    extend M\n    singleton_class.prepend(P)\n  end\nend\n",
             ),
             ("c.rb", "class Outer::W\nend\nclass Émigré\nend\n"),
+            ("d.rbi", "class Émigré\n  extend M\nend\n"),
         ];
         let (mut decls, mut edges) = super::super::test_core_rows();
         for (path, source) in sources {
@@ -461,20 +474,20 @@ mod tests {
             let extends: Vec<_> = got
                 .extends(false)
                 .into_iter()
-                .map(|(after, t)| (after, read(t)))
+                .map(|(after, t, rbi)| (after, read(t), rbi))
                 .collect();
             assert_eq!(
                 extends,
                 entry
                     .extends
                     .iter()
-                    .map(|(after, t)| (*after, written(t)))
+                    .map(|(after, t, rbi)| (*after, written(t), *rbi))
                     .collect::<Vec<_>>()
             );
             let prepends: Vec<_> = got
                 .extends(true)
                 .into_iter()
-                .map(|(_, t)| read(t))
+                .map(|(_, t, _)| read(t))
                 .collect();
             assert_eq!(
                 prepends,
@@ -499,6 +512,9 @@ mod tests {
         assert_eq!(fixture.sites().len(), 2, "a reopen is one name, two sites");
         assert!(fixture.superclass().is_some() && fixture.mixins().len() == 2);
         assert_eq!(fixture.extends(true).len(), 1, "a singleton prepend");
+        assert!(!fixture.extends(false)[0].2);
+        let described = snap.find("Émigré").unwrap().extends(false);
+        assert!(described[0].2, "an extend an `.rbi` wrote");
     }
 
     /// Racing builders must write one file: the bytes cannot depend on the

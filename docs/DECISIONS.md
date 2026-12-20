@@ -5861,7 +5861,9 @@ from its extends, so which ran first is not recorded. Ruby keeps the
 extended copy too when the extend ran first. A `super` that copy could
 answer is residue, naming both landings, rather than the one past it; one
 that lands before the copy would sit is unchanged. Storing each singleton
-prepend's position would settle it (PLAN's backlog). Testbed 1248.
+prepend's position would settle it (PLAN's backlog). Testbed 1248. An
+`extend` only an `.rbi` writes is no extend here: Tapioca writes a
+singleton prepend as one. Testbed 1251.
 
 **Checked** by `fuzz_mixins.py`, whose `included` blocks now also `extend`
 an earlier module, seeds 1 and 2 × 200: 62 and 70 wrong at 15ec36ae, 64

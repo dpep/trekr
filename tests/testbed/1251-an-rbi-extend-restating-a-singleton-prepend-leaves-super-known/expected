@@ -1,0 +1,5 @@
+# Tapioca writes a singleton prepend as an `extend` in the class's `.rbi`.
+# Read as an extend too, Quiet looked both prepended and extended, which
+# made its `super` residue; Ruby holds Quiet once, ahead, and `super`
+# reaches Base.
+def app.rb:3:5 status=resolved owner=Base

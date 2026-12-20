@@ -155,8 +155,8 @@ struct Entry {
     /// different field rather than another mixin kind. In source order, each
     /// with how many of `mixins` were written before it: a concern's
     /// `ClassMethods` is extended when its include runs, and of the two the
-    /// later comes first on the class side.
-    extends: Vec<(u32, Target)>,
+    /// later comes first on the class side. And whether an `.rbi` wrote it.
+    extends: Vec<(u32, Target, bool)>,
     /// `singleton_class.prepend(M)` — M's instance methods come before this
     /// scope's own singleton methods (DEC-101).
     singleton_prepends: Vec<Target>,
@@ -316,13 +316,14 @@ impl<'a> EntryRef<'a> {
         }
     }
 
-    /// Each `extend`, with how many mixins were written before it.
-    fn extends(self) -> Vec<(u32, Written<'a>)> {
+    /// Each `extend`, with how many mixins were written before it, and
+    /// whether an `.rbi` wrote it.
+    fn extends(self) -> Vec<(u32, Written<'a>, bool)> {
         match self {
             EntryRef::Building(e) => e
                 .extends
                 .iter()
-                .map(|(after, t)| (*after, t.written()))
+                .map(|(after, t, rbi)| (*after, t.written(), *rbi))
                 .collect(),
             EntryRef::Frozen(n) => n.extends(false),
         }
@@ -331,7 +332,7 @@ impl<'a> EntryRef<'a> {
     fn singleton_prepends(self) -> Vec<Written<'a>> {
         match self {
             EntryRef::Building(e) => e.singleton_prepends.iter().map(Target::written).collect(),
-            EntryRef::Frozen(n) => n.extends(true).into_iter().map(|(_, t)| t).collect(),
+            EntryRef::Frozen(n) => n.extends(true).into_iter().map(|(_, t, _)| t).collect(),
         }
     }
 
@@ -819,8 +820,11 @@ impl Serialize for Fqn {
 
 /// A class's includes and prepends, in source order, each with whether an
 /// `.rbi` wrote it, and each `extend` with how many of those were written
-/// before it.
-type MixedIn<'a> = (Vec<(MixinKind, Written<'a>, bool)>, Vec<(u32, Written<'a>)>);
+/// before it, and the same.
+type MixedIn<'a> = (
+    Vec<(MixinKind, Written<'a>, bool)>,
+    Vec<(u32, Written<'a>, bool)>,
+);
 
 /// A linearized ancestor chain, and how much of it we could actually build.
 #[derive(Debug, Default)]
@@ -1821,9 +1825,11 @@ impl Tree {
                         target: target.clone(),
                         rbi,
                     }),
-                    "extend" => entry
-                        .extends
-                        .push((entry.mixins.len() as u32, target.clone())),
+                    "extend" => {
+                        entry
+                            .extends
+                            .push((entry.mixins.len() as u32, target.clone(), rbi))
+                    }
                     "singleton_prepend" => entry.singleton_prepends.push(target.clone()),
                     "includer_extend" => entry.includer_extends.push(target.clone()),
                     _ => continue,
@@ -1902,7 +1908,7 @@ impl Tree {
                         entry
                             .extends
                             .iter()
-                            .map(|(_, t)| ("extend", None, t.clone())),
+                            .map(|(_, t, _)| ("extend", None, t.clone())),
                     )
                     .collect::<Vec<_>>();
                 let next = written.into_iter().find_map(|(how, at, target)| {
@@ -1963,7 +1969,7 @@ impl Tree {
                     Some(at) => entry
                         .extends
                         .iter()
-                        .position(|(written, _)| *written as usize > at)
+                        .position(|(written, _, _)| *written as usize > at)
                         .unwrap_or(entry.extends.len()),
                     None => entry.extends.len(),
                 };
@@ -1974,7 +1980,7 @@ impl Tree {
                         "prepend" => MixinKind::Prepend,
                         "extend" => {
                             let written = after.unwrap_or(entry.mixins.len()) as u32;
-                            entry.extends.insert(extend_at, (written, target));
+                            entry.extends.insert(extend_at, (written, target, false));
                             extend_at += 1;
                             continue;
                         }
@@ -1993,7 +1999,7 @@ impl Tree {
                         Some(at) => {
                             entry.mixins.insert(at, mixin);
                             after = Some(at + 1);
-                            for (written, _) in &mut entry.extends[extend_at..] {
+                            for (written, _, _) in &mut entry.extends[extend_at..] {
                                 *written += 1;
                             }
                         }
@@ -4308,6 +4314,12 @@ impl Tree {
     /// own and its dependencies' to its includer (DEC-105), whose class
     /// `as_self` asks for.
     fn class_mixins(&self, class: &str, as_self: bool) -> Vec<(MixinKind, Vec<Fqn>)> {
+        self.class_steps(class, as_self, true)
+    }
+
+    /// [`Tree::class_mixins`], with an `extend` only an `.rbi` writes left
+    /// out unless `rbi`.
+    fn class_steps(&self, class: &str, as_self: bool, rbi: bool) -> Vec<(MixinKind, Vec<Fqn>)> {
         let concerns = match self.is_concern(class) {
             false => self.ancestors(class).concerns.clone(),
             true if as_self => {
@@ -4319,7 +4331,13 @@ impl Tree {
             }
             true => Vec::new(),
         };
-        let mut extends = self.mixed_in(class).1;
+        let mut extends: Vec<(u32, Written)> = self
+            .mixed_in(class)
+            .1
+            .into_iter()
+            .filter(|(_, _, by_rbi)| rbi || !by_rbi)
+            .map(|(after, target, _)| (after, target))
+            .collect();
         extends.sort_by_key(|(after, _)| *after);
         let mut extends = extends.into_iter().peekable();
         let extended = |target| {
@@ -4405,7 +4423,7 @@ impl Tree {
                     mixins.push((MixinKind::Prepend, target.written(), false))
                 }
                 crate::core::Relation::Extend => {
-                    extends.push((mixins.len() as u32, target.written()))
+                    extends.push((mixins.len() as u32, target.written(), false))
                 }
                 _ => {}
             }
@@ -4437,7 +4455,7 @@ impl Tree {
         };
         self.names.get(module_name).is_some_and(|entry| {
             entry.kind() == "module"
-                && entry.extends().iter().any(|(_, target)| {
+                && entry.extends().iter().any(|(_, target, _)| {
                     let Some(fqn) = self.resolve_written(*target) else {
                         return written(target.name);
                     };
@@ -4922,7 +4940,9 @@ impl Tree {
     /// module ahead of it that `past` does not include, whose `name` is then
     /// the other landing. Ruby keeps the extended copy when the extend ran
     /// before the prepend, which the class side does not record: its
-    /// singleton prepends are kept apart from its extends.
+    /// singleton prepends are kept apart from its extends. An `extend` only
+    /// an `.rbi` writes is no extend here: Tapioca writes a singleton
+    /// prepend as one.
     pub(crate) fn hoisted_on_class_side(
         &self,
         fqn: &str,
@@ -4942,10 +4962,10 @@ impl Tree {
             let mut prepended: HashSet<Fqn> =
                 level.prepends.iter().flat_map(|ids| modules(ids)).collect();
             let mut extended: HashSet<Fqn> = HashSet::new();
-            for (kind, ids) in &level.mixins {
+            for (kind, ids) in self.class_steps(&class, false, false) {
                 match kind {
-                    MixinKind::Prepend => prepended.extend(modules(ids)),
-                    MixinKind::Include => extended.extend(modules(ids)),
+                    MixinKind::Prepend => prepended.extend(ids),
+                    MixinKind::Include => extended.extend(ids),
                 }
             }
             both.extend(prepended.intersection(&extended).cloned());
