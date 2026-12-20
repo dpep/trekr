@@ -522,6 +522,7 @@ ruby tests/testbed/1240-an-alias-copies-the-method-there-as-it-runs/lib.rb 43e7c
 ruby tests/testbed/1240-an-alias-copies-the-method-there-as-it-runs/patch.rb f307f2f313086d99
 ruby tests/testbed/1241-with-options-class-name-skips-a-polymorphic-or-computed-own/app.rb 863bffe3a756863b
 ruby tests/testbed/1242-a-concerns-included-block-runs-on-no-class-that-prepends-it/app.rb 16ee9ebb87b1dde8
+ruby tests/testbed/1243-an-alias-looks-up-its-old-name-through-the-prepends/app.rb 3ad8d8a325127e5f
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/app.rb 4e5feab21068946b
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/db/schema.rb 605660cd74dede06
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/stubs.rb 58a7bd9cbd080618

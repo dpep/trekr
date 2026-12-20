@@ -1,0 +1,5 @@
+# An alias looks its old name up from the class itself, so a module the
+# class prepends answers it first, ahead of a `def` the class wrote above.
+def app.rb:15:22 status=resolved owner=Pre
+def app.rb:22:22 status=resolved owner=Pre
+def app.rb:29:12 status=resolved owner=C
