@@ -1,0 +1,5 @@
+# Concern includes the concerns a concern includes into the base, and each
+# one's `included do` runs there: A's `singleton_class.prepend N1` is X's,
+# through B. Y already has A from X, so D's include of it prepends nothing.
+def app.rb:40:3 status=resolved owner=N1
+def app.rb:41:3 status=resolved owner=N2

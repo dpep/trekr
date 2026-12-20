@@ -5845,11 +5845,13 @@ and stays in its chain wherever it goes. Testbeds 1237, 1238, 1244.
 `singleton_class.include M` and `singleton_class.prepend M` in `included
 do` are the `extend M` and `class << self; prepend M; end` written there,
 and are routed as those are. The prepend is a mixed edge, so it reaches the
-class whose own `include` names the concern; through a concern that
-includes the concern it stops at that concern, as DEC-103's includes do.
-Testbed 1239. A class whose superclass has the concern already gets none of
-the block's edges: Concern's `append_features` asks `base < self` and runs
-nothing then. Testbed 1246.
+class whose own `include` names the concern, and the class including a
+concern that includes it, since Concern includes a concern's concerns into
+the base and each one's block runs there; the outer concern's chain has no
+class side to carry it, as it carries DEC-103's includes. Testbeds 1239,
+1247. A class whose superclass has the concern already, itself or through a
+concern that includes it, gets none of the block's edges: Concern's
+`append_features` asks `base < self` and runs nothing then. Testbed 1246.
 
 **Checked** by `fuzz_mixins.py`, whose `included` blocks now also `extend`
 an earlier module, seeds 1 and 2 × 200: 62 and 70 wrong at 15ec36ae, 64

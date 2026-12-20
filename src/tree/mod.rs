@@ -1878,6 +1878,11 @@ impl Tree {
         }
         let mut scopes: Vec<String> = self.names.building().keys().cloned().collect();
         scopes.sort();
+        let carried = mixed
+            .values()
+            .flatten()
+            .any(|e| e.how == "include" && e.relation == "singleton_prepend");
+        let carried = |how: &str| carried && how == "include";
         for scope in scopes {
             let mut applied: HashSet<(String, String)> = HashSet::new();
             loop {
@@ -1904,7 +1909,11 @@ impl Tree {
                     let module = self
                         .resolve_lexical(&target.name, &target.nesting)
                         .map(|fqn| self.namespace_of(&fqn))?;
-                    let hooked = mixed.get(&module)?.iter().any(|e| e.how == how);
+                    let hooked = mixed
+                        .get(&module)
+                        .is_some_and(|edges| edges.iter().any(|e| e.how == how))
+                        || (carried(how)
+                            && !self.prepended_by_dependencies(mixed, &module).is_empty());
                     (hooked && !applied.contains(&(how.to_string(), module.clone())))
                         .then_some((how, at, module))
                 });
@@ -1917,7 +1926,26 @@ impl Tree {
                     applied.insert((how.to_string(), module));
                     continue;
                 }
-                let edges = self.hook_edges(mixed, how, module, &mut applied);
+                let mut edges = Vec::new();
+                // Concern includes the concerns this one includes into the
+                // base first, and each one's `included do` runs there: what
+                // it prepends to the class side is the base's. The rest
+                // reaches the base through the concern's chain (DEC-103).
+                if carried(how) {
+                    for (dependency, prepends) in self.prepended_by_dependencies(mixed, &module) {
+                        if !self.inherited(&scope, &dependency)
+                            && applied.insert((how.to_string(), dependency))
+                        {
+                            edges.extend(prepends);
+                        }
+                    }
+                }
+                match mixed.contains_key(&module) {
+                    true => edges.extend(self.hook_edges(mixed, how, module, &mut applied)),
+                    false => {
+                        applied.insert((how.to_string(), module));
+                    }
+                }
                 let entry = self
                     .names
                     .building()
@@ -1971,7 +1999,57 @@ impl Tree {
         }
     }
 
-    /// Does a superclass of `class` write a mixin of `module`?
+    /// What the `included do` of each concern `module` includes prepends to
+    /// the class side, by concern, in the order Concern includes them into a
+    /// base: each after the concerns it includes.
+    fn prepended_by_dependencies(
+        &self,
+        mixed: &HashMap<String, Vec<MixedEdge>>,
+        module: &str,
+    ) -> Vec<(String, Vec<MixedEdge>)> {
+        if !self.is_concern(module) {
+            return Vec::new();
+        }
+        let mut found = Vec::new();
+        self.collect_dependencies(module, &mut HashSet::from([module.to_string()]), &mut found);
+        found
+            .into_iter()
+            .filter_map(|dependency| {
+                let prepends: Vec<MixedEdge> = mixed
+                    .get(&dependency)?
+                    .iter()
+                    .filter(|e| e.how == "include" && e.relation == "singleton_prepend")
+                    .cloned()
+                    .collect();
+                (!prepends.is_empty()).then_some((dependency, prepends))
+            })
+            .collect()
+    }
+
+    fn collect_dependencies(
+        &self,
+        concern: &str,
+        met: &mut HashSet<String>,
+        found: &mut Vec<String>,
+    ) {
+        let mixins = self.names.get(concern).map(EntryRef::mixins);
+        for (kind, target, _) in mixins.unwrap_or_default() {
+            let Some(module) = self
+                .resolve_written(target)
+                .map(|fqn| self.namespace_of(&fqn))
+            else {
+                continue;
+            };
+            if kind == MixinKind::Include && self.is_concern(&module) && met.insert(module.clone())
+            {
+                self.collect_dependencies(&module, met, found);
+                found.push(module);
+            }
+        }
+    }
+
+    /// Does a superclass of `class` write a mixin of `module`, or of a
+    /// concern that includes it?
     fn inherited(&self, class: &str, module: &str) -> bool {
         let mut seen = HashSet::from([class.to_string()]);
         let mut at = class.to_string();
@@ -1990,8 +2068,18 @@ impl Tree {
                 .unwrap_or_default()
                 .into_iter()
                 .any(|(_, target, _)| {
-                    self.resolve_written(target)
-                        .is_some_and(|fqn| self.namespace_of(&fqn) == module)
+                    let Some(mixed) = self
+                        .resolve_written(target)
+                        .map(|fqn| self.namespace_of(&fqn))
+                    else {
+                        return false;
+                    };
+                    let mut carried = Vec::new();
+                    if mixed != module && self.is_concern(&mixed) {
+                        let mut met = HashSet::from([mixed.clone()]);
+                        self.collect_dependencies(&mixed, &mut met, &mut carried);
+                    }
+                    mixed == module || carried.iter().any(|dependency| dependency == module)
                 });
             if mixes {
                 return true;
