@@ -18,7 +18,7 @@
 ///
 /// The one exception is a table in [`OPTIONAL`]: nothing reads it to answer, so
 /// a store without it is still this version's (DEC-300).
-pub(crate) const VERSION: i64 = 97;
+pub(crate) const VERSION: i64 = 98;
 
 /// The current schema, applied whole to a fresh database. Migrations below
 /// bring an older one up to it; this block is never replayed through them.
@@ -77,7 +77,7 @@ CREATE TABLE def (
 CREATE TABLE ancestry (
   blob_id  INTEGER NOT NULL REFERENCES blob(id) ON DELETE CASCADE,
   owner    TEXT    NOT NULL,
-  relation TEXT    NOT NULL,              -- superclass | include | prepend | extend | singleton_prepend | load_hooks | dynamic | macro
+  relation TEXT    NOT NULL,              -- superclass | include | prepend | extend | singleton_prepend | includer_extend | load_hooks | dynamic | macro
   target   TEXT    NOT NULL,              -- constant as written, or 'self'; for dynamic, maker[|side|shape]
   line     INTEGER NOT NULL,
   col      INTEGER NOT NULL

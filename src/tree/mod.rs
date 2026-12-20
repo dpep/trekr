@@ -160,6 +160,10 @@ struct Entry {
     /// `singleton_class.prepend(M)` — M's instance methods come before this
     /// scope's own singleton methods (DEC-101).
     singleton_prepends: Vec<Target>,
+    /// On a concern's `ClassMethods`: each module its `included do` extends
+    /// the includer with, which goes onto the includer's class side after
+    /// `ClassMethods` (DEC-103), and is no ancestor of the module.
+    includer_extends: Vec<Target>,
     /// `Bar = Foo` — the right-hand side as written. `Bar` is a constant in its
     /// own right and keeps its own site; but anywhere a *namespace* is needed
     /// the alias is followed through.
@@ -328,6 +332,13 @@ impl<'a> EntryRef<'a> {
         match self {
             EntryRef::Building(e) => e.singleton_prepends.iter().map(Target::written).collect(),
             EntryRef::Frozen(n) => n.extends(true).into_iter().map(|(_, t)| t).collect(),
+        }
+    }
+
+    fn includer_extends(self) -> Vec<Written<'a>> {
+        match self {
+            EntryRef::Building(e) => e.includer_extends.iter().map(Target::written).collect(),
+            EntryRef::Frozen(n) => n.includer_extends(),
         }
     }
 
@@ -1814,6 +1825,7 @@ impl Tree {
                         .extends
                         .push((entry.mixins.len() as u32, target.clone())),
                     "singleton_prepend" => entry.singleton_prepends.push(target.clone()),
+                    "includer_extend" => entry.includer_extends.push(target.clone()),
                     _ => continue,
                 };
             }
@@ -2316,14 +2328,7 @@ impl Tree {
 
         // A concern leaves the concerns it includes to whoever includes it.
         let applies = !self.is_concern(fqn);
-        // What a concern's `ClassMethods` has prepended is what its
-        // `included do` extends the includer with (DEC-103): the includer's
-        // class side has it, and the module does not.
-        let routed = self.is_concern_class_methods(fqn);
         for (at, (kind, target, _)) in self.mixed_in(fqn).0.into_iter().enumerate() {
-            if routed && kind == MixinKind::Prepend {
-                continue;
-            }
             let Some(module) = self.mixed_module(&target, out) else {
                 continue;
             };
@@ -4208,9 +4213,9 @@ impl Tree {
 
     /// What Concern's mixing of `methods`, a concern's `ClassMethods`, does to
     /// the class side: the module, and then, on an include, each module the
-    /// concern's `included do` extends, which the extractor routes to it as a
-    /// prepend (DEC-103). Each is an `extend` of its own, a no-op where the
-    /// side has it already. A prepend of the concern runs no `included do`.
+    /// concern's `included do` extends, which the extractor records on it
+    /// (DEC-103). Each is an `extend` of its own, a no-op where the side has
+    /// it already. A prepend of the concern runs no `included do`.
     fn class_methods_steps(
         &self,
         kind: MixinKind,
@@ -4222,10 +4227,9 @@ impl Tree {
             return;
         }
         let mut unseen = Ancestry::default();
-        for (mixin, target, _) in self.mixed_in(methods).0 {
-            if mixin == MixinKind::Prepend
-                && let Some(module) = self.mixed_module(&target, &mut unseen)
-            {
+        let extends = self.names.get(methods).map(EntryRef::includer_extends);
+        for target in extends.unwrap_or_default() {
+            if let Some(module) = self.mixed_module(&target, &mut unseen) {
                 steps.push((MixinKind::Include, self.own_chain(&module)));
             }
         }

@@ -271,7 +271,9 @@ Two things the blob layer cannot know, resolved here:
   whose own mixins name the module that way — an include right after the
   module, as Ruby inserts it — repeating for what they add until nothing new
   applies. A concern's `included do` sends its `include` and `prepend` the
-  same way (DEC-103). Tapioca writes those includes as the concern's own,
+  same way (DEC-103); its `extend` is an `includer_extend` edge on the
+  concern's `ClassMethods`, which the tree puts on each includer's class
+  side after that module, and in no ancestor chain. Tapioca writes those includes as the concern's own,
   so an `.rbi`'s include of a source concern in a source concern is no
   mixin of it (DEC-937).
 - **An `on_load` hook's mixins** (DEC-098). `ActiveSupport.run_load_hooks(

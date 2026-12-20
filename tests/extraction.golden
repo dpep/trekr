@@ -1,6 +1,6 @@
 # Each testbed input's stored facts, hashed, at the store version below.
 # Regenerate: UPDATE_GOLDEN=1 cargo test --lib extraction_matches_its_golden
-version 97
+version 98
 erb tests/testbed/1058-a-route-helper-goes-to-its-route/app/views/posts/show.html.erb 5e6f51e250165b3e
 erb tests/testbed/1067-render-of-a-symbol-names-a-template/app/views/posts/edit.html.erb cc463c8566791699
 erb tests/testbed/1099-an-isolated-engine-with-no-named-route/engines/blog/app/views/blog/posts/index.html.erb a85a49f93cb38dc2
@@ -193,7 +193,7 @@ ruby tests/testbed/062-a-let-is-typed-by-what-its-block-returns/spec/widget_spec
 ruby tests/testbed/070-a-mixin-sent-to-a-class-is-its-ancestor/app.rb be77bd3dd743d782
 ruby tests/testbed/071-an-on-load-block-mixes-into-the-class-that-runs-the-hook/app.rb 2e0a367da216461b
 ruby tests/testbed/071-an-on-load-block-mixes-into-the-class-that-runs-the-hook/engine/base.rb 1ffd6414d8b061fb
-ruby tests/testbed/072-a-concerns-included-block-runs-on-the-includer/app.rb c46ace8938efb345
+ruby tests/testbed/072-a-concerns-included-block-runs-on-the-includer/app.rb b42b02671bcf5cdf
 ruby tests/testbed/080-an-enum-defines-what-rails-generates/app.rb 4a185c50279d1116
 ruby tests/testbed/080-an-enum-defines-what-rails-generates/db/schema.rb bbfc7a0a7a43f2ec
 ruby tests/testbed/081-rails-macros-declare-their-methods/app.rb c29b311df5993611
@@ -510,10 +510,10 @@ ruby tests/testbed/1234-a-column-behind-a-concerns-enum-is-no-override/app/model
 ruby tests/testbed/1234-a-column-behind-a-concerns-enum-is-no-override/app/models/post/visibility.rb 358fa00892cd870d
 ruby tests/testbed/1234-a-column-behind-a-concerns-enum-is-no-override/db/schema.rb 68748e39496824bb
 ruby tests/testbed/1235-super-in-a-module-a-class-side-holds/app.rb 412c18ac93f316f5
-ruby tests/testbed/1236-an-included-blocks-extend-sits-ahead-of-class-methods/app.rb ebeb90e22e0374d0
-ruby tests/testbed/1237-a-module-extended-twice-stays-where-it-first-went/app.rb be6e7cece6aa88a2
-ruby tests/testbed/1238-a-concerns-class-methods-holds-no-module-its-included-block-extends/app.rb 08b37109404fbd51
-ruby tests/testbed/1239-a-singleton-class-mixin-in-an-included-block-is-the-includers/app.rb e2c7a46dc2e014f1
+ruby tests/testbed/1236-an-included-blocks-extend-sits-ahead-of-class-methods/app.rb a6742f112a99b04a
+ruby tests/testbed/1237-a-module-extended-twice-stays-where-it-first-went/app.rb fc94e2edc0824e10
+ruby tests/testbed/1238-a-concerns-class-methods-holds-no-module-its-included-block-extends/app.rb ce8d59fcca7b89c6
+ruby tests/testbed/1239-a-singleton-class-mixin-in-an-included-block-is-the-includers/app.rb 0491a865649ab28f
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/active_record.rb bf77279fa4459529
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/app.rb 27d0dd0659bb3d47
 ruby tests/testbed/1240-an-alias-copies-the-method-there-as-it-runs/app.rb 457e1ffd5bd0cb0d
@@ -521,7 +521,7 @@ ruby tests/testbed/1240-an-alias-copies-the-method-there-as-it-runs/extra.rb 518
 ruby tests/testbed/1240-an-alias-copies-the-method-there-as-it-runs/lib.rb 43e7cb29ff8680ca
 ruby tests/testbed/1240-an-alias-copies-the-method-there-as-it-runs/patch.rb f307f2f313086d99
 ruby tests/testbed/1241-with-options-class-name-skips-a-polymorphic-or-computed-own/app.rb 863bffe3a756863b
-ruby tests/testbed/1242-a-concerns-included-block-runs-on-no-class-that-prepends-it/app.rb 16ee9ebb87b1dde8
+ruby tests/testbed/1242-a-concerns-included-block-runs-on-no-class-that-prepends-it/app.rb 7a841a494e56263a
 ruby tests/testbed/1243-an-alias-looks-up-its-old-name-through-the-prepends/app.rb 3ad8d8a325127e5f
 ruby tests/testbed/1244-a-prepend-written-in-class-methods-stays-on-it/app.rb 85352a672520ff01
 ruby tests/testbed/1245-a-computed-class-name-in-with-options-types-no-association/app/models/application_record.rb 4d8b35fb990b64a4

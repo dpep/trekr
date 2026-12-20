@@ -1099,13 +1099,13 @@ impl<'a> Extractor<'a> {
     }
 
     /// `extend M` inside `included do` extends the includer, as Concern does
-    /// with `ClassMethods`, and after it: M sits ahead of it. So it is a
-    /// prepend to `ClassMethods`, which the tree reads back as an `extend`
-    /// after it (DEC-103).
+    /// with `ClassMethods`, and after it: M sits ahead of it. It is recorded
+    /// on `ClassMethods` apart from what that module mixes in itself, and the
+    /// tree reads it back as an `extend` after it (DEC-103).
     fn extend_the_includer(&mut self, owner: &mut Vec<String>) -> Relation {
         owner.insert(0, "ClassMethods".to_string());
         self.declare_class_methods();
-        Relation::Prepend
+        Relation::IncluderExtend
     }
 
     /// Declare the concern's `ClassMethods` that `included do` routes into,

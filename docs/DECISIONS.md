@@ -5830,15 +5830,17 @@ on the class side. As an include it sat behind: ActiveRecord::Base's
 `ActiveModel::Naming#inherited` and `Validations::ClassMethods#inherited`
 answered each other's `super`. Testbed 1236.
 
-The prepend is the extractor's record, not the includer's chain: assembling
-the includer's class side, the tree mixes in `ClassMethods` alone and then
-each such module as an `extend` of its own, which Ruby skips where the class
-side has it already — a second concern extending `ActiveModel::Naming`, or a
-class that extended it itself, leaves it behind the first `ClassMethods`. A
-prepend of the concern runs no `included do`, so brings none of them.
-`ClassMethods`' own ancestors leave them out, so a class that includes it
-as a module does not get them. A `prepend` written inside a concern's
-`ClassMethods` is read the same way. Testbeds 1237, 1238.
+The extractor records each such module on `ClassMethods` as an
+`includer_extend` edge, apart from what `ClassMethods` mixes in itself, and
+it is not the includer's chain: assembling the includer's class side, the
+tree mixes in `ClassMethods` alone and then each such module as an `extend`
+of its own, which Ruby skips where the class side has it already — a second
+concern extending `ActiveModel::Naming`, or a class that extended it itself,
+leaves it behind the first `ClassMethods`. A prepend of the concern runs no
+`included do`, so brings none of them. `ClassMethods`' own ancestors leave
+them out, so a class that includes it as a module does not get them. A
+`prepend` written inside a concern's `ClassMethods` is that module's own,
+and stays in its chain wherever it goes. Testbeds 1237, 1238, 1244.
 
 `singleton_class.include M` and `singleton_class.prepend M` in `included
 do` are the `extend M` and `class << self; prepend M; end` written there,

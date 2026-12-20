@@ -846,6 +846,10 @@ pub(crate) enum Relation {
     /// `singleton_class.prepend(M)`: M's methods come before the owner's own
     /// class methods (DEC-101). Ruby has no one method for it.
     SingletonPrepend,
+    /// A module a concern's `included do` extends its includer with,
+    /// recorded on the concern's `ClassMethods`, which the includer is
+    /// extended with just before (DEC-103). No ancestor of that module.
+    IncluderExtend,
     /// The owner runs the `ActiveSupport.on_load` blocks the target names:
     /// `ActiveSupport.run_load_hooks(:active_record, Base)` (DEC-098). No
     /// ancestor itself, it says where a hook's mixins land.
@@ -880,6 +884,7 @@ impl Relation {
             Relation::Prepend => "prepend",
             Relation::Extend => "extend",
             Relation::SingletonPrepend => "singleton_prepend",
+            Relation::IncluderExtend => "includer_extend",
             Relation::LoadHooks => "load_hooks",
             Relation::Dynamic => "dynamic",
             Relation::Macro => "macro",
@@ -893,6 +898,7 @@ impl Relation {
             "prepend" => Relation::Prepend,
             "extend" => Relation::Extend,
             "singleton_prepend" => Relation::SingletonPrepend,
+            "includer_extend" => Relation::IncluderExtend,
             "load_hooks" => Relation::LoadHooks,
             "dynamic" => Relation::Dynamic,
             "macro" => Relation::Macro,

@@ -16,7 +16,7 @@ use super::{Entry, MixinKind, Nesting, Site, Target, Written};
 use std::collections::HashMap;
 
 /// Bumped whenever the layout below changes shape.
-pub(super) const FORMAT: u32 = 4;
+pub(super) const FORMAT: u32 = 5;
 const KIND: frame::Kind = frame::Kind {
     magic: b"trekrtre",
     format: FORMAT,
@@ -45,8 +45,8 @@ const SITE_WORDS: usize = 4;
 const MIXIN_WORDS: usize = 2;
 /// A mixin kind's bit for one an `.rbi` wrote.
 const RBI: u32 = 2;
-/// A singleton mixin: kind (0 extend, 1 singleton prepend), target, and for
-/// an extend how many mixins were written before it.
+/// A singleton mixin: kind (0 extend, 1 singleton prepend, 2 includer
+/// extend), target, and for an extend how many mixins were written before it.
 const EXTEND_WORDS: usize = 3;
 /// A target: name, nesting list.
 const TARGET_WORDS: usize = 2;
@@ -218,9 +218,19 @@ impl<'a> NameRef<'a> {
     /// `extend`s, each with how many mixins were written before it, or
     /// with `prepended` the singleton class's prepends.
     pub(super) fn extends(self, prepended: bool) -> Vec<(u32, Written<'a>)> {
+        self.singleton_mixins(u32::from(prepended))
+    }
+
+    pub(super) fn includer_extends(self) -> Vec<Written<'a>> {
+        let all = self.singleton_mixins(2).into_iter();
+        all.map(|(_, target)| target).collect()
+    }
+
+    /// The singleton mixins of one `kind` (`EXTEND_WORDS`).
+    fn singleton_mixins(self, kind: u32) -> Vec<(u32, Written<'a>)> {
         let s = self.snap;
         self.range(6)
-            .filter(|i| (s.word(EXTENDS, i * EXTEND_WORDS) == 1) == prepended)
+            .filter(|i| s.word(EXTENDS, i * EXTEND_WORDS) == kind)
             .map(|i| {
                 let at = i * EXTEND_WORDS;
                 (s.word(EXTENDS, at + 2), s.target(s.word(EXTENDS, at + 1)))
@@ -266,7 +276,8 @@ pub(super) fn encode(names: &HashMap<String, Entry>, key: &Key) -> anyhow::Resul
         let extends = w.extends.len() / EXTEND_WORDS;
         let singleton = entry.extends.iter().map(|(after, t)| (0, t, *after));
         let prepended = entry.singleton_prepends.iter().map(|t| (1, t, 0));
-        for (kind, target, after) in singleton.chain(prepended) {
+        let includer = entry.includer_extends.iter().map(|t| (2, t, 0));
+        for (kind, target, after) in singleton.chain(prepended).chain(includer) {
             let target = w.target(&target.name, &target.nesting)?;
             w.extends.extend([kind, target, after]);
         }
@@ -280,7 +291,9 @@ pub(super) fn encode(names: &HashMap<String, Entry>, key: &Key) -> anyhow::Resul
             id(mixins)?,
             id(entry.mixins.len())?,
             id(extends)?,
-            id(entry.extends.len() + entry.singleton_prepends.len())?,
+            id(entry.extends.len()
+                + entry.singleton_prepends.len()
+                + entry.includer_extends.len())?,
             superclass,
             alias,
         ]);

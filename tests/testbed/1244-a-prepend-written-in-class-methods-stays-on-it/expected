@@ -1,3 +1,7 @@
 # A `prepend` written in a concern's `ClassMethods` stays on that module, so
 # each class side holding it runs the prepended module's method first.
 def app.rb:24:7 status=resolved owner=Loud
+def app.rb:25:5 status=resolved owner=Loud
+def app.rb:26:6 status=resolved owner=Loud
+def app.rb:27:8 status=resolved owner=Loud
+ancestors Findable::ClassMethods Loud,Findable::ClassMethods
