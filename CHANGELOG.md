@@ -2,24 +2,45 @@
 
 ## Unreleased
 
+### Changed
+
+- **The index is rebuilt once, on the first run**: the store's format
+  changed. Nothing to do but let it finish.
+- **`--refs NAME --json` is an object**: `{"query", "name", "references"}`,
+  with `index` beside them when edits were read. Read the rows from
+  `.references`. `--ndjson` is unchanged: one line per row, then the
+  `answer` line (DEC-951).
+- **`index.refreshed` and `index.busy` are gone** from every `--json`
+  answer: read `index.refreshed_files` and `index.busy_files`, which list
+  the same files (DEC-951).
+- **`--jobs` is gone**: set an index's parse threads with `TREKR_JOBS`
+  (DEC-951). It holds a count to twice the logical cores, where
+  `TREKR_JOBS=99999` left `--index` stuck starting threads.
+- **`--lsp --profile` is a usage error**: run the language server with
+  `TREKR_LOG_LEVEL=debug` for the wire-level params in its log and each tree
+  build's phases on stderr. `--profile` on `--index` and on a query is
+  unchanged (DEC-951).
+
 ### Added
 
-- **Highlight on a method marks its calls in the file that go to it**:
-  with the cursor on a call or a `def`, the language server marks the
-  method's `def` there as a write and each call Find References confirms as
-  a read; a same-named method of another receiver stays dark. Where it has
-  no confirmed answer, the editor's own word highlight shows, as before.
+- **Highlight on a method marks its calls in the file that go to it**: with
+  the cursor on a call or a `def`, the language server marks the method's
+  `def` as a write and each call Find References confirms as a read; a
+  same-named method of another receiver stays dark. Where it has no
+  confirmed answer, the editor's own word highlight shows.
 - **Highlight on a class, module or constant marks what resolves to it**:
   its definitions in the file and each mention Ruby's lookup places as the
   same constant; a same-named constant of another scope stays dark.
+- **An `--index` that runs past five seconds says what it is doing**, on
+  stderr: git, the checkout's files, the gems, Ruby's signatures, the tree.
 - **`--usage` says which kinds of candidate a `--dead` run returned**: its
-  row's flags name `method`, `let`, `subject`, `shared-group` or
-  `constant` for each kind in the answer.
+  row's flags name `method`, `let`, `subject`, `shared-group` or `constant`
+  for each kind in the answer.
 - **`--usage` lists the requests an editor sends on its own apart**:
   highlight, document symbols and links, hover, completion and signature
-  help come under "sent by the editor on its own", after definition,
-  references, implementation, workspace symbols and call hierarchy, which
-  a person asks for.
+  help come under "sent by the editor on its own", after the requests a
+  person asks for (definition, references, implementation, workspace
+  symbols, call hierarchy).
 
 ### Fixed
 
@@ -28,177 +49,133 @@
   after, so `extend ActiveModel::Naming` there comes first on the
   includer's class side, unless the class side has it already, where Ruby
   skips the `extend`. A class method both define answered the
-  `ClassMethods` one. The store is rebuilt on the next run.
-- **`super` in a module a class extends lands**: in a concern's
-  `class_methods` block, or a module a class `extend`s, `--def` on `super`
-  was residue ("no class the index knows mixes it in"), and `--dead` graded
-  the method `unreferenced` though it overrides one a framework calls
-  (`_insert_record`). It now lands on the next method up the class side,
-  and `--dead` grades the method `override`. A concern's `included do`
-  that mixes into the class side with `singleton_class.include M` or
-  `singleton_class.prepend M` counts as the `extend M` or singleton
-  prepend it is. The store is rebuilt on the next run.
-- **A column behind a concern's `enum` is not an override of it**: in a
-  concern whose `included` block declares `enum :visibility`, `--def` on
-  `self.visibility` was ambiguous, offering the model's schema column as "a
-  subclass overrides it". The column sits behind the concern, so the enum's
-  reader is what runs, and the answer is resolved.
-- **A gem's rake task file is not the app's code**: a `.rake` under a
-  gem's `lib/` that reopened an app class (dry-initializer's `class User`)
-  led Go to Definition and `--def` on that class, and its `extend` was
-  counted among the class's ancestors. A gem's `.rake` files now count only
-  when the gem is the checkout.
-- **An association in a `with_options` block reads the block's
-  `class_name:`**: `with_options class_name: 'Status' do belongs_to :thread
-  end` typed `thread` as `Thread`, so `--refs` excluded `thread&.reblog?`
-  and left `reblog.reblog?` untyped. The block's options now apply under
-  the association's own: one that writes its own `class_name:`, even a
-  computed one, or is `polymorphic:`, does not take the block's. The store
-  is rebuilt on the next run.
-- **A computed `class_name:` leaves an association's class unknown**:
-  `belongs_to :thread_item, class_name: KLASS.to_s` typed `thread_item` as
-  `ThreadItem`, the class its name infers, so `--def` on its methods
-  answered that class's. Its reader is now untyped, as is one in a
-  `with_options` block whose `class_name:` is computed, at any depth. The
-  store is rebuilt on the next run.
-- **A named capture's local is placed on its name**: in
-  `/(?<who>\w+)-(?<what>\d+)/ =~ s`, each local was placed at the regex's
-  start, so Go to Definition on `who` answered `what`, and on `what` the
-  `=~`. Each now answers its own local.
+  `ClassMethods` one.
+- **`super` in a module a class extends goes up the class side**: in a
+  concern's `class_methods` block, or a module a class `extend`s, `--def`
+  on `super` answers the next method up the class side, and `--dead` grades
+  the method `override`, where `super` was residue and the method
+  `unreferenced`. In a concern's `included do`, `singleton_class.include M`
+  counts as `extend M` and `singleton_class.prepend M` as a prepend to the
+  class side. Where one class side both prepends and extends the module
+  `super` would reach, `super` stays residue and names both landings: which
+  of the two ran first is not recorded.
+- **A concern's `included` block runs only on the classes that include it,
+  and its `prepended` block only on those that prepend it**, directly or
+  through another concern: `--refs` counted a call in either block as a
+  possible call from a class that mixes the concern in the other way.
 - **A module's call on `self` that its includers override is not the
   module's method**: `--refs Greets#name` confirmed `greet`'s bare `name`
   though the one class including `Greets` defines its own, which is what
-  runs. Every holder overriding it now excludes the call, and some doing so
-  makes it possible.
+  runs. Every holder overriding it excludes the call; some doing so makes it
+  possible.
+- **A column behind a concern's `enum` is not an override of it**: in a
+  concern whose `included` block declares `enum :visibility`, `--def` on
+  `self.visibility` was ambiguous, offering the model's schema column as "a
+  subclass overrides it". The enum's reader is what runs, and the answer is
+  resolved.
+- **A gem's rake task file is not the app's code**: a `.rake` under a gem's
+  `lib/` that reopened an app class (dry-initializer's `class User`) led Go
+  to Definition and `--def` on that class, and its `extend` was counted
+  among the class's ancestors. A gem's `.rake` files count only when the
+  gem is the checkout.
+- **An association's class follows its `class_name:` as Rails reads it**:
+  one in a `with_options class_name: 'Status' do` block takes the block's
+  `class_name:`, unless it writes its own or is `polymorphic:`; a computed
+  `class_name:` (`KLASS.to_s`), its own or the block's at any depth, leaves
+  the reader untyped, where it was typed as the class its name infers.
+- **An alias's old name goes to the method the alias copies**: on `save` in
+  `alias_method :plain_save, :save`, or `user` in `alias current_user user`,
+  Go to Definition, hover and `--def` answer the method there as the alias
+  runs, through the prepends written above it: not a `def save` written
+  after it in the file, nor a subclass's. Where the class defines or
+  prepends the name in other files too, which loaded first is not known,
+  and the answer is ambiguous, offering each.
+- **A named capture's local is placed on its name**: in
+  `/(?<who>\w+)-(?<what>\d+)/ =~ s`, Go to Definition on `who` answered
+  `what`, and on `what` the `=~`. Each answers its own local.
 - **A method a macro makes is under the caret only where its name is
   written**: on `has_many :items, dependent: :destroy`, Go to Definition and
   hover at `dependent` answered `item_ids=`, and at an enum's second member
-  the first's predicate. A def now reads only where its name, `:name` or
-  `"name"` stands as a whole token; a generated name (`item_ids`) has no
-  characters of its own, and an enum member's label answers the methods it
-  makes (`mode_bronze?` under `prefix: true`). `define_method(:x)` is `x` at
-  its symbol and `define_method` at the keyword.
+  the first's predicate. A def reads only where its name, `:name` or
+  `"name"` stands as a whole token; an enum member's label answers the
+  methods it makes (`mode_bronze?` under `prefix: true`), and
+  `define_method(:x)` is `x` at its symbol and `define_method` at the
+  keyword.
 - **Hover names the guess Go to Definition goes to**: inside
   `has_many :user_badges, -> { for_enabled_badges }`, hover said `User` has
   no `for_enabled_badges` while Go to Definition jumped to
   `UserBadge.for_enabled_badges`. Where the receiver's type has no such
-  method and Go to Definition still offers candidates, the hover now ends
-  "Go to Definition guesses `UserBadge.for_enabled_badges`."
-- **The old name of `alias new old` goes to the method it names**: on
-  `user` in `alias current_user user`, Go to Definition, hover and `--def`
-  answered nothing, where `alias_method`'s did. It now answers the method
-  the alias copies.
-- **An alias's old name goes to the method the alias copies**: on `save`
-  in `alias_method :plain_save, :save`, `--def` and Go to Definition
-  answered a `def save` written after the alias in the same file, which
-  has not run when the alias does, and a subclass's own `save` made the
-  answer ambiguous. They now answer the method there as the alias runs;
-  where the class defines the name in other files too, which loaded last
-  is not known, and the answer is ambiguous, offering each.
-- **A tree built while another trekr's index commits keeps no snapshot**:
-  its namespace could be read from the newer state and kept under the
-  older state's key, so the next query of that state mapped the newer one.
-  It is still the building query's answer, and kept for none.
-
-- **A query that loses the checkout to another trekr's index says it is
-  waiting for that index**, where it said it was indexing the checkout
-  itself, after an upgrade or for the first time.
-- **`--usage`'s `trekr versions:` line counts uses only**: calls turned
-  away for a wrong command or a path in no checkout were counted there,
-  though the table above already kept them apart.
-- **`--usage` counts the language server's tree builds**: a tree it
-  assembled before the first request, or beside a request, was never
-  counted as `tree-built`, and holders or markers built beside one were
-  credited to whichever request came next. Each now counts with the
-  request that uses it (DEC-950).
-- **`--gc --dry-run` adds no index and stamps nothing**: it added an index
-  the store lacked and stamped versions no checkout maps, and now names the
-  indexes it would add instead. On an older trekr's index it refuses (exit
-  64) rather than rebuild it, which dropped it whole.
+  method and Go to Definition still offers candidates, the hover ends "Go to
+  Definition guesses `UserBadge.for_enabled_badges`."
 - **A card reads what changed since the index**, as `--def` and `--refs`
   do: after a method moved into a module with no index between,
   `trekr 'Owner#method'` said nothing defined it. It answers from the files
-  as they are now, names them on stderr, and carries `index` under
-  `--json`.
+  as they are now, names them on stderr, and carries `index` under `--json`.
+- **A file gone since the index is said to be removed**: a query reading
+  the checkout's edits said `a.rb changed since the index — read as it is
+  now` of a deleted file; it says `a.rb removed since the index — answered
+  without it`, and of one it cannot read (unreadable, or now a pipe)
+  `a.rb could not be read — answered without it`.
+- **A query that loses the checkout to another trekr's index says it is
+  waiting for that index**, where it said it was indexing the checkout
+  itself.
+- **A query racing another trekr's index keeps no snapshot of its tree**:
+  a tree built while another process committed could be kept under the
+  older state's key, so the next query of that state answered from the
+  newer one. The racing query still answers.
+- **`--gc --dry-run` changes nothing**: it added an index the store lacked
+  and stamped versions no checkout maps; it names the indexes it would add
+  instead. On an older trekr's store it refuses (exit 64) rather than
+  rebuild it.
 - **`--dead`'s closing line counts the files its candidates are in**, with
   the files read beside them: `14 candidates in 5 file(s) (8 read)`, where
   it gave the 8 as the candidates' files.
-- **An `--index` that runs past five seconds says what it is doing**, on
-  stderr — git, the checkout's files, the gems, Ruby's signatures, the
-  tree — where it said nothing until it ended.
+- **`--usage` counts what it says**: `trekr versions:` counts uses only,
+  not calls turned away for a wrong command or a path in no checkout; and a
+  tree the language server builds before the first request, or beside one,
+  counts as `tree-built` with the request that uses it, as do holders built
+  beside one (DEC-950).
 - **Three messages say what a reader had to work out**: `--usage` explains
   its columns under the table; a relative path `--def` or `--symbols`
   cannot find names the directory it was read from; and `--index`'s gems
   found only in another Ruby's directories name where they were found and
   the checkout's Ruby's version.
-- **`TREKR_JOBS` is held to twice the logical cores**: a count far past
-  them (`TREKR_JOBS=99999`) left `--index` starting threads and never
-  finishing, even on a two-file checkout.
-- **A concern's `prepended` block runs only where the concern is
-  prepended**: `--refs` counted a call in it as a possible call from each
-  class that includes the concern, which never runs the block, and a call in
-  its `included` block from a class that only prepends it. Each block's
-  calls now count from the classes that mix the concern in its way.
-- **A file deleted since the index is said to be removed**: a query that
-  read the checkout's edits said `a.rb changed since the index — read as
-  it is now` of a file that is gone; it now says `a.rb removed since the
-  index — answered without it`. Of one still there that cannot be read —
-  unreadable, or now a pipe — it says `a.rb could not be read — answered
-  without it`.
 
-### Changed
+### Performance
 
-- **`--refs NAME --json` is an object**: `{"query", "name", "references"}`,
-  the rows under `references` as `--refs 'Owner#method'` lists them, and
-  `index` beside them when edits were read, where it was a bare array and
-  said `index` only on stderr. Read the rows from `.references`. `--ndjson`
-  is unchanged: one line per row, then the `answer` line (DEC-951).
-- **`index.refreshed` and `index.busy` are gone** from every `--json`
-  answer; `index.refreshed_files` and `index.busy_files` list the same
-  files (DEC-951).
-- **`--jobs` is gone**: set an index's parse threads with `TREKR_JOBS`
-  (DEC-951).
-- **`--lsp --profile` is a usage error**: run the language server with
-  `TREKR_LOG_LEVEL=debug` for the wire-level params in its log and each tree
-  build's phases on stderr. `--profile` on `--index` and on a query is
-  unchanged (DEC-951).
-- **A question that asks where a macro placed a mixin or made a method
-  maps the answer an earlier query kept.** Where class macros' mixins land
-  and where their markers are placed is kept beside the tree snapshot
-  (`trekr.trees/*.mixins`, `*.markers`), keyed by everything the checkout's
-  definitions and class-body calls say, and rebuilt by the first query
-  after any of them changes. On macOS, rails' `--def` on a module's self
-  call takes 0.28 G instructions where it took 0.73 G, and 13 MB where it
-  took 22; a plain `--def` there 0.31 G where 0.37 G, and a 32k-class
-  app's 0.26 G where 0.32 G. The query that rebuilds them pays 1–4 % more
-  than before. `--gc` collects them with their snapshot;
-  `--usage` counts a query that placed markers as `placed-built` (DEC-942).
-- **Two queries of one checkout under different edits keep a kept file
-  each**: writing one now leaves the newest other of its kind in place, so
-  a query over unindexed edits and one without no longer rebuild each
-  other's holders or placements.
-- **Parsing is Prism 2.3, at Ruby 4.0's syntax**: a parse allocates from
-  Prism's own arena. On macOS, on graphql, rails and discourse, `--refs`
-  takes 10–14 % fewer instructions, a cold index 7–12 %, `--dead` 4–6 %
-  and a language-server session 3–11 %; a cold index's peak memory rises
-  5–19 MB on graphql and rails. The index is rebuilt on the first run.
-- **SQLite's memory goes through jemalloc too**: the language server's
-  peak falls by 11 MB on discourse and 17 MB on rails (macOS), at no cost in
-  instructions.
-- **The language server holds less memory**: completion's listing keeps
-  each method name once, and hover keeps the 64 files it read most recently
-  rather than up to 256. On macOS a scripted session holds 93 MB on
-  discourse where it held 115, and 68 on rails where it held 84; its peak
-  falls from 160 to 148 MB and from 94 to 75.
-- **`--refs` types a local from its own method**: which writes a local's
-  read can see is worked out over the `def` it is in, not the whole file.
-  On macOS `--refs` takes 6–14 % fewer instructions on graphql, rails and
-  discourse, and a language-server session on graphql 7 %; answers are
-  unchanged.
-- **`--dead` on a gem reads each file's documentation once**: its workers
-  shared no file reads, so each re-read the files every namespace is
-  opened in. On macOS `--dead` takes 5 % fewer instructions on rails'
-  associations and 3 % on graphql; answers are unchanged.
+Each measured on macOS against the code before it, with
+`script/resources.py`. Memory is footprint (`phys_footprint`), which leaves
+out the mapped index that RSS counts, so RSS reads higher. Answers are
+unchanged, but for the named capture under Fixed, which Prism 2.3 moved.
+
+- **Where class macros place mixins and markers is kept beside the tree
+  snapshot** (`trekr.trees/*.mixins`, `*.markers`), keyed by the checkout's
+  definitions and class-body calls and rebuilt by the first query after
+  they change. Rails' `--def` on a module's self call takes 0.28 G
+  instructions where it took 0.73 G, and 13 MB where it took 22; a plain
+  `--def` there 0.31 G where 0.37 G. The query that rebuilds them pays 1–4 %
+  more. Two queries of one checkout under different edits keep a file each,
+  rather than rebuilding each other's. `--gc` collects them with their
+  snapshot; `--usage` counts a query that placed markers as `placed-built`
+  (DEC-942).
+- **Parsing is Prism 2.3**, still at Ruby 4.0's syntax, allocating from
+  Prism's own arena: on graphql, rails and discourse `--refs` takes 10–14 %
+  fewer instructions, a cold index 7–12 %, `--dead` 4–6 % and a
+  language-server session 3–11 %; a cold index's peak rises 5–19 MB on
+  graphql and rails.
+- **`--refs` types a local from its own method**, working out which writes
+  a read can see over its `def`, not the whole file: 6–14 % fewer
+  instructions on graphql, rails and discourse, and a language-server
+  session on graphql 7 %.
+- **`--dead` on a gem reads each file's documentation once**, shared
+  across its workers: 5 % fewer instructions on rails' associations, 3 % on
+  graphql.
+- **The language server holds less**: completion's listing keeps each
+  method name once, and hover keeps the 64 files it read most recently
+  rather than up to 256. A scripted session's steady footprint falls by
+  about a fifth on discourse and rails. SQLite allocates through jemalloc
+  too, which lowers the session's peak by 11 MB on discourse and 17 MB on
+  rails at no cost in instructions.
 
 ## 0.12.1 — 2026-12-18
 
