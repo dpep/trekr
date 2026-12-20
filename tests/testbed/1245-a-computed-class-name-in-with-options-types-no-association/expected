@@ -1,0 +1,5 @@
+# A computed `class_name:` names a class the index cannot know, in a
+# `with_options` block at any depth as on the association itself: the
+# association's reader is untyped, not the class its name infers.
+def app/models/post.rb:13:16 status=residue
+def app/models/post.rb:14:11 status=residue

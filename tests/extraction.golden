@@ -524,6 +524,10 @@ ruby tests/testbed/1241-with-options-class-name-skips-a-polymorphic-or-computed-
 ruby tests/testbed/1242-a-concerns-included-block-runs-on-no-class-that-prepends-it/app.rb 16ee9ebb87b1dde8
 ruby tests/testbed/1243-an-alias-looks-up-its-old-name-through-the-prepends/app.rb 3ad8d8a325127e5f
 ruby tests/testbed/1244-a-prepend-written-in-class-methods-stays-on-it/app.rb 85352a672520ff01
+ruby tests/testbed/1245-a-computed-class-name-in-with-options-types-no-association/app/models/application_record.rb 4d8b35fb990b64a4
+ruby tests/testbed/1245-a-computed-class-name-in-with-options-types-no-association/app/models/post.rb be47c7748982c83d
+ruby tests/testbed/1245-a-computed-class-name-in-with-options-types-no-association/app/models/status.rb 83cba0c8a7a022a9
+ruby tests/testbed/1245-a-computed-class-name-in-with-options-types-no-association/app/models/thread_item.rb a2b0b571f2108894
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/app.rb 4e5feab21068946b
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/db/schema.rb 605660cd74dede06
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/stubs.rb 58a7bd9cbd080618
