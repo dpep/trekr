@@ -5847,6 +5847,12 @@ class whose own `include` names the concern; through a concern that
 includes the concern it stops at that concern, as DEC-103's includes do.
 Testbed 1239.
 
+**Checked** by `fuzz_mixins.py`, whose `included` blocks now also `extend`
+an earlier module, seeds 1 and 2 × 200: 62 and 70 wrong at 15ec36ae, 64
+and 71 at 20fe6e6d, 35 and 39 after these amendments, none of them on
+ancestors or on which `m` a class or instance runs. The generator before
+that change still gives 41 and 37 on all three.
+
 ## DEC-104 — An `on_load` block's parameter and `def`s are the hooked class's
 
 **Decided.** Two leftovers of DEC-098:

@@ -172,7 +172,7 @@ def main(corpora):
     print(f"\n=== --refs, in {os.path.basename(where)}")
     for name in QUERIES:
         rows = trekr(["--refs", name, "--json"], cwd=where).stdout
-        count = len(json.loads(rows)) if rows.strip() else 0
+        count = len(json.loads(rows)["references"]) if rows.strip() else 0
         print(f"  {name:<12} {count:>7,} rows  "
               f"{median_ms(['--refs', name, '--json'], cwd=where):6.1f} ms")
 

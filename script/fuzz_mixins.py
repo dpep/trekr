@@ -9,7 +9,8 @@ into two classes. Ruby says which ancestors each class has and which module's
 module also calls `q` on `self` from the bodies `self` differs in — a method,
 a `ClassMethods` or `class_methods` method, an `included` block — and Ruby
 says whose `q` each runs, over every class that reaches it: `--def` there must
-name those owners, and `--refs` of each must list the call. A disagreement is
+name those owners, and `--refs` of each must list the call. An `included`
+block may `extend` an earlier module, which a class may have already. A disagreement is
 printed, smallest program first, and exits 1. Not part of the gate: run it
 after touching how the tree orders mixins, or what `self` is in a module
 (DEC-899).
@@ -87,6 +88,10 @@ def program(rand, i):
             probe(f"s{name}", f"    def s{name} = ")
         if concern and rand.random() < 0.4:
             lines.append("    included do")
+            # Ruby skips an extend of what the class side has: two concerns
+            # extending one module, or a class that extended it already.
+            if modules and rand.random() < 0.5:
+                lines.append(f"      extend {rand.choice(modules)}")
             probe(f"i{name}", f'      $probes << ["i{name}", ')
             lines[-1] += "]"
             lines.append("    end")
