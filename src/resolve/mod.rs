@@ -1655,6 +1655,10 @@ pub(super) struct SuperLandings {
     pub(super) per_class: Vec<(String, Option<crate::tree::MethodDef>)>,
     /// The classes are a module's includers rather than the owner itself.
     pub(super) via_includers: bool,
+    /// On some class side, a module the owner includes is prepended ahead of
+    /// it too, and `super` lands on its copy behind the owner or past it, as
+    /// the two ran: `per_class` holds both landings for that class.
+    pub(super) unordered: bool,
 }
 
 /// Ruby's rule for `super`: the next definition of the same name after the
@@ -1699,17 +1703,32 @@ pub(super) fn super_landings(
         tree.lookup(&owner, false, &call.name)
             .filter(|own| own.owner == owner)
     };
-    let per_class: Vec<(String, Option<crate::tree::MethodDef>)> = classes
-        .into_iter()
-        .filter_map(|(class, class_side)| {
-            let landing = if class_side {
-                tree.after_on_class_side(&class, &own()?, &call.name)
-            } else {
-                tree.after_in_chain(&class, call.singleton, &owner, &call.name)?
+    let mut unordered = false;
+    let mut per_class: Vec<(String, Option<crate::tree::MethodDef>)> = Vec::new();
+    for (class, class_side) in classes {
+        let landing = if class_side {
+            let Some(own) = own() else {
+                continue;
             };
-            Some((class, landing))
-        })
-        .collect();
+            let past = tree.after_on_class_side(&class, &own, &call.name);
+            if let Some(copy) =
+                tree.hoisted_on_class_side(&class, &owner, &call.name, past.as_ref())
+            {
+                unordered = true;
+                if copy.is_some() {
+                    per_class.push((class.clone(), copy));
+                }
+            }
+            past
+        } else {
+            let Some(landing) = tree.after_in_chain(&class, call.singleton, &owner, &call.name)
+            else {
+                continue;
+            };
+            landing
+        };
+        per_class.push((class, landing));
+    }
     if per_class.is_empty() {
         return Err("the method's owner is not in the ancestor chain `super` would walk");
     }
@@ -1717,6 +1736,7 @@ pub(super) fn super_landings(
         owner,
         per_class,
         via_includers,
+        unordered,
     })
 }
 
@@ -1926,6 +1946,33 @@ fn super_at(tree: &Tree, call: &Call, path: &str) -> MethodAnswer {
         answer.unresolved_ancestors = unseen;
         return answer;
     };
+    if landings.unordered {
+        let reason = "a module the method's owner includes is prepended ahead of it on a \
+                      class side too, and which ran first, so whether `super` passes a copy \
+                      of it, is not known";
+        let mut answer = residue(tree, call, path, None, reason);
+        answer.receiver_type = Some(landings.owner.clone());
+        let mut seen: Vec<(&str, u32)> = Vec::new();
+        answer.candidates = found
+            .iter()
+            .filter(|m| {
+                let at = (m.site.path.as_str(), m.site.line);
+                !seen.contains(&at) && {
+                    seen.push(at);
+                    true
+                }
+            })
+            .take(MAX_CANDIDATES)
+            .map(|method| Candidate {
+                owner: method.owner.clone(),
+                singleton: method.singleton,
+                why: "`super` lands here, as the class side's mixins ran",
+                kind: method.kind(),
+                site: method.site.clone(),
+            })
+            .collect();
+        return answer;
+    }
     let same_place = |method: &crate::tree::MethodDef| {
         method.site.line == winner.site.line && method.site.path == winner.site.path
     };

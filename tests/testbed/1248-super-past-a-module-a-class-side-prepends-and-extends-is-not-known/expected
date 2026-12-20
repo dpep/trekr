@@ -1,0 +1,6 @@
+# A class side that both prepends and extends N1 keeps a copy of it behind
+# N2 when the extend ran first, which the class side does not record, so
+# N2's `super` is not known: N1's, or past it to Root's. N3's lands on N2
+# either way.
+def app.rb:13:5 status=residue
+def app.rb:21:5 status=resolved owner=N2

@@ -4854,6 +4854,55 @@ impl Tree {
             .map(|landing| land(&defs, &landing))
     }
 
+    /// Where `super` in `owner`'s `name` may land on `fqn`'s class side
+    /// besides `past`, when one class's side both prepends and extends a
+    /// module, which sits ahead with no copy behind: `owner` itself, or a
+    /// module ahead of it that `past` does not include, whose `name` is then
+    /// the other landing. Ruby keeps the extended copy when the extend ran
+    /// before the prepend, which the class side does not record: its
+    /// singleton prepends are kept apart from its extends.
+    pub(crate) fn hoisted_on_class_side(
+        &self,
+        fqn: &str,
+        owner: &str,
+        name: &str,
+        past: Option<&MethodDef>,
+    ) -> Option<Option<MethodDef>> {
+        let chain = self.chain_for(fqn, true, false);
+        let at = chain.iter().position(|(o, s)| o == owner && !s)?;
+        let mut both: HashSet<Fqn> = HashSet::new();
+        for class in self.superclass_chain(fqn) {
+            let Some(level) = self.side_level(&class, false) else {
+                continue;
+            };
+            let modules =
+                |ids: &[(Fqn, bool)]| ids.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();
+            let mut prepended: HashSet<Fqn> =
+                level.prepends.iter().flat_map(|ids| modules(ids)).collect();
+            let mut extended: HashSet<Fqn> = HashSet::new();
+            for (kind, ids) in &level.mixins {
+                match kind {
+                    MixinKind::Prepend => prepended.extend(modules(ids)),
+                    MixinKind::Include => extended.extend(modules(ids)),
+                }
+            }
+            both.extend(prepended.intersection(&extended).cloned());
+        }
+        let copied = |module: &str| chain.iter().skip(at + 1).any(|(o, s)| o == module && !s);
+        if both.contains(owner) && !copied(owner) {
+            return Some(None);
+        }
+        chain
+            .iter()
+            .take(at)
+            .filter(|(o, s)| !s && both.contains(*o) && !copied(o))
+            .filter(|(o, _)| {
+                past.is_none_or(|past| !self.ancestors(&past.owner).chain.iter().any(|a| a == *o))
+            })
+            .find_map(|(module, _)| self.lookup(module, false, name))
+            .map(Some)
+    }
+
     fn first_in_chain(
         &self,
         defs: &Defs,
