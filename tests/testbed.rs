@@ -392,7 +392,7 @@ fn percent_decoded(path: &str) -> String {
 /// spells them: a method's `references`, or a bare name's mentions — those
 /// of one `tier`, when it is given.
 fn cli_references(answer: &serde_json::Value, tier: Option<&str>) -> Vec<String> {
-    let rows = answer["references"].as_array().or(answer.as_array());
+    let rows = answer["references"].as_array();
     let mut found: Vec<String> = rows
         .into_iter()
         .flatten()
@@ -937,7 +937,8 @@ fn check_refs(
             "exit" => code.to_string(),
             // A name's answer is its mentions, one row each.
             "rows" => answer
-                .as_array()
+                .get("name")
+                .and(answer["references"].as_array())
                 .map_or_else(|| "<none>".into(), |rows| rows.len().to_string()),
             "status" => answer["status"].as_str().unwrap_or("<none>").to_string(),
             "sites" => cli_references(answer, None).join(","),
@@ -1194,8 +1195,7 @@ fn working_tree_shapes() {
         for args in queries {
             trekr(&db, &dir, args);
         }
-        // `--refs NAME`'s `--json` is a bare array; `--ndjson` says `index`
-        // in its closing line.
+        // `--ndjson` says `index` in its closing line.
         let out = trekr_in(&dir)
             .args(["--refs", "fresh", "--ndjson"])
             .env("TREKR_DB", &db)

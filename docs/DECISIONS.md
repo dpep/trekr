@@ -21090,3 +21090,28 @@ Tests: `a_sessions_first_request_counts_the_tree_built_for_it`,
 `a_build_apart_is_counted_where_its_result_is_used`,
 `usage_names_the_kinds_of_candidate_dead_returned`,
 `the_editors_own_requests_are_listed_apart_from_the_asked`.
+
+## DEC-951 — Clean breaks in the CLI surface
+
+**Decided.** Pre-1.0, each without an alias (as DEC-863):
+
+1. **`--refs NAME --json` answers with an object**, `{"query", "name",
+   "references"}`, its rows under `references`, the key `--refs
+   'Owner#method'` and a variable's mentions already use, and the freshness
+   `index` beside them through the same path as every other answer
+   (`emit_listing`). `--ndjson` is unchanged: a line per row, then the
+   `answer` line. `--refs Constant::Name` and `--refs` at a class or
+   constant take the same shape, since they list the same rows.
+2. **`index.refreshed` and `index.busy` are dropped.** Each named the file
+   asked about when it was among `refreshed_files` or `busy_files`, which
+   the caller already knows; the lists say the same.
+
+**Why.** Each was a second way to say something, or a shape apart: the one
+answer that was not an object had to send its freshness to stderr and
+needed its own paragraph in OUTPUT.md; two fields restated their lists.
+Nothing outside the repo named any of them: not the plugin skill, the VS
+Code extension, or a script.
+
+Tests: `whole_checkout_questions_read_edits_and_say_what_may_lag`,
+`ndjson_streams_a_row_set_one_row_per_line_then_the_answer`, and the
+shape golden.

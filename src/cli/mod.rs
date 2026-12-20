@@ -1618,18 +1618,12 @@ fn cmd_refs(
     }
     answering_in(&store, &root_str);
 
-    // `--json` is a bare array for a name, with no room for `index`: it is
-    // said on stderr, as text says it. NDJSON's closing line carries it.
-    let say = match out {
-        Output::Json => Output::Text,
-        other => other,
-    };
     // A name written with `::` is a constant's whole name: the mentions Ruby's
     // lookup resolves to it, however each is written.
     if let Some(fqn) = whole_constant_name(&query) {
         crate::usage::flag("by-name");
-        let tree = fresh_tree(say, &mut store, &root, None)?;
-        return constant_refs(out, &tree, &store, &root_str, fqn);
+        let tree = fresh_tree(out, &mut store, &root, None)?;
+        return constant_refs(out, text, &tree, &store, &root_str, fqn);
     }
     // A bare name narrows nothing, so it keeps the whole-mention view —
     // definitions and constant references included, which a method-shaped
@@ -1637,8 +1631,8 @@ fn cmd_refs(
     if query.owner.is_none() {
         crate::usage::flag("by-name");
         let probe = probe(&store, &root);
-        freshen(say, &mut store, &root, None, probe);
-        return cmd_refs_by_name(out, &root, &root_str, &store, &query);
+        freshen(out, &mut store, &root, None, probe);
+        return cmd_refs_by_name(out, text, &root, &root_str, &store, &query);
     }
 
     let tree = fresh_tree(out, &mut store, &root, None)?;
@@ -1884,7 +1878,7 @@ fn cmd_refs_at(
         _ => None,
     };
     if let Some(fqn) = constant {
-        return constant_refs(out, &tree, &store, &root_str, &fqn);
+        return constant_refs(out, written, &tree, &store, &root_str, &fqn);
     }
     let owner_and_name = match under {
         Some(crate::query::position::Under::Definition(def))
@@ -2133,6 +2127,7 @@ fn refs_of_unplaced_call(
 /// filled in where the ladder can reach it.
 fn cmd_refs_by_name(
     out: Output,
+    text: &str,
     root: &Path,
     root_str: &str,
     store: &Store,
@@ -2179,7 +2174,7 @@ fn cmd_refs_by_name(
         }
     }
 
-    mentions(out, &rows, &query.name, "")
+    mentions(out, text, &rows, &query.name, "")
 }
 
 /// `--refs` by a constant's whole name, or at a class, module or constant:
@@ -2187,6 +2182,7 @@ fn cmd_refs_by_name(
 /// (`query::refs::constant_mentions`), in the rows a bare name lists.
 fn constant_refs(
     out: Output,
+    text: &str,
     tree: &Tree,
     store: &Store,
     root_str: &str,
@@ -2206,7 +2202,7 @@ fn constant_refs(
             });
         }
     }
-    mentions(out, &rows, fqn, &read)
+    mentions(out, text, &rows, fqn, &read)
 }
 
 /// The constant Ruby's lookup reaches for a whole name that names none
@@ -2282,11 +2278,14 @@ fn constant_path(name: &str) -> bool {
 /// a miss says `read`, how the name was read.
 fn mentions(
     out: Output,
+    text: &str,
     rows: &[crate::store::Ref],
     name: &str,
     read: &str,
 ) -> anyhow::Result<ExitCode> {
-    if emit_rows(out, rows)? {
+    if out != Output::Text {
+        let head = serde_json::json!({ "query": text, "name": name, "references": null });
+        emit_listing(out, head, "references", rows)?;
         return Ok(exit_on(!rows.is_empty()));
     }
     if rows.is_empty() {

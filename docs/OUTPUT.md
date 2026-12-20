@@ -229,26 +229,23 @@ facts of new bytes are recorded by their content, and `--gc` collects those
 no checkout maps. When anything differed, the answer carries `index`:
 
 ```json
-"index": { "stale": false, "refreshed": "app/models/user.rb",
+"index": { "stale": false,
            "refreshed_files": ["app/models/user.rb", "app/models/post.rb"],
            "hint": "trekr --index ~/code/app" }
 ```
 
-- `index.refreshed_files` — every file read as it is now. `refreshed` is
-  the file asked about when it is one of them, else `null`.
+- `index.refreshed_files` — every file read as it is now.
 - `index.busy_files` — changed, but another trekr was writing the index, so
-  answered from the indexed version. `busy` is the file asked about among
-  them, else `null`. Both appear only when there are any.
+  answered from the indexed version; present only when there are any.
 - `index.stale` — other files may still differ from what was read: more
   than 32 changed (the file asked about is still read), git failed or took
   over a second, or `busy_files` (another trekr process, an index or a
   sibling query, held the store). `index.cause` says which. `hint` is the
   cure.
 
-No `index` field means the working tree matched the index. `--refs NAME`'s
-`--json` is a bare array, so it says this on stderr, and `--ndjson` in its
-closing line. `--ancestors` carries no `index` and reads only what is
-indexed.
+No `index` field means the working tree matched the index; `--ndjson`
+carries it in its closing line. `--ancestors` carries no `index` and reads
+only what is indexed.
 
 ## `--refs`
 
@@ -298,7 +295,9 @@ shared groups' bodies and helper modules read for it (`shared_groups_read`,
 `helpers_read`), and `caveats` lists what may read it unseen: a name sent at
 runtime, a macro not read.
 
-A bare `--refs name` lists every mention of the name: each row says what
+A bare `--refs name` lists every mention of the name, as `references` in
+an answer that names the `query` and the `name` whose mentions they are
+(`{"query": "save", "name": "save", "references": […]}`): each row says what
 sort it is (`role`: `definition`, `call` or `constant`; a definition's
 `kind`: `class`, `module`, `constant` or `method`) and the `nesting` it is
 written in — `singleton_class` in it for a `class << self` body's constants.

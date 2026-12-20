@@ -13,8 +13,6 @@ use super::*;
 /// untracked file is read like a tracked one.
 struct Freshness {
     root: String,
-    /// The file the question is about, relative to `root`, when it is one.
-    queried: Option<String>,
     /// Read as they are now rather than as indexed: edited, added or deleted
     /// since `--index`.
     refreshed: Vec<String>,
@@ -92,23 +90,13 @@ pub(super) fn index_note() -> Option<serde_json::Value> {
         return None;
     }
     let hint: Vec<String> = found.iter().map(|f| f.hint()).collect();
-    // `refreshed` and `busy` name the file asked about, as they always have;
-    // `refreshed_files` and `busy_files` list every file.
-    let asked = |list: fn(&Freshness) -> &Vec<String>| {
-        found.iter().find_map(|f| {
-            let queried = f.queried.as_ref()?;
-            list(f).contains(queried).then(|| queried.clone())
-        })
-    };
     let mut value = serde_json::json!({
         "stale": found.iter().any(|f| f.stale()),
-        "refreshed": asked(|f| &f.refreshed),
         "refreshed_files": found.iter().flat_map(|f| f.refreshed.iter()).collect::<Vec<_>>(),
         "hint": hint.join(" && "),
     });
     let busy: Vec<&String> = found.iter().flat_map(|f| f.busy.iter()).collect();
     if !busy.is_empty() {
-        value["busy"] = asked(|f| &f.busy).into();
         value["busy_files"] = serde_json::json!(busy);
     }
     let causes: Vec<String> = found.iter().filter_map(|f| f.cause()).collect();
@@ -317,7 +305,6 @@ fn changes(
     }
     (lag.is_some() || !refreshed.is_empty() || !busy.is_empty()).then_some(Freshness {
         root: root_str,
-        queried,
         refreshed,
         busy,
         lag,

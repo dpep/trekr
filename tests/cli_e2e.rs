@@ -132,7 +132,7 @@ fn a_bare_names_calls_each_run_with_their_own_files_loaded() {
     git(&dir, &["init", "-q"]);
     trekr(&db, &dir, &["--index"]);
     let answer = json(&trekr(&db, &dir, &["--refs", "save", "--json"]));
-    let owners: Vec<_> = answer
+    let owners: Vec<_> = answer["references"]
         .as_array()
         .unwrap()
         .iter()
@@ -1305,7 +1305,7 @@ fn ndjson_streams_a_row_set_one_row_per_line_then_the_answer() {
         (&["--refs", "Widget#helper"], Some("references")),
         (&["--refs", "Widget#nothing"], Some("references")),
         (&["--dead", "widget.rb"], Some("candidates")),
-        (&["--refs", "helper"], None),
+        (&["--refs", "helper"], Some("references")),
         (&["--symbols", "widget.rb"], None),
     ];
     for (args, key) in cases {
@@ -1347,7 +1347,7 @@ fn refs_disclose_the_receiver_rather_than_guessing_at_it() {
     trekr(&db, &dir, &["--index"]);
 
     let refs = json(&trekr(&db, &dir, &["--refs", "helper", "--json"]));
-    let seen: Vec<(&str, Option<&str>)> = refs
+    let seen: Vec<(&str, Option<&str>)> = refs["references"]
         .as_array()
         .unwrap()
         .iter()
@@ -1361,7 +1361,7 @@ fn refs_disclose_the_receiver_rather_than_guessing_at_it() {
 
     // A name-level answer includes the mixin's constant reference.
     let trackable = json(&trekr(&db, &dir, &["--refs", "Trackable", "--json"]));
-    assert_eq!(trackable[0]["role"], "constant");
+    assert_eq!(trackable["references"][0]["role"], "constant");
 
     for name in ["Absent", "Absent::Inner"] {
         let missed = trekr(&db, &dir, &["--refs", name]);
@@ -1754,7 +1754,7 @@ fn the_same_fact_has_the_same_name_in_every_command() {
 
     // A receiver is `receiver`/`receiver_text`, by name or narrowed.
     let rows = json(&trekr(&db, &dir, &["--refs", "resize", "--json"]));
-    let call = rows
+    let call = rows["references"]
         .as_array()
         .unwrap()
         .iter()
@@ -1976,7 +1976,7 @@ fn a_bare_name_still_reports_every_mention_and_now_says_what_each_resolves_to() 
     trekr(&db, &dir, &["--index"]);
 
     let rows = json(&trekr(&db, &dir, &["--refs", "save", "--json"]));
-    let rows = rows.as_array().unwrap();
+    let rows = rows["references"].as_array().unwrap();
     assert!(
         rows.iter().any(|r| r["role"] == "definition"),
         "a bare name narrows nothing, so definitions stay in the answer"
@@ -4360,7 +4360,13 @@ fn a_query_reads_every_file_changed_since_the_index_commits_included() {
     let out = trekr(&db, &dir, &["--def", "widget.rb:9:5", "--json"]);
     let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(value["index"]["stale"], false, "nothing lags: {value}");
-    assert_eq!(value["index"]["refreshed"], "widget.rb", "{value}");
+    assert!(
+        value["index"]["refreshed_files"]
+            .as_array()
+            .unwrap()
+            .contains(&"widget.rb".into()),
+        "{value}"
+    );
     assert_eq!(
         value["index"]["refreshed_files"],
         serde_json::json!(["other.rb", "widget.rb"])
@@ -4465,13 +4471,18 @@ fn read_commands_answer_and_exit_while_another_process_writes() {
     timed(&["--ancestors", "Widget", "--json"]);
     timed(&["--refs", "Widget#helper", "--json"]);
     let value = json(&timed(&["--def", "widget.rb:9:5", "--json"]));
-    assert_eq!(value["index"]["busy"], "widget.rb", "{value}");
     assert_eq!(
         value["index"]["busy_files"],
         serde_json::json!(["widget.rb"]),
         "{value}"
     );
-    assert!(value["index"]["refreshed"].is_null(), "{value}");
+    assert!(
+        !value["index"]["refreshed_files"]
+            .as_array()
+            .unwrap()
+            .contains(&"widget.rb".into()),
+        "{value}"
+    );
     let cause = value["index"]["cause"].as_str().unwrap_or_default();
     assert!(cause.contains("another trekr"), "stale says why: {value}");
     assert_eq!(
@@ -4481,8 +4492,14 @@ fn read_commands_answer_and_exit_while_another_process_writes() {
 
     drop((store, usage));
     let value = json(&trekr(&db, &dir, &["--def", "widget.rb:9:5", "--json"]));
-    assert_eq!(value["index"]["refreshed"], "widget.rb", "{value}");
-    assert!(value["index"].get("busy").is_none(), "{value}");
+    assert!(
+        value["index"]["refreshed_files"]
+            .as_array()
+            .unwrap()
+            .contains(&"widget.rb".into()),
+        "{value}"
+    );
+    assert!(value["index"].get("busy_files").is_none(), "{value}");
     assert_eq!(value["definition"][0]["line"], 14, "{value}");
     let _ = fs::remove_dir_all(&dir);
 }
@@ -4512,10 +4529,6 @@ fn an_edit_git_has_not_noticed_is_read_by_the_next_query() {
     let value = json(&trekr(&db, &dir, &["--def", "caller.rb:1:12", "--json"]));
     assert_eq!(value["definition"][0]["line"], 8, "{value}");
     assert_eq!(value["index"]["stale"], false, "nothing else lags: {value}");
-    assert!(
-        value["index"]["refreshed"].is_null(),
-        "not the file asked about"
-    );
     assert_eq!(
         value["index"]["refreshed_files"],
         serde_json::json!(["widget.rb"])
@@ -4524,7 +4537,13 @@ fn an_edit_git_has_not_noticed_is_read_by_the_next_query() {
     // Nothing a query reads is kept: the next one reads it again.
     let value = json(&trekr(&db, &dir, &["--def", "widget.rb:9:5", "--json"]));
     assert_eq!(value["definition"][0]["line"], 17, "{value}");
-    assert_eq!(value["index"]["refreshed"], "widget.rb", "{value}");
+    assert!(
+        value["index"]["refreshed_files"]
+            .as_array()
+            .unwrap()
+            .contains(&"widget.rb".into()),
+        "{value}"
+    );
 
     // A method only the edit defines.
     fs::write(dir.join("caller.rb"), "Widget.new.fresh\n").unwrap();
@@ -4567,7 +4586,6 @@ fn whole_checkout_questions_read_edits_and_say_what_may_lag() {
     .unwrap();
     let (value, tier) = dead(&["--json"]);
     assert_eq!(tier.as_deref(), Some("single-caller"), "{value}");
-    assert!(value["index"]["refreshed"].is_null(), "{value}");
     assert_eq!(
         value["index"]["refreshed_files"],
         serde_json::json!(["widget.rb"]),
@@ -4597,13 +4615,15 @@ fn whole_checkout_questions_read_edits_and_say_what_may_lag() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(said.contains("read as it is now"), "{said}");
 
-    // `--refs NAME` is a bare array in JSON: it says so on stderr, and
-    // NDJSON's closing line carries `index`.
-    let out = trekr(&db, &dir, &["--refs", "resize", "--json"]);
-    assert!(json(&out).is_array());
-    let said = String::from_utf8_lossy(&out.stderr);
-    assert!(said.contains("read as it is now"), "{said}");
+    // `--refs NAME` carries `index` as every answer does (DEC-951), and
+    // NDJSON's closing line too, after one line per row.
+    let answer = json(&trekr(&db, &dir, &["--refs", "resize", "--json"]));
+    assert_eq!(answer["query"], "resize", "{answer}");
+    assert_eq!(answer["name"], "resize", "{answer}");
+    assert_eq!(answer["index"]["stale"], false, "{answer}");
+    let rows = answer["references"].as_array().unwrap().len();
     let out = trekr(&db, &dir, &["--refs", "resize", "--ndjson"]);
+    assert_eq!(stdout(&out).lines().count(), rows + 1, "{}", stdout(&out));
     let last: serde_json::Value =
         serde_json::from_str(stdout(&out).lines().last().unwrap()).unwrap();
     assert_eq!(last["answer"]["index"]["stale"], false, "{last}");
@@ -4910,7 +4930,13 @@ fn an_untracked_file_is_read_as_it_is_now() {
     .unwrap();
     let value = json(&trekr(&db, &dir, &["--def", "extra.rb:3:5", "--json"]));
     assert_eq!(value["definition"][0]["line"], 6, "{value}");
-    assert_eq!(value["index"]["refreshed"], "extra.rb", "{value}");
+    assert!(
+        value["index"]["refreshed_files"]
+            .as_array()
+            .unwrap()
+            .contains(&"extra.rb".into()),
+        "{value}"
+    );
     let value = json(&trekr(&db, &dir, &["--refs", "Extra#z", "--json"]));
     assert_eq!(value["counts"]["confirmed"], 1, "{value}");
     // A class only a new file declares: the namespace moves too.

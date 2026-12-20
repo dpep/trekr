@@ -103,7 +103,6 @@
 --dead $.index: object
 --dead $.index.cause: string
 --dead $.index.hint: string
---dead $.index.refreshed: null
 --dead $.index.refreshed_files: array
 --dead $.index.refreshed_files[]: string
 --dead $.index.stale: bool
@@ -167,12 +166,10 @@
 --def $.definition[].root: string
 --def $.fqn: string
 --def $.index: object
---def $.index.busy: string
 --def $.index.busy_files: array
 --def $.index.busy_files[]: string
 --def $.index.cause: string
 --def $.index.hint: string
---def $.index.refreshed: null|string
 --def $.index.refreshed_files: array
 --def $.index.refreshed_files[]: string
 --def $.index.stale: bool
@@ -250,7 +247,7 @@
 --index $.ruby.how: string
 --index $.ruby.root: string
 --index $.ruby.version: string
---refs $: array|object
+--refs $: object
 --refs $.caveats: array
 --refs $.code: int
 --refs $.counts: object
@@ -275,7 +272,6 @@
 --refs $.index: object
 --refs $.index.cause: string
 --refs $.index.hint: string
---refs $.index.refreshed: null|string
 --refs $.index.refreshed_files: array
 --refs $.index.refreshed_files[]: string
 --refs $.index.stale: bool
@@ -295,12 +291,15 @@
 --refs $.references[].called_as: string
 --refs $.references[].col: int
 --refs $.references[].from: string
---refs $.references[].kind: string {read,write}
+--refs $.references[].kind: string {class,constant,method,module,read,write}
 --refs $.references[].line: int
+--refs $.references[].nesting: array
+--refs $.references[].nesting[]: string
 --refs $.references[].owner: string
 --refs $.references[].path: string
 --refs $.references[].receiver: string
 --refs $.references[].receiver_type: string
+--refs $.references[].role: string
 --refs $.references[].root: string
 --refs $.references[].tier: string {confirmed,possible}
 --refs $.references[].why: string
@@ -310,27 +309,16 @@
 --refs $.status: string {no_such_method,residue,resolved}
 --refs $.under: string {variable}
 --refs $.variable: string
---refs $[]: object
---refs $[].col: int
---refs $[].kind: string {class,constant,method,module}
---refs $[].line: int
---refs $[].nesting: array
---refs $[].nesting[]: string
---refs $[].owner: string
---refs $[].path: string
---refs $[].receiver: string
---refs $[].role: string
---refs $[].root: string
---refs $[].tier: string {confirmed}
 --refs NAME --ndjson $: object
 --refs NAME --ndjson $.answer: object
 --refs NAME --ndjson $.answer.index: object
 --refs NAME --ndjson $.answer.index.cause: string
 --refs NAME --ndjson $.answer.index.hint: string
---refs NAME --ndjson $.answer.index.refreshed: null
 --refs NAME --ndjson $.answer.index.refreshed_files: array
 --refs NAME --ndjson $.answer.index.refreshed_files[]: string
 --refs NAME --ndjson $.answer.index.stale: bool
+--refs NAME --ndjson $.answer.name: string
+--refs NAME --ndjson $.answer.query: string
 --refs NAME --ndjson $.answer.rows: int
 --status $: object
 --status $.checkouts: array
