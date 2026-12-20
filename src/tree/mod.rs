@@ -1911,6 +1911,12 @@ impl Tree {
                 let Some((how, at, module)) = next else {
                     break;
                 };
+                // Concern's `append_features` runs nothing on a class whose
+                // superclass has the concern already (`base < self`).
+                if how == "include" && self.is_concern(&module) && self.inherited(&scope, &module) {
+                    applied.insert((how.to_string(), module));
+                    continue;
+                }
                 let edges = self.hook_edges(mixed, how, module, &mut applied);
                 let entry = self
                     .names
@@ -1962,6 +1968,35 @@ impl Tree {
                     }
                 }
             }
+        }
+    }
+
+    /// Does a superclass of `class` write a mixin of `module`?
+    fn inherited(&self, class: &str, module: &str) -> bool {
+        let mut seen = HashSet::from([class.to_string()]);
+        let mut at = class.to_string();
+        loop {
+            let Some(target) = self.names.get(&at).and_then(EntryRef::superclass) else {
+                return false;
+            };
+            let Some(parent) = self.superclass_of(&at, &target) else {
+                return false;
+            };
+            if !seen.insert(parent.clone()) {
+                return false;
+            }
+            let mixins = self.names.get(&parent).map(EntryRef::mixins);
+            let mixes = mixins
+                .unwrap_or_default()
+                .into_iter()
+                .any(|(_, target, _)| {
+                    self.resolve_written(target)
+                        .is_some_and(|fqn| self.namespace_of(&fqn) == module)
+                });
+            if mixes {
+                return true;
+            }
+            at = parent;
         }
     }
 

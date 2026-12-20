@@ -1,0 +1,6 @@
+# Concern's `append_features` runs nothing on a class whose superclass has
+# the concern already: Y's `include A` prepends no second N1, so `extend N3`
+# answers. A `singleton_class.prepend` written in the body does prepend.
+def app.rb:34:3 status=resolved owner=N3
+def app.rb:35:4 status=resolved owner=N1
+def app.rb:36:4 status=resolved owner=N1

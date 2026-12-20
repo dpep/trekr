@@ -529,6 +529,7 @@ ruby tests/testbed/1245-a-computed-class-name-in-with-options-types-no-associati
 ruby tests/testbed/1245-a-computed-class-name-in-with-options-types-no-association/app/models/post.rb 205f73f421d090ab
 ruby tests/testbed/1245-a-computed-class-name-in-with-options-types-no-association/app/models/status.rb 83cba0c8a7a022a9
 ruby tests/testbed/1245-a-computed-class-name-in-with-options-types-no-association/app/models/thread_item.rb a2b0b571f2108894
+ruby tests/testbed/1246-a-concern-a-superclass-has-runs-no-included-block-again/app.rb 368bec5f0221a7c2
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/app.rb 4e5feab21068946b
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/db/schema.rb 605660cd74dede06
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/stubs.rb 58a7bd9cbd080618

@@ -5847,7 +5847,9 @@ do` are the `extend M` and `class << self; prepend M; end` written there,
 and are routed as those are. The prepend is a mixed edge, so it reaches the
 class whose own `include` names the concern; through a concern that
 includes the concern it stops at that concern, as DEC-103's includes do.
-Testbed 1239.
+Testbed 1239. A class whose superclass has the concern already gets none of
+the block's edges: Concern's `append_features` asks `base < self` and runs
+nothing then. Testbed 1246.
 
 **Checked** by `fuzz_mixins.py`, whose `included` blocks now also `extend`
 an earlier module, seeds 1 and 2 × 200: 62 and 70 wrong at 15ec36ae, 64
