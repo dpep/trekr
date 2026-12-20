@@ -3179,11 +3179,11 @@ impl<'pr> Extractor<'_> {
             owner = self.mixed_owner(Relation::Include);
             own = None;
         }
-        // `extend M` inside `included do` extends the includer, which is
-        // what Concern does with `ClassMethods`: M is one of its ancestors.
+        // `extend M` inside `included do` extends the includer, as Concern
+        // does with `ClassMethods`, and after it: M sits ahead of it.
         if relation == Relation::Extend && self.in_concerns_included_block() {
             owner.insert(0, "ClassMethods".to_string());
-            relation = Relation::Include;
+            relation = Relation::Prepend;
             self.declare_class_methods();
         }
         let any = self.push_mixins(owner, relation, args, own);

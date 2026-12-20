@@ -23,6 +23,11 @@
 
 ### Fixed
 
+- **A module a concern's `included` block extends sits ahead of its
+  `ClassMethods`**: Concern extends `ClassMethods` first and runs the block
+  after, so `extend ActiveModel::Naming` there comes first on the
+  includer's class side. A class method both define answered the
+  `ClassMethods` one. The store is rebuilt on the next run.
 - **`super` in a module a class extends lands**: in a concern's
   `class_methods` block, or a module a class `extend`s, `--def` on `super`
   was residue ("no class the index knows mixes it in"), and `--dead` graded

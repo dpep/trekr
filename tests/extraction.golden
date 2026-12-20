@@ -1,6 +1,6 @@
 # Each testbed input's stored facts, hashed, at the store version below.
 # Regenerate: UPDATE_GOLDEN=1 cargo test --lib extraction_matches_its_golden
-version 94
+version 95
 erb tests/testbed/1058-a-route-helper-goes-to-its-route/app/views/posts/show.html.erb 5e6f51e250165b3e
 erb tests/testbed/1067-render-of-a-symbol-names-a-template/app/views/posts/edit.html.erb cc463c8566791699
 erb tests/testbed/1099-an-isolated-engine-with-no-named-route/engines/blog/app/views/blog/posts/index.html.erb a85a49f93cb38dc2
@@ -193,7 +193,7 @@ ruby tests/testbed/062-a-let-is-typed-by-what-its-block-returns/spec/widget_spec
 ruby tests/testbed/070-a-mixin-sent-to-a-class-is-its-ancestor/app.rb be77bd3dd743d782
 ruby tests/testbed/071-an-on-load-block-mixes-into-the-class-that-runs-the-hook/app.rb 2e0a367da216461b
 ruby tests/testbed/071-an-on-load-block-mixes-into-the-class-that-runs-the-hook/engine/base.rb 1ffd6414d8b061fb
-ruby tests/testbed/072-a-concerns-included-block-runs-on-the-includer/app.rb 7ecea29cfd997d65
+ruby tests/testbed/072-a-concerns-included-block-runs-on-the-includer/app.rb c46ace8938efb345
 ruby tests/testbed/080-an-enum-defines-what-rails-generates/app.rb 4a185c50279d1116
 ruby tests/testbed/080-an-enum-defines-what-rails-generates/db/schema.rb bbfc7a0a7a43f2ec
 ruby tests/testbed/081-rails-macros-declare-their-methods/app.rb c29b311df5993611
@@ -510,7 +510,7 @@ ruby tests/testbed/1234-a-column-behind-a-concerns-enum-is-no-override/app/model
 ruby tests/testbed/1234-a-column-behind-a-concerns-enum-is-no-override/app/models/post/visibility.rb 358fa00892cd870d
 ruby tests/testbed/1234-a-column-behind-a-concerns-enum-is-no-override/db/schema.rb 68748e39496824bb
 ruby tests/testbed/1235-super-in-a-module-a-class-side-holds/app.rb 412c18ac93f316f5
-ruby tests/testbed/1236-an-included-blocks-extend-sits-ahead-of-class-methods/app.rb 7295aa211ee5f494
+ruby tests/testbed/1236-an-included-blocks-extend-sits-ahead-of-class-methods/app.rb ebeb90e22e0374d0
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/active_record.rb bf77279fa4459529
 ruby tests/testbed/124-only-a-models-scope-runs-on-a-relation/app.rb 27d0dd0659bb3d47
 ruby tests/testbed/125-rails-generated-methods-sit-behind-the-class/app.rb 4e5feab21068946b

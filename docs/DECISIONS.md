@@ -5823,6 +5823,13 @@ PrimaryKey` now reaches `ActiveRecord::Base`, and railties' generator calls
 it there. Without DEC-081's amendment the same change had made three
 controller methods `unreferenced`.
 
+*Amended:* the route through `ClassMethods` is a prepend to it, not an
+include. Concern extends the includer with `ClassMethods` before it runs
+`included do`, so a module that block extends sits ahead of `ClassMethods`
+on the class side. As an include it sat behind: ActiveRecord::Base's
+`ActiveModel::Naming#inherited` and `Validations::ClassMethods#inherited`
+answered each other's `super`. Testbed 1236.
+
 ## DEC-104 — An `on_load` block's parameter and `def`s are the hooked class's
 
 **Decided.** Two leftovers of DEC-098:
