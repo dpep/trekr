@@ -8,6 +8,9 @@
   Ruby**, read as rbenv reads it: the first word of the first line that
   is not blank or a comment. Such a file named none, and the checkout ran
   on the machine's default Ruby.
+- **A version naming its patchlevel — `ruby-3.4.10-p0`, `2.0.0-p647` —
+  names that release**, in a version file and in an install's directory
+  name alike, so it matches the install of that version.
 
 ## 0.12.3 — 2026-12-21
 

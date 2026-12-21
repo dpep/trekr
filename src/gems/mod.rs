@@ -503,15 +503,28 @@ fn project_ruby(repo: &Path) -> Option<String> {
     })
 }
 
-/// `3.4.1` from `ruby-3.4.1`, `"3.4.1"` or rvm's `ruby-3.4.1@gemset`;
-/// `None` for anything that is not a version — `system`, `jruby-9.4`,
-/// `>= 3.3`.
+/// `3.4.1` from `ruby-3.4.1`, `"3.4.1"`, rvm's `ruby-3.4.1@gemset` or
+/// `3.4.1-p0`; `None` for anything that is not a version — `system`,
+/// `jruby-9.4`, `>= 3.3`.
 fn ruby_version_text(text: &str) -> Option<String> {
     let text = text.trim().trim_matches(|c| c == '"' || c == '\'');
     let text = text.strip_prefix("ruby-").unwrap_or(text);
-    let text = text.split('@').next().unwrap_or(text);
+    let text = without_patchlevel(text.split('@').next().unwrap_or(text));
     text.starts_with(|c: char| c.is_ascii_digit())
         .then(|| text.to_string())
+}
+
+/// `2.0.0` from `2.0.0-p647`: rvm and ruby-build name an install by its
+/// patchlevel, which only ever had one per release.
+fn without_patchlevel(version: &str) -> &str {
+    match version.rsplit_once("-p") {
+        Some((release, level))
+            if !level.is_empty() && level.chars().all(|c| c.is_ascii_digit()) =>
+        {
+            release
+        }
+        _ => version,
+    }
 }
 
 /// The Ruby version a version manager reads from `dir`, and the file it is
@@ -1220,6 +1233,18 @@ BUNDLED WITH
         assert_eq!(default_gem_stdlib(&empty), Some(stdlib));
         assert_eq!(default_gem_stdlib(installed.parent().unwrap()), None);
         let _ = std::fs::remove_dir_all(&prefix);
+    }
+
+    #[test]
+    fn a_version_files_patchlevel_is_not_its_version() {
+        for (written, read) in [
+            ("ruby-2.0.0-p647", Some("2.0.0")),
+            ("3.4.10-p0", Some("3.4.10")),
+            ("3.5.0-preview1", Some("3.5.0-preview1")),
+            ("system", None),
+        ] {
+            assert_eq!(ruby_version_text(written).as_deref(), read, "{written}");
+        }
     }
 
     #[test]

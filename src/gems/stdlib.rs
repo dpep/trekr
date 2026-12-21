@@ -876,7 +876,7 @@ fn installs() -> Vec<PathBuf> {
 fn install_version(prefix: &Path) -> Option<Version> {
     let name = prefix.file_name()?.to_string_lossy();
     let name = name.strip_prefix("ruby-").unwrap_or(&name);
-    Version::parse(name.split(['_', '@']).next()?)
+    Version::parse(super::without_patchlevel(name.split(['_', '@']).next()?))
 }
 
 /// The stdlib of the highest installed Ruby `version` names: `3.4.9`
@@ -1330,5 +1330,14 @@ end
             Some(v("3.4.9"))
         );
         assert_eq!(install_version(Path::new("/x/3.4.9_1")), Some(v("3.4.9")));
+        // A patchlevel is the release's own: `2.0.0-p647` is 2.0.0.
+        assert_eq!(
+            install_version(Path::new("/x/ruby-2.0.0-p647")),
+            Some(v("2.0.0"))
+        );
+        assert_eq!(
+            install_version(Path::new("/x/3.5.0-preview1")),
+            Some(v("3.5.0-preview1"))
+        );
     }
 }
