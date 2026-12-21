@@ -108,6 +108,12 @@ pub(crate) struct Candidate {
     pub(crate) site: Site,
 }
 
+/// The `why` of a subclass's override of a method called on `self`.
+pub(crate) const SELF_OVERRIDE: &str = "a subclass overrides it, and `self` may be one";
+/// The `why` of a subclass's override of a method a `delegate` sends to.
+pub(crate) const DELEGATE_OVERRIDE: &str =
+    "a subclass overrides it, and the delegate's target may be one";
+
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct MethodAnswer {
     pub(crate) status: Status,
@@ -958,13 +964,7 @@ fn through_delegate(
         rivals: Vec::new(),
     };
     let overrides: Vec<Candidate> = if bound {
-        overrides_of(
-            tree,
-            &target,
-            &found,
-            loaded,
-            "a subclass overrides it, and the delegate's target may be one",
-        )
+        overrides_of(tree, &target, &found, loaded, DELEGATE_OVERRIDE)
     } else {
         Vec::new()
     };
@@ -1464,13 +1464,7 @@ fn self_overrides(
     found: &crate::tree::MethodDef,
     loaded: Loaded,
 ) -> Vec<Candidate> {
-    overrides_of(
-        tree,
-        receiver,
-        found,
-        loaded,
-        "a subclass overrides it, and `self` may be one",
-    )
+    overrides_of(tree, receiver, found, loaded, SELF_OVERRIDE)
 }
 
 /// The definitions a receiver of `receiver`'s type may run in place of
