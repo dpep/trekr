@@ -482,8 +482,12 @@ repro:
   zone's per-CPU caches. DEC-941 recorded the rise; whether to cap it (fewer
   parse threads on a small corpus, Prism's arena on jemalloc) is open.
 
-rails (Active Record's suite) and brew (its own RSpec suite) are in
-COMPARISON.md as of 0.12.2. What that run left open:
+rails (Active Record's suite) is in COMPARISON.md as of 0.12.2. brew was
+tried as the Sorbet-typed corpus and dropped: 216 of its 500 sites run
+brew's own no-op `sig`/`T.let`/`T.cast` stand-ins (no engine's answer can
+match), and ruby-lsp would not run under `compare.py` (it sits in an
+optional `vscode` bundle group). Its gold set stays in
+`~/.local/share/trekr-compare/gold-2026-12-20/`. What that run left open:
 
 - **Rerun every "ready, cold" after the next release**: 0.12.2's slow
   LSP cold ready (rails 13–43 s against 7.1 s for `--index`) was the disk
@@ -494,8 +498,6 @@ COMPARISON.md as of 0.12.2. What that run left open:
   `Library/Homebrew` reported no Gemfile though one is there (not checked
   further).
 - **trekr's LSP restart takes 0.3–0.8 s on brew**, 0.01 s elsewhere.
-- **ruby-lsp could not be scored on brew**: from brew's own bundle it answers
-  `initialize` by hand but idles under `compare.py`.
 - **`compare.py`'s test-double filter knows RSpec's and WebMock's paths, not
   Minitest's** `stub`: two rails sites land there.
 

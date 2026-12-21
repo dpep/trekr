@@ -4,7 +4,7 @@ Each engine is asked `textDocument/definition` over LSP at call sites whose
 answer Ruby itself recorded: the TracePoint gold set
 ([BASELINE.md](BASELINE.md#runtime-truth-the-tracepoint-gold-set-session-12)).
 `script/compare.py` produces every row. Latest run: **2026-12-20**, the released
-trekr **0.12.2**, on gold sets traced 2026-12-16 (rails and brew: 2026-12-20).
+trekr **0.12.2**, on gold sets traced 2026-12-16 (rails: 2026-12-20).
 
 **correct@1** means the first location returned is the file and line Ruby ran
 (±1). **wrong@1** means the engine answered and the first location is
@@ -111,44 +111,6 @@ at 9 and is right at 3.
   `delegate`, and two methods Minitest's `stub` replaced.
 * Two more: a method defined in both branches of an `if` on Ruby's version,
   and `Set#freeze` in the `set` gem where Ruby ran its own.
-
-## brew — 500 sites, public, Sorbet-typed
-
-Homebrew/brew: not Rails, and 2,354 of its 2,681 Ruby files are `typed:
-strict` or `true`, so Sorbet as configured is scored on code it checks.
-
-| engine | answered | correct@1 | wrong@1 | found | ready, cold | ready, restart | warm | peak RSS |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| trekr 0.12.2 | 96.6 % | **42.4 %** | **54.2 %** | **43.0 %** | 4.4 s | **0.51 s** | **1.7 ms** | **89 MB** |
-| Sorbet 0.6.13746, as configured | **97.2 %** | 29.8 % | 67.4 % | 30.8 % | **1.6 s** | 1.6 s | 5.1 ms | 300 MB |
-
-ruby-lsp is not scored here; see below.
-
-**Most of these sites have no right answer an engine could give.** brew runs
-with sorbet-runtime's checks off and replaces `sig`, `T.let` and `T.cast` with
-no-ops of its own (`standalone/sorbet.rb`), which is what the trace records;
-and `require` runs Bootsnap's. Split by where Ruby went:
-
-| sites, by where Ruby went | sites | trekr right / wrong | Sorbet right / wrong |
-| --- | ---: | ---: | ---: |
-| brew's no-op `sig`, `T.let`, `T.cast` | 216 | 24 / 192 | 0 / 215 |
-| `require`, Bootsnap's | 55 | 0 / 55 | 0 / 55 |
-| into sorbet-runtime | 40 | 33 / 7 | 0 / 39 |
-| **everything else** | **189** | **155 / 17** | **149 / 28** |
-
-On the 189, trekr is right at 82 % and wrong at 9.0 %, Sorbet right at 79 %
-and wrong at 15 %: within the interval of a sample this size. trekr is right
-at 11 where Sorbet is not, Sorbet at 5 where trekr is not (trekr declines 3).
-Sorbet answers `sig` with its own RBI for `T::Sig`, and most calls into
-sorbet-runtime with the RBI it ships for `T`: wrong by construction. trekr
-finds the `T.let` shim at 23 sites and answers sorbet-runtime's `sig` at all
-but one.
-
-Of trekr's 17 wrong among the 189: 4 are stdlib methods answered from another
-Ruby (Ruby 3.4.9's `fileutils.rb` for the portable Ruby 4.0.10's, because
-trekr passes over a Ruby that carries no `rbs` gem); 4 are `def_delegators`
-answered with the method they send to (DEC-211); 2 answer `def_node_matcher`
-with the RBI that declares it; the rest resolve to another class's method.
 
 ## What moved since 0.11.1
 
@@ -318,26 +280,8 @@ fewer, peaks at 126 MB of footprint and settles at 78 MB.
   it, so the beta is scored on the same gem files. Two sites land in
   Minitest's `stub`, which the sampler's
   test-double filter knows only by RSpec's and WebMock's paths.
-* **brew's gold set comes from its own RSpec suite**, run as `brew tests
-  --no-parallel --seed 12` in a clone, offline (`~needs_network`, `~needs_ci`,
-  `~needs_linux`), with sorbet-runtime's checks off as brew runs outside its
-  tests (`HOMEBREW_TESTS_NO_SORBET_RUNTIME=1`). Only the 145 top-level files of
-  `Library/Homebrew/test/` ran (4,949 examples, 20 failing: sandbox sockets
-  and the installer), on brew's portable Ruby 4.0.10. Sites in or into
-  `Library/Homebrew/test/` are left out; calls inside the vendored gems are
-  gem code. The 500 are drawn from 23,953.
-* **ruby-lsp is not scored on brew.** brew pins ruby-lsp 0.26.11 in an
-  optional `vscode` group, so the bundle ruby-lsp composes from our gem home
-  leaves it out and the server cannot start. Run from brew's own bundle, as
-  brew's `.vscode/ruby-lsp-activate.sh` runs it, it answers `initialize` by
-  hand but sat idle under `compare.py` until stopped after 4 minutes; the
-  0.27 beta, tried once, did the same. Not pursued within this run.
-* **Sorbet on brew is `bundle exec srb tc --lsp` in `Library/Homebrew`**, with
-  brew's `sorbet/config` and the 0.6.13746 its lockfile pins. trekr was
-  pointed at the same directory. trekr's restart takes 0.3–0.8 s on brew,
-  where it is 0.01 s on the other corpora; not yet explained.
-* **mastodon is upstream `2f40549d4`**, rails `646e6c2e48c`, brew
-  `bd35fb4f8f`, discourse `d55f1dcce56`. The bench
+* **mastodon is upstream `2f40549d4`**, rails `646e6c2e48c`,
+  discourse `d55f1dcce56`. The bench
   corpus at `~/code/lib/ruby/mastodon` cannot boot (no `config/*.yml`, `bin/`
   or `.ruby-version`), so the engines ran on a full checkout.
 * **The machine was quiet**: Apple M2, 8 cores, load average 3.0–4.0 as each
@@ -349,9 +293,9 @@ fewer, peaks at 126 MB of footprint and settles at 78 MB.
   the gap is not explained. trekr's peak RSS is
   a cold run's; restarted, it peaks at 166 MB on discourse and 121 MB on
   mastodon.
-* **rails and brew were measured 2026-12-20 under load**, beside another job:
-  load average 5.2–8.0 as each rails run started, 3.5–8.7 for brew. Three
-  interleaved rounds each, medians, after a setup round (ruby-lsp composing
+* **rails was measured 2026-12-20 under load**, beside another job:
+  load average 5.2–8.0 as each run started. Three
+  interleaved rounds, medians, after a setup round (ruby-lsp composing
   its bundles) that is not counted. Accuracy was the same in every
   round, the first included. trekr's cold ready on rails ran 13, 43 and 17 s
   (95 s in the first round, at load 11–15), where `trekr --index` of the
@@ -586,19 +530,7 @@ TREKR_DB=/tmp/trekr-compare/rails.db $TREKR/script/compare.py \
   --root /tmp/rails --sample 500 --exclude activerecord/test/
 ```
 
-brew's gold set is `brew tests` with its `bundle exec rspec` swapped for
-`bundle exec ruby trace_gold.rb` (`TREKR_EXERCISE=exercise_rspec.rb`,
-`TREKR_SPECS` = brew's own rspec arguments plus `test/*_spec.rb`): a
-26-line external command, `brew-tracetests.rb`, on `PATH`, that prepends a
-`system` override to `Homebrew::DevCmd::Tests`. It runs from a clone's
-`bin/brew` with `HOMEBREW_CACHE`, `HOMEBREW_TEMP` and `HOMEBREW_LOGS` in
-scratch, `HOMEBREW_NO_AUTO_UPDATE=1` and `HOMEBREW_TESTS_NO_SORBET_RUNTIME=1`,
-so brew downloads its portable Ruby into the clone and nothing touches an
-installed Homebrew. The trace labels the clone's `vendor/` as app code;
-those call sites were relabelled `gem` afterwards. The engines run in
-`<clone>/Library/Homebrew` on that portable Ruby, with
-`BUNDLE_WITH=style:typecheck:vscode`, and `--exclude Library/Homebrew/test/`
-(relative to the clone). The gold sets are kept in
+The gold sets are kept in
 `~/.local/share/trekr-compare/gold-2026-12-20/`.
 
 widget_shop works the same way as discourse, on a clone and its SQLite
