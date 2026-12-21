@@ -490,9 +490,6 @@ optional `vscode` bundle group). Its gold set stays in
 `~/.local/share/trekr-compare/gold-2026-12-20/`. ruby-lsp's own repo is the
 Sorbet-typed corpus in its place, as of 0.12.3. What those runs left open:
 
-- **Rerun every "ready, cold" after the next release**: 0.12.2's slow
-  LSP cold ready (rails 13–43 s against 7.1 s for `--index`) was the disk
-  I/O tier, dropped since (DEC-062).
 - **trekr passes over a Ruby that carries no `rbs` gem** and takes another's
   stdlib: on brew it read rvm's Ruby 3.4.9 instead of brew's portable 4.0.10
   on `PATH`, which cost 4 of 189 sites, and `--index` of

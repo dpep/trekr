@@ -3,9 +3,11 @@
 Each engine is asked `textDocument/definition` over LSP at call sites whose
 answer Ruby itself recorded: the TracePoint gold set
 ([BASELINE.md](BASELINE.md#runtime-truth-the-tracepoint-gold-set-session-12)).
-`script/compare.py` produces every row. Latest run: **2026-12-20**, the released
-trekr **0.12.2**, on gold sets traced 2026-12-16 (rails: 2026-12-20;
-ruby-lsp: 2026-12-21, scored with trekr 0.12.3).
+`script/compare.py` produces every row. Accuracy and warm latency:
+**2026-12-20**, the released trekr **0.12.2**, on gold sets traced 2026-12-16
+(rails: 2026-12-20). Ready and peak RSS: **2026-12-21**, trekr **0.12.3**,
+which answers every site as 0.12.2 does. ruby-lsp's corpus: all of it
+2026-12-21, at 0.12.3.
 
 **correct@1** means the first location returned is the file and line Ruby ran
 (±1). **wrong@1** means the engine answered and the first location is
@@ -21,8 +23,8 @@ footprint does not ([What 0.12.2 costs](#what-0122-costs-against-0121)).
 
 | engine | answered | correct@1 | wrong@1 | found | ready, cold | ready, restart | warm | peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| trekr 0.12.2 | **88.2 %** | **81.0 %** | **7.2 %** | **81.8 %** | **13 s** | **0.01 s** | 1.4 ms | **260 MB** |
-| ruby-lsp 0.26.9 | 64.0 % | 50.2 % | 13.8 % | 56.2 % | 17 s | 17 s | **0.72 ms** | 860 MB |
+| trekr 0.12.3 | **88.2 %** | **81.0 %** | **7.2 %** | **81.8 %** | **10 s** | **0.01 s** | 1.4 ms | **260 MB** |
+| ruby-lsp 0.26.9 | 64.0 % | 50.2 % | 13.8 % | 56.2 % | 20 s | 20 s | **0.72 ms** | 910 MB |
 
 trekr is right at 156 sites where ruby-lsp is not, and ruby-lsp at 2 where
 trekr is not; trekr declines both. Of the 36 sites where trekr's first
@@ -40,9 +42,9 @@ right at 81.8 % and wrong at 15.2 %.
 
 | engine | answered | correct@1 | wrong@1 | found | ready, cold | ready, restart | warm | peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| trekr 0.12.2 | **81.6 %** | **63.4 %** | **18.2 %** | **65.0 %** | 5.8 s | **0.01 s** | **1.0 ms** | **190 MB** |
-| ruby-lsp 0.26.11 | 72.8 % | 49.2 % | 23.6 % | 56.8 % | 13 s | 13 s | 1.1 ms | 650 MB |
-| ruby-lsp 0.27.0.beta5 (Rubydex 0.4.4) | 69.0 % | 45.6 % | 23.4 % | 54.6 % | **3.9 s** | 3.9 s | 1.4 ms | 470 MB |
+| trekr 0.12.3 | **81.6 %** | **63.4 %** | **18.2 %** | **65.0 %** | 4.8 s | **0.01 s** | **1.0 ms** | **200 MB** |
+| ruby-lsp 0.26.11 | 72.8 % | 49.2 % | 23.6 % | 56.8 % | 11 s | 11 s | 1.1 ms | 680 MB |
+| ruby-lsp 0.27.0.beta5 (Rubydex 0.4.4) | 69.0 % | 45.6 % | 23.4 % | 54.6 % | **3.0 s** | 3.0 s | 1.4 ms | 490 MB |
 
 A narrower lead. mastodon calls more through untyped receivers (serializer
 `object`, controller `params`, association readers) and declares more of its
@@ -63,11 +65,11 @@ spread (0.90–1.1 ms and 1.0–1.6 ms).
 
 | engine | answered | correct@1 | wrong@1 | found | ready, cold | ready, restart | warm | peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| trekr 0.12.2 | **100 %** | **67 %** | 33 % | **67 %** | 4.3 s | **0.01 s** | 0.37 ms | **120 MB** |
-| ruby-lsp 0.26.11 † | 78 % | 49 % | 29 % | 54 % | 8.1 s | 8.1 s | 0.24 ms | 420 MB |
-| ruby-lsp 0.27.0.beta5 (Rubydex) † | 56 % | 35 % | 21 % | 38 % | 2.0 s | 2.0 s | 1.5 ms | 350 MB |
-| Sorbet 0.6.13439, as configured | 13 % | 0 % | **13 %** | 0 % | 0.76 s | 0.76 s | **0.14 ms** | 160 MB |
-| Sorbet 0.6.13439, `--typed=true` | 59 % | 19 % | 40 % | 19 % | **0.73 s** | 0.73 s | 0.22 ms | 170 MB |
+| trekr 0.12.3 | **100 %** | **67 %** | 33 % | **67 %** | 3.5 s | **0.00 s** | 0.37 ms | 170 MB |
+| ruby-lsp 0.26.11 † | 78 % | 49 % | 29 % | 54 % | 8.3 s | 8.3 s | 0.24 ms | 540 MB |
+| ruby-lsp 0.27.0.beta5 (Rubydex) † | 56 % | 35 % | 21 % | 38 % | 2.1 s | 2.1 s | 1.5 ms | 360 MB |
+| Sorbet 0.6.13439, as configured | 13 % | 0 % | **13 %** | 0 % | **0.73 s** | 0.73 s | **0.14 ms** | 160 MB |
+| Sorbet 0.6.13439, `--typed=true` | 59 % | 19 % | 40 % | 19 % | 0.82 s | 0.82 s | 0.22 ms | **150 MB** |
 
 † Run on a copy without `sorbet/` and with byte-identical app code, where
 trekr scores the same.
@@ -84,9 +86,9 @@ SQLite. Framework code, not an app: the callers are the framework's internals.
 
 | engine | answered | correct@1 | wrong@1 | found | ready, cold | ready, restart | warm | peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| trekr 0.12.2 | 79.8 % | **67.8 %** | **12.0 %** | 69.8 % | 17 s | **0.01 s** | **1.7 ms** | **190 MB** |
-| ruby-lsp 0.26.11 | **86.0 %** | 60.4 % | 25.6 % | **72.2 %** | 9.8 s | 9.8 s | **1.7 ms** | 480 MB |
-| ruby-lsp 0.27.0.beta5 (Rubydex 0.4.4) | 79.4 % | 56.0 % | 23.4 % | 69.2 % | **3.8 s** | 3.8 s | 2.7 ms | 440 MB |
+| trekr 0.12.3 | 79.8 % | **67.8 %** | **12.0 %** | 69.8 % | 4.3 s | **0.01 s** | **1.7 ms** | **190 MB** |
+| ruby-lsp 0.26.11 | **86.0 %** | 60.4 % | 25.6 % | **72.2 %** | 8.2 s | 8.2 s | **1.7 ms** | 490 MB |
+| ruby-lsp 0.27.0.beta5 (Rubydex 0.4.4) | 79.4 % | 56.0 % | 23.4 % | 69.2 % | **2.3 s** | 2.3 s | 2.7 ms | 430 MB |
 
 trekr is right at 63 sites where ruby-lsp is not, and ruby-lsp at 26 where
 trekr is not; trekr declines 23 of those and is wrong at 3. Against the beta,
@@ -355,26 +357,28 @@ fewer, peaks at 126 MB of footprint and settles at 78 MB.
   discourse `d55f1dcce56`, ruby-lsp `0caadc14`. The bench
   corpus at `~/code/lib/ruby/mastodon` cannot boot (no `config/*.yml`, `bin/`
   or `.ruby-version`), so the engines ran on a full checkout.
-* **The machine was quiet**: Apple M2, 8 cores, load average 3.0–4.0 as each
-  run started and at most 5.3 as it ended. Each timing and peak RSS is the
-  median of 3 interleaved rounds, every run of them kept. Accuracy is the
-  same in every round, and as in the six loaded rounds before them. A cold
-  ready moves more than anything else: trekr's on discourse took 9.1–18 s,
-  where `trekr --index` of the same checkout took 6.0 s, once, at load 5.7;
-  the gap is not explained. trekr's peak RSS is
-  a cold run's; restarted, it peaks at 166 MB on discourse and 121 MB on
-  mastodon.
-* **rails was measured 2026-12-20 under load**, beside another job:
-  load average 5.2–8.0 as each run started. Three
-  interleaved rounds, medians, after a setup round (ruby-lsp composing
-  its bundles) that is not counted. Accuracy was the same in every
-  round, the first included. trekr's cold ready on rails ran 13, 43 and 17 s
-  (95 s in the first round, at load 11–15), where `trekr --index` of the
-  same checkout and bundle takes 7.1 s: the gap seen on discourse, wider.
-  It is the disk I/O tier 0.12.2's background index ran at, which macOS
-  holds back while other I/O is in flight; the next release drops it
-  (DEC-062), so every trekr "ready, cold" here is slower under load than
-  it will be.
+* **Ready and peak RSS were measured 2026-12-21 on a quiet machine**:
+  Apple M2, 8 cores, load average 3.1–4.0 as each run started and at most
+  5.4 as it ended. Three interleaved rounds after a setup round (ruby-lsp
+  composing its bundles) that is not counted; each figure is the median of
+  3, every run kept. Accuracy was the same in every run, and the same as
+  the tables'. ruby-lsp keeps no index between runs, so its restart is
+  another cold run and the table repeats its number, as it does for Sorbet
+  (on ruby-lsp's corpus, Sorbet's cold run starts from an empty cache).
+  A cold ready still moves the most: ruby-lsp's took 18–22 s on discourse,
+  10–17 s on mastodon, 7.1–13 s on rails and 7.8–14 s on widget_shop;
+  trekr's 9.6–13 s, 4.0–5.0 s, 4.0–4.3 s and 3.0–3.8 s. trekr's peak RSS is
+  a cold run's; restarted, it peaks at 166 MB on discourse, 122 MB on
+  mastodon and 124 MB on rails.
+* **trekr's cold ready is its `trekr --index`, within a second**, measured
+  in the same rounds (medians): discourse 10 s against 11 s, mastodon 4.8
+  against 4.1, widget_shop 3.5 against 2.8, rails 4.3 against 4.8, ruby-lsp
+  2.0 against 1.7. 0.12.2's background index ran at a disk I/O tier macOS
+  holds back while other I/O is in flight, which made its cold ready 13–43
+  s on rails under load; it runs at the default tier now (DEC-062).
+* **Accuracy and warm latency are 2026-12-20's**, three interleaved rounds
+  of 0.12.2 at load average 3.0–4.0, except rails', run beside another job
+  at 5.2–8.0, which latency feels and accuracy does not.
 
 ## Rubydex as a library
 
