@@ -4,6 +4,8 @@
 
 ### Changed
 
+- **The index is rebuilt once, on the first run**: the store's format
+  changed. Nothing to do but let it finish.
 - **Go to Definition on a call on `self` that a subclass overrides lists
   the overrides after the base's method**, and hover says `self` may be a
   subclass that overrides it — the template-method pattern, where
@@ -18,6 +20,20 @@
   methods, `resolved_via: evaluated`, and no longer count as possible
   callers of an app's own `resources` or `config`. Without actionpack or
   railties indexed the residue says so (DEC-956).
+- **A test double's symbol answers with the method it replaces.**
+  `--def` and hover on `:price` in Mocha's `widget.stubs(:price)` or
+  `widget.expects(:price)`, and Minitest's `widget.stub(:price, 1)`, land on
+  the receiver's `price`, as `send(:price)` does. `--dead` grades a
+  single caller a test stubs `lower`, naming the stub in its caveat
+  (DEC-960).
+- **A call on an instance variable a parent class writes is typed.** A
+  Minitest test reading `@item` that its base class's `setup` writes as
+  `Widget.new` answers `--def`, hover and `--refs` with `Widget`'s method
+  (`resolved_via: ivar`, DEC-961).
+- **A test double's hash is a reference to each method it stubs.**
+  `widget.stubs(price: 1)`, `receive_messages(price: 1)` and
+  `instance_double(Widget, price: 1)` count as possible references to
+  `price` in `--refs` and `--dead`, as `stubs(:price)` does (DEC-962).
 
 ### Fixed
 
