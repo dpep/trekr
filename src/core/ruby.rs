@@ -42,8 +42,16 @@ pub(crate) const BY_NAME: [&str; 7] = [
     "public_method",
 ];
 
-/// Name a method of their receiver without running it.
-const NAMES: [&str; 3] = ["method", "public_method", "respond_to?"];
+/// Name a method of their receiver without running it, as the test doubles
+/// that replace one do (DEC-960): Minitest's `stub`, Mocha's `stubs`/`expects`.
+const NAMES: [&str; 6] = [
+    "method",
+    "public_method",
+    "respond_to?",
+    "stub",
+    "stubs",
+    "expects",
+];
 
 /// Does this call's first symbol name a method of its receiver (DEC-093)?
 pub(crate) fn names_a_method(name: &str) -> bool {

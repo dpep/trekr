@@ -1,6 +1,6 @@
 # Each testbed input's stored facts, hashed, at the store version below.
 # Regenerate: UPDATE_GOLDEN=1 cargo test --lib extraction_matches_its_golden
-version 99
+version 100
 erb tests/testbed/1058-a-route-helper-goes-to-its-route/app/views/posts/show.html.erb 5e6f51e250165b3e
 erb tests/testbed/1067-render-of-a-symbol-names-a-template/app/views/posts/edit.html.erb cc463c8566791699
 erb tests/testbed/1099-an-isolated-engine-with-no-named-route/engines/blog/app/views/blog/posts/index.html.erb a85a49f93cb38dc2
@@ -561,6 +561,7 @@ ruby tests/testbed/1260-go-to-definition-lists-a-self-calls-overrides/app.rb afd
 ruby tests/testbed/127-a-marker-hedges-only-what-it-can-make/app.rb 31130f2c8ac6e7a6
 ruby tests/testbed/128-every-string-of-code-marks-or-reads/app.rb b55e6f658f605500
 ruby tests/testbed/129-a-macro-makes-methods-on-the-class-that-calls-it/app.rb f3819bedc97a0a53
+ruby tests/testbed/1291-a-test-double-names-a-method-of-its-receiver/app/shop.rb 0beee2eae442d4d2
 ruby tests/testbed/1291-a-test-double-names-a-method-of-its-receiver/app/widget.rb e6ed2e2ef7ad1392
 ruby tests/testbed/1291-a-test-double-names-a-method-of-its-receiver/test/widget_test.rb aed33340e4a5aa37
 ruby tests/testbed/130-a-string-of-code-is-read-with-the-names-it-is-handed/app.rb 9feb24809d21db1f

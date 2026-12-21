@@ -2,3 +2,14 @@
 # receiver, as `send` does: the symbol answered residue, "the receiver's type
 # is not determined", though the receiver was typed.
 def test/widget_test.rb:3:21 status=resolved owner=Widget site=app/widget.rb:2
+def test/widget_test.rb:4:19 status=resolved owner=Widget via=symbol site=app/widget.rb:6
+def test/widget_test.rb:5:21 status=resolved owner=Widget via=symbol site=app/widget.rb:10
+def test/widget_test.rb:6:19 status=resolved owner=Widget via=symbol site=app/widget.rb:2
+def test/widget_test.rb:7:18 status=resolved owner=Widget via=symbol site=app/widget.rb:6
+# A method the receiver does not have stays residue, saying which rule named it.
+def test/widget_test.rb:8:19 status=residue reason=symbol
+# A stub is still only a possible reference, as RSpec's `receive(:price)` is.
+refs Widget#price confirmed=1 possible=2 excluded=0
+# A single caller a test stubs is graded lower: the stub names it too, and
+# inlining it breaks the test.
+dead app/widget.rb Widget#tax=single-caller~macro

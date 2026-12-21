@@ -21321,3 +21321,53 @@ routing DSL inside a routes block (Doorkeeper's `use_doorkeeper do
 controllers … end`), whose calls are a residue on the Mapper.
 
 Tests: testbed 1252, 1253.
+
+## DEC-960 — A test double names a method of its receiver
+
+**Decided.** Mocha's `stubs` and `expects` and Minitest's `stub` join
+DEC-093's reflective calls: their first symbol names a method of their
+receiver, typed by the ordinary ladder. `widget.stubs(:price)`,
+`Widget.expects(:build)` and `Time.stub(:now, t) { … }` answer `--def` and
+hover with `Widget#price`, `Widget.build` and `Time.now`, `resolved_via`
+`symbol`; a name the receiver does not have stays residue whose reason says
+the symbol names a method of the receiver.
+
+**Why these, and not RSpec's.** `allow(widget).to receive(:price)` writes
+the object in one call and the name in another, so nothing ties the two
+without reading the matcher chain; the Minitest and Mocha forms put the
+object in receiver position, where the rule DEC-093 already trusts reads it.
+The conservatism is the lookup's, as there: a symbol answers only when the
+receiver's ancestors have a method of that name.
+
+**`--refs` counts are unchanged.** The symbol stays a `possible`
+reference, as `send(:x)` and `receive(:x)` are: a stub replaces the method
+rather than calling it, so it is never a confirmed caller, and a method
+only tests stub is `test-only`. What moves is `--dead`'s grading of a
+`single-caller` a test stubs: placed on that method now, the stub is named
+in its caveat (`a macro names it too, at spec/…`) and the row is `lower`,
+since inlining the method breaks the stub. `--dead app lib`, base → this:
+discourse 22 rows and ruby-lsp `lib` 7 rows go `clear` → `lower`, each a
+method a spec stubs by name (`Jobs::PollMailbox#mail_too_old?`,
+`RubyLsp::Server#workspace_symbol`); no row changes tier.
+
+**Measured**, `--def` at the symbol of every `x.stubs(:m)`,
+`x.expects(:m)` and `x.stub(:m` written in the suite, base → this:
+
+| | sites | resolved | ambiguous | residue |
+| --- | ---: | ---: | ---: | ---: |
+| rails `activerecord`, `actionpack`, `activesupport` tests (Minitest `stub`) | 423 | 0 → 275 | 0 → 2 | 423 → 146 |
+| ruby-lsp `test` (Mocha) | 80 | 0 → 54 | 0 | 80 → 26 |
+| discourse `spec` (Mocha) | 2,041 | 0 → 1,055 | 0 → 32 | 2,041 → 954 |
+
+About 150 resolved answers read by hand, every one the method the stub
+replaces (`Discourse.stubs(:current_hostname)` → `Discourse.current_hostname`,
+`Topic.stubs(:where)` → `ActiveRecord::QueryMethods#where`,
+`ActiveRecord::Base.stub(:lease_connection, …)` →
+`ActiveRecord::ConnectionHandling#lease_connection`). What stays residue has
+a receiver nothing types — a block parameter, a fixture, a chain — and 302
+of discourse's are `X.any_instance.stubs(:m)`, whose `any_instance` the
+ladder does not read as "an instance of X".
+
+**Not done.** `X.any_instance.stubs(:m)`, which needs a receiver shape for
+"the instances of X" the ladder does not have, and Active Support's
+`assert_called(object, :m)`, whose receiver is its first argument.
