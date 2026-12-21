@@ -490,12 +490,34 @@ optional `vscode` bundle group). Its gold set stays in
 `~/.local/share/trekr-compare/gold-2026-12-20/`. ruby-lsp's own repo is the
 Sorbet-typed corpus in its place, as of 0.12.3. What those runs left open:
 
-- **trekr passes over a Ruby that carries no `rbs` gem** and takes another's
-  stdlib: on brew it read rvm's Ruby 3.4.9 instead of brew's portable 4.0.10
-  on `PATH`, which cost 4 of 189 sites, and `--index` of
-  `Library/Homebrew` reported no Gemfile though one is there (not checked
-  further). On ruby-lsp (COMPARISON.md) it answers 8 of 500 sites in rvm's
-  3.4.9 `bundler.rb` where the bundle's `bundler` gem ran.
+- **Another Ruby's stdlib, on brew and ruby-lsp: three causes, none of
+  them the rbs rule.** `fallback`'s preference for a Ruby carrying rbs
+  (DEC-273) fired in neither; reproduced on 0.12.3 with an isolated store:
+  - *The bundle's `bundler` is not indexed.* ruby-lsp's lockfile has
+    `BUNDLED WITH 4.0.3`, which rubygems runs, but `BUNDLED WITH` is not
+    read as a locked gem, so `Bundler.with_original_env` answers in the
+    stdlib's `bundler.rb` (the one file DEC-180 keeps of it) — 3.4.10's
+    under `RBENV_VERSION=3.4.10`, rvm's 3.4.9 without. The choice is
+    whether to index the locked bundler whole (224 files, the internals
+    DEC-180 leaves out) or with the stdlib's subset, and what a locked
+    version that is not installed answers from. The 8 sites stay wrong until
+    then, whichever Ruby is chosen.
+  - *The harness ran trekr on another Ruby than the gold.* ruby-lsp names
+    4.0.5, which is not installed; the gold was traced under
+    `RBENV_VERSION=3.4.10`, and trekr, with no `RBENV_VERSION` and macOS's
+    `ruby` on `PATH`, reaches rvm's default (3.4.9) by DEC-273's chain, and
+    says so. Export `RBENV_VERSION` to `compare.py` too.
+  - *brew's bundle is below its checkout.* `Gemfile` and `.ruby-version`
+    (4.0.10) are in `Library/Homebrew`; trekr reads both at the git root
+    only (`gems::bundle_files`, `gems::project_ruby`), hence "no Gemfile",
+    and the chain falls to rvm's default. Read, 4.0.10 would still not be
+    found: `vendor/portable-ruby/` is no install trekr lists, so only
+    `PATH` reaches it. With the portable Ruby on `PATH` it is chosen, and
+    `gem_dirs_of` counts `/opt/homebrew/lib/ruby/gems/4.0.0` (the `ruby`
+    formula's) as its own, so its rbs reads as "installed for this Ruby".
+    Narrowing that to Cellar Rubies would make the rbs rule pass the portable
+    Ruby over, so the two go together: stdlib from the Ruby that runs,
+    signatures from another's (`Chosen::Other`), is the shape to decide.
 - **trekr's LSP restart takes 0.3–0.8 s on brew**, 0.01 s elsewhere.
 - **`compare.py`'s test-double filter knows RSpec's and WebMock's paths, not
   Minitest's** `stub` **or Mocha's**: two rails sites and four ruby-lsp sites
