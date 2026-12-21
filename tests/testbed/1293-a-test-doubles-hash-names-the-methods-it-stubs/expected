@@ -1,6 +1,10 @@
 # Mocha's `stubs(price: 1)` and RSpec's `receive_messages(size: 4)` and
 # `instance_double(Widget, weight: 1)` name the methods they stub by a hash's
 # keys. Nothing recorded them: `--refs` missed each, and `--dead` said "no
-# call, symbol or `super` names it".
-dead app/widget.rb Widget#price=unreferenced Widget#tax=unreferenced Widget#weight=unreferenced Widget#size=unreferenced
-refs Widget#price confirmed=0 possible=0 excluded=0
+# call, symbol or `super` names it". A stub replaces a method rather than
+# calling it, so each is a possible reference, as `stubs(:price)` is.
+dead app/widget.rb Widget#price=test-only Widget#tax=test-only Widget#weight=test-only Widget#size=test-only
+refs Widget#price confirmed=0 possible=1 excluded=0
+# Where the symbol form names a method of the receiver, so does the key.
+def test/widget_test.rb:4:18 status=resolved owner=Widget via=symbol site=app/widget.rb:2
+def test/widget_test.rb:4:28 status=resolved owner=Widget via=symbol site=app/widget.rb:6

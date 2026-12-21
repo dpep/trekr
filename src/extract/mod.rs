@@ -6216,6 +6216,22 @@ impl<'pr> Extractor<'_> {
                 continue;
             }
             if let Some(options) = arg.as_keyword_hash_node() {
+                // A test double's `stubs(price: 1)`: each key a method it
+                // stubs, of the receiver where its symbol form names one.
+                if STUBS_BY_KEY.contains(&macro_name) {
+                    let to = ruby::names_a_method(macro_name)
+                        .then(|| self.symbol_receiver(call, 0))
+                        .flatten();
+                    for element in options.elements().iter() {
+                        if let Some(key) = element
+                            .as_assoc_node()
+                            .and_then(|a| a.key().as_symbol_node())
+                        {
+                            self.record_symbol(&key, to.clone());
+                        }
+                    }
+                    continue;
+                }
                 // RABL's `attributes :id => :key` and `child(:author =>
                 // :writer)`: a key is the object's method (DEC-526). At the
                 // top of a file only: in a class body `attribute :x, if:
@@ -6605,6 +6621,10 @@ const NUMERICALITY_BOUNDS: [&str; 6] = [
     "equal_to",
     "other_than",
 ];
+
+/// Test doubles whose hash names a method each key stubs (DEC-962): Mocha's
+/// `stubs`/`expects`, RSpec's `receive_messages` and `instance_double`.
+const STUBS_BY_KEY: [&str; 4] = ["stubs", "expects", "receive_messages", "instance_double"];
 
 /// RABL's calls whose hash names a method by each key and the name it is
 /// written out under by each value (DEC-526).

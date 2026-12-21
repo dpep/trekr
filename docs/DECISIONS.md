@@ -21413,3 +21413,26 @@ which no rung reads — so their 1,300 such calls stay residue. An app's
 checkout's files are read, as for the `controller` rung, so it stays
 residue outside rails itself. A module reading an ivar its includers write
 (rails' `CacheStoreBehavior`'s `@cache`) is the converse, still open (PLAN).
+
+## DEC-962 — A test double's hash names the methods it stubs
+
+**Decided.** Each symbol key of the hash handed to Mocha's `stubs` or
+`expects`, RSpec's `receive_messages` or `instance_double` is recorded as
+its symbol form is (DEC-037): a `possible` reference by name. For `stubs`
+and `expects` the key names a method of the receiver, as their symbol does
+(DEC-960), so `Discourse.stubs(base_path: "/")` answers `--def` on
+`base_path` with `Discourse.base_path`; `receive_messages`' and
+`instance_double`'s keys say nothing of the receiver and stay residue there.
+
+**Why these four.** Each is the hash spelling of a stub a symbol spells
+elsewhere — `stubs(:x)`, `receive(:x)` — and `instance_double` verifies that
+its class has each key. An anonymous double's keys (`double(x: 1)`,
+Mocha's `stub(x: 1)`) name methods of a stand-in, not of any class, and stay
+unrecorded. Any other hash's keys are options, as DEC-093 said.
+
+**Measured**, `--dead app lib` before → after: no row changes tier on
+mastodon (115 `instance_double`/`receive_messages` hash stubs in `spec`) or
+discourse (71 `stubs(x: …)`); 15 mastodon rows and 2 discourse rows count
+one to three more `possible` sites, and discourse's
+`Jobs::PollMailbox.errors_in_past_24_hours` goes from a `clear` to a
+`lower` single caller, its spec's stub now in sight.
