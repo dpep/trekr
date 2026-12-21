@@ -567,6 +567,9 @@ ruby tests/testbed/1291-a-test-double-names-a-method-of-its-receiver/test/widget
 ruby tests/testbed/1292-an-ivar-an-ancestor-writes-is-what-it-wrote/app/widget.rb 9b61a5c3e968f43a
 ruby tests/testbed/1292-an-ivar-an-ancestor-writes-is-what-it-wrote/test/widget_case.rb 1b04a2498b6dca00
 ruby tests/testbed/1292-an-ivar-an-ancestor-writes-is-what-it-wrote/test/widget_test.rb 3ff0370aee2d6f15
+ruby tests/testbed/1293-a-test-doubles-hash-names-the-methods-it-stubs/app/widget.rb 5dc1db9f67bc7371
+ruby tests/testbed/1293-a-test-doubles-hash-names-the-methods-it-stubs/spec/widget_spec.rb c718e216ac3d1ca8
+ruby tests/testbed/1293-a-test-doubles-hash-names-the-methods-it-stubs/test/widget_test.rb 7d4a50995f3c36f0
 ruby tests/testbed/130-a-string-of-code-is-read-with-the-names-it-is-handed/app.rb 9feb24809d21db1f
 ruby tests/testbed/131-a-custom-new-that-returns-super-follows-it/app.rb 90e29be5a8b0c480
 ruby tests/testbed/132-a-delegate-to-all-reaches-the-relation/active_record.rb d8dae73ccf46d400
