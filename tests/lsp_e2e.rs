@@ -4395,8 +4395,8 @@ fn a_hover_while_the_index_refills_after_an_upgrade_says_so() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// The background index steps out of the editor's way — lower CPU and disk
-/// priority — and a `trekr --index` run by hand does not.
+/// The background index steps out of the editor's way at lower CPU
+/// priority, and a `trekr --index` run by hand does not.
 #[test]
 fn the_background_index_runs_at_lowered_priority_and_a_hand_run_does_not() {
     let (dir, db) = ruby_scratch("niced");
@@ -4414,12 +4414,6 @@ fn the_background_index_runs_at_lowered_priority_and_a_hand_run_does_not() {
         lowered["nice"].as_i64().unwrap() >= 10,
         "niced by 10 from wherever the server ran: {lowered}"
     );
-    let io = if cfg!(target_os = "macos") {
-        "utility"
-    } else {
-        "best-effort-7"
-    };
-    assert_eq!(lowered["io"], io, "{lowered}");
     session.stop();
 
     let by_hand = trekr_command()

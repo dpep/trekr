@@ -1552,11 +1552,11 @@ Background indexing is a child process, not a thread (DEC-039).
 Its stdin is a pipe the server writes open files to, which a first index
 reads ahead of the rest (DEC-322).
 The child is spawned with `TREKR_BACKGROUND=1` and lowers itself before it
-starts a thread — nice +10, disk I/O at macOS `IOPOL_UTILITY` or Linux
-best-effort level 7 — and logs what the kernel then holds as `index_priority`.
-The child does it rather than the spawn, so a hand-run `trekr --index` stays
-at full speed. Not the lowest I/O tier: the index writes under SQLite's write
-lock, and a starvable tier stretches the lock a save waits on (DEC-062).
+starts a thread — nice +10 — and logs what the kernel then holds as
+`index_priority`. The child does it rather than the spawn, so a hand-run
+`trekr --index` stays at full speed. Disk I/O keeps the default tier: the
+index writes under SQLite's write lock, and a lowered tier stretches both
+the index and the lock a save waits on (DEC-062).
 
 **Hot reload** (DEC-050). The loop stats the file it was launched as (argv[0],
 through symlinks) at every quiet moment, and every 2 s when idle. When that

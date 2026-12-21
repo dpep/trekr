@@ -122,17 +122,17 @@ impl Hints {
     }
 }
 
-/// In an index run the LSP spawned: drop CPU priority by 10 and disk I/O to a
-/// low but not starvable tier, and log what the kernel then holds — read
-/// back, not assumed, so a refused request shows as `unchanged`. Any other
-/// run: nothing.
+/// In an index run the LSP spawned: drop CPU priority by 10 and log what
+/// the kernel then holds — read back, not assumed, so a refused request
+/// shows. Any other run: nothing.
 ///
-/// Not the lowest I/O tier (macOS `IOPOL_THROTTLE`, Linux's idle class): the
-/// index holds SQLite's write lock while it writes, so an I/O tier that can
-/// be starved stretches the lock that a save or a CLI query waits on (DEC-062).
+/// Disk I/O stays at the default tier: macOS holds back a lowered tier's
+/// I/O whenever other I/O is in flight, and the index writes under SQLite's
+/// write lock, so a lower tier stretches both the index and the lock a save
+/// or a CLI query waits on (DEC-062).
 ///
-/// Call before the run starts a thread: on Linux both settings are
-/// per-thread, and only threads created afterwards inherit them.
+/// Call before the run starts a thread: on Linux priority is per-thread,
+/// and only threads created afterwards inherit it.
 pub(crate) fn yield_if_background() {
     if !in_background() {
         return;
@@ -141,62 +141,10 @@ pub(crate) fn yield_if_background() {
     // SAFETY: plain syscalls on this process; no memory crosses them.
     let nice = unsafe {
         libc::nice(10);
-        lower_io();
         libc::getpriority(libc::PRIO_PROCESS, 0)
     };
     Log::open().event(
         "index_priority",
-        serde_json::json!({ "pid": std::process::id(), "nice": nice, "io": io_class() }),
+        serde_json::json!({ "pid": std::process::id(), "nice": nice }),
     );
-}
-
-// <sys/resource.h>; not in the libc crate. IOPOL_TYPE_DISK = 0,
-// IOPOL_SCOPE_PROCESS = 0, IOPOL_UTILITY = 4.
-#[cfg(target_os = "macos")]
-unsafe extern "C" {
-    fn setiopolicy_np(iotype: libc::c_int, scope: libc::c_int, policy: libc::c_int) -> libc::c_int;
-    fn getiopolicy_np(iotype: libc::c_int, scope: libc::c_int) -> libc::c_int;
-}
-
-#[cfg(target_os = "macos")]
-unsafe fn lower_io() {
-    // SAFETY: sets this process's own I/O policy; no memory is passed.
-    unsafe { setiopolicy_np(0, 0, 4) };
-}
-
-#[cfg(target_os = "macos")]
-fn io_class() -> &'static str {
-    // SAFETY: a read of this process's own policy.
-    match unsafe { getiopolicy_np(0, 0) } {
-        4 => "utility",
-        _ => "unchanged",
-    }
-}
-
-// <linux/ioprio.h>: IOPRIO_WHO_PROCESS = 1, class above IOPRIO_CLASS_SHIFT =
-// 13, IOPRIO_CLASS_BE = 2 at its lowest level, 7. No libc wrapper exists.
-#[cfg(target_os = "linux")]
-const BEST_EFFORT_LOWEST: libc::c_long = (2 << 13) | 7;
-
-#[cfg(target_os = "linux")]
-unsafe fn lower_io() {
-    // SAFETY: sets this thread's own I/O priority; no memory is passed.
-    unsafe { libc::syscall(libc::SYS_ioprio_set, 1, 0, BEST_EFFORT_LOWEST) };
-}
-
-#[cfg(target_os = "linux")]
-fn io_class() -> &'static str {
-    // SAFETY: a read of this thread's own I/O priority.
-    match unsafe { libc::syscall(libc::SYS_ioprio_get, 1, 0) } {
-        BEST_EFFORT_LOWEST => "best-effort-7",
-        _ => "unchanged",
-    }
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-unsafe fn lower_io() {}
-
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn io_class() -> &'static str {
-    "unchanged"
 }

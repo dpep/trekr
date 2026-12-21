@@ -3551,6 +3551,20 @@ if a first index at that scale has to fall well below minutes.
 
 ## DEC-062 — The LSP's background index lowers its own priority, but not to the lowest I/O tier
 
+**Amended 2026-12-20: CPU priority only; disk I/O stays at the default
+tier.** The reversal condition below was met. A cold discourse index under
+`taskpolicy -d utility` (the tier this decision chose) took 17.9, 33.6 and
+44.8 s where the plain CLI took 6.4–7.0 s, on the same 88–90 G instructions
+and 11–12 s of CPU, one run 164 s; `nice -n 10` alone cost nothing
+measurable. A sample of a throttled run had the writer in `pwrite` about
+75 % of the time (`walWriteOneFrame ← pagerStress`, a cache spill inside
+the write transaction) and the parse workers waiting on it. The LSP's cold
+ready, 5 interleaved rounds at load 7–15: 16–65 s (median 26.5) with the
+tier, 8.1–9.8 s (median 8.6) without; the CLI 6.8 s. The machine was
+loaded, which is where the tier does its harm, and no foreground gain from
+it was ever resolvable (below). Linux's best-effort level 7 goes too,
+unmeasured, so both platforms behave alike.
+
 **Decided.** The `--index` child DEC-039 spawns is marked `TREKR_BACKGROUND=1`
 and, first thing, drops itself: `nice(10)`, and disk I/O to macOS
 `IOPOL_UTILITY` / Linux best-effort level 7. It reads both back and logs them

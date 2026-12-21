@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Performance
+
+- **The editor's first index is no longer held back by other disk
+  activity.** Its background index keeps a lower CPU priority but now
+  reads and writes at the normal disk priority: on a busy machine a
+  discourse-sized first index took 16–65 s in the editor, and now takes
+  8–10 s, near `trekr --index`'s 7 s (DEC-062).
+
 ## 0.12.2 — 2026-12-20
 
 ### Changed
