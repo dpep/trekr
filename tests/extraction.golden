@@ -561,6 +561,8 @@ ruby tests/testbed/1260-go-to-definition-lists-a-self-calls-overrides/app.rb afd
 ruby tests/testbed/127-a-marker-hedges-only-what-it-can-make/app.rb 31130f2c8ac6e7a6
 ruby tests/testbed/128-every-string-of-code-marks-or-reads/app.rb b55e6f658f605500
 ruby tests/testbed/129-a-macro-makes-methods-on-the-class-that-calls-it/app.rb f3819bedc97a0a53
+ruby tests/testbed/1291-a-test-double-names-a-method-of-its-receiver/app/widget.rb e6ed2e2ef7ad1392
+ruby tests/testbed/1291-a-test-double-names-a-method-of-its-receiver/test/widget_test.rb aed33340e4a5aa37
 ruby tests/testbed/130-a-string-of-code-is-read-with-the-names-it-is-handed/app.rb 9feb24809d21db1f
 ruby tests/testbed/131-a-custom-new-that-returns-super-follows-it/app.rb 90e29be5a8b0c480
 ruby tests/testbed/132-a-delegate-to-all-reaches-the-relation/active_record.rb d8dae73ccf46d400

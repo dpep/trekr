@@ -1,0 +1,4 @@
+# Mocha's `stubs`/`expects` and Minitest's `stub` name a method of their
+# receiver, as `send` does: the symbol answered residue, "the receiver's type
+# is not determined", though the receiver was typed.
+def test/widget_test.rb:3:21 status=resolved owner=Widget site=app/widget.rb:2
