@@ -86,7 +86,11 @@ pub(super) fn cmd_status(
                 _ => None,
             };
             if let Some(ruby) = &ruby {
-                rubies.insert(checkout.repo.clone(), ruby_said(ruby, unmet.is_some()));
+                let not_found = row["ruby_not_found"].as_str();
+                rubies.insert(
+                    checkout.repo.clone(),
+                    ruby_said(ruby, unmet.is_some(), not_found),
+                );
             }
             if let Some(requirements) = unmet {
                 row["ruby_unmet"] = requirements.into();
@@ -454,18 +458,23 @@ fn status_ruby(repo: &str, stdlib: Option<&str>) -> Option<crate::gems::stdlib::
 /// `--status`' line for a checkout's Ruby: `Ruby 3.4.10, which the checkout
 /// names`, or `Ruby 4.0.6 (fallback: …)`. `unmet`: it is outside the
 /// checkout's requirements, which a line of its own says.
-fn ruby_said(ruby: &crate::gems::stdlib::About, unmet: bool) -> String {
+fn ruby_said(ruby: &crate::gems::stdlib::About, unmet: bool, not_found: Option<&str>) -> String {
     let name = match &ruby.version {
         Some(version) => format!("Ruby {version}"),
         None => format!("the Ruby at {}", paths::pretty(&ruby.root)),
     };
-    match ruby.how {
-        Some(crate::gems::stdlib::How::Named) => format!("{name}, which the checkout names"),
-        Some(crate::gems::stdlib::How::Highest) if unmet => {
+    match (ruby.how, not_found) {
+        (Some(crate::gems::stdlib::How::Named), Some(named)) => {
+            crate::gems::stdlib::stand_in_said(&name, named)
+        }
+        (Some(crate::gems::stdlib::How::Named), None) => {
+            format!("{name}, which the checkout names")
+        }
+        (Some(crate::gems::stdlib::How::Highest), _) if unmet => {
             format!("{name} (fallback: the highest installed Ruby)")
         }
-        Some(how) => format!("{name} (fallback: {})", how.said()),
-        None => format!("{name}, which a reindex from here would replace"),
+        (Some(how), _) => format!("{name} (fallback: {})", how.said()),
+        (None, _) => format!("{name}, which a reindex from here would replace"),
     }
 }
 

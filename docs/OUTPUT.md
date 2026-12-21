@@ -869,7 +869,9 @@ them.
 
 `ruby` (top level of `--index`, per checkout in `--status`) is the Ruby the
 checkout runs on: `version`, `root` (its stdlib's) and `how` it was chosen —
-`named` by `.ruby-version`/`.tool-versions`/mise/Gemfile; else a fallback,
+`named` by `.ruby-version`/`.tool-versions`/mise/Gemfile (a patch that is
+not installed by the highest of its minor, with `gems.ruby_not_found` the
+patch named); else a fallback,
 the first carrying rbs that meets the gemspec's `required_ruby_version`:
 `lockfile` (`RUBY VERSION`), `manager` (`$RBENV_VERSION`, a version file
 above, a manager's global), `gem_home`, `path`, `highest`, `only`; or `kept`

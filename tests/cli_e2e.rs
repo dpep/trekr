@@ -7513,6 +7513,335 @@ fn a_named_ruby_is_found_wherever_a_version_manager_put_it() {
     }
 }
 
+/// The Ruby a checkout's `.ruby-version` names, in each shape one is
+/// written, wins over the machine's own choice — `$GEM_HOME`, the `ruby` on
+/// `$PATH`, rvm's default, all one other Ruby here — and the gems are that
+/// Ruby's too. Every case runs; the failures are reported together.
+#[test]
+fn a_ruby_version_in_each_shape_picks_the_ruby_it_names() {
+    let (dir, db) = ruby_scratch("ruby-shapes");
+    fs::remove_file(dir.join(".ruby-version")).unwrap();
+    repo(&dir);
+    fs::write(
+        dir.join("app.gemspec"),
+        "Gem::Specification.new do |s|\n  s.add_dependency \"widget\"\nend\n",
+    )
+    .unwrap();
+    let (home, _) = ruby_scratch("ruby-shapes-home");
+    fs::remove_file(home.join(".ruby-version")).unwrap();
+    let (system, _) = ruby_scratch("ruby-shapes-system");
+    let rbenv = home.join(".rbenv/versions");
+    let r971 = fake_ruby_at(&rbenv.join("9.7.1"), "9.7.1", &[], &[]);
+    let r973 = fake_ruby_at(&rbenv.join("9.7.3"), "9.7.3", &[], &[]);
+    let preview = fake_ruby_at(&rbenv.join("8.1.0-preview1"), "8.1.0", &[], &[]);
+    let legacy = fake_ruby_at(&rbenv.join("9.2.0-p647"), "9.2.0", &[], &[]);
+    let rvm = fake_ruby(&home, "9.6.2", &[], &[]);
+    let asdf = fake_ruby_at(&home.join(".asdf/installs/ruby/9.5.4"), "9.5.4", &[], &[]);
+    let chruby = fake_ruby_at(&home.join(".rubies/ruby-9.4.1"), "9.4.1", &[], &[]);
+    let brew = fake_ruby_at(
+        &system.join("opt/homebrew/Cellar/ruby@9.3/9.3.5"),
+        "9.3.5",
+        &[],
+        &[],
+    );
+    // The machine's choice, every way it makes one: rvm's default, its
+    // `ruby` on `PATH`, its gems as `$GEM_HOME`.
+    let rvm_prefix = home.join(".rvm/rubies/ruby-9.6.2");
+    std::os::unix::fs::symlink(&rvm_prefix, home.join(".rvm/rubies/default")).unwrap();
+    fs::create_dir_all(rvm_prefix.join("bin")).unwrap();
+    fs::write(rvm_prefix.join("bin/ruby"), "").unwrap();
+    let gem_home = home.join(".rvm/gems/ruby-9.6.2");
+    // A widget in three Rubies' gems, a different version in each.
+    for (gems, version) in [
+        (gem_home.join("gems"), "3.0.0"),
+        (rbenv.join("9.7.1/lib/ruby/gems/9.7.0/gems"), "2.0.0"),
+        (rbenv.join("9.7.3/lib/ruby/gems/9.7.0/gems"), "1.0.0"),
+    ] {
+        let lib = gems.join(format!("widget-{version}/lib"));
+        fs::create_dir_all(&lib).unwrap();
+        fs::write(lib.join("widget.rb"), "module Widget\nend\n").unwrap();
+    }
+    let path = format!(
+        "{}:{}",
+        rvm_prefix.join("bin").display(),
+        git_only().display()
+    );
+    let machine = [
+        ("HOME", home.to_str().unwrap()),
+        ("TREKR_TEST_SYSTEM", system.to_str().unwrap()),
+        ("GEM_HOME", gem_home.to_str().unwrap()),
+        ("GEM_PATH", ""),
+        ("PATH", path.as_str()),
+    ];
+    let widget = |root: &str| {
+        [
+            (&r971, "widget 2.0.0"),
+            (&r973, "widget 1.0.0"),
+            (&rvm, "widget 3.0.0"),
+        ]
+        .into_iter()
+        .find(|(r, _)| r.as_str() == root)
+        .map(|(_, w)| w)
+    };
+
+    let rv = ".ruby-version";
+    // (case, files, environment, the Ruby, named or a fallback, not found)
+    #[allow(clippy::type_complexity)] // a table, read once
+    let cases: &[(
+        &str,
+        &[(&str, &str)],
+        &[(&str, &str)],
+        &String,
+        bool,
+        Option<&str>,
+    )] = &[
+        ("rbenv's", &[(rv, "9.7.1\n")], &[], &r971, true, None),
+        (
+            "ruby- prefix",
+            &[(rv, "ruby-9.7.1\n")],
+            &[],
+            &r971,
+            true,
+            None,
+        ),
+        ("a minor", &[(rv, "9.7\n")], &[], &r973, true, None),
+        ("a major", &[(rv, "9\n")], &[], &r973, true, None),
+        (
+            "rvm's gemset",
+            &[(rv, "ruby-9.6.2@widgets\n")],
+            &[],
+            &rvm,
+            true,
+            None,
+        ),
+        ("asdf's", &[(rv, "9.5.4\n")], &[], &asdf, true, None),
+        ("chruby's", &[(rv, "9.4.1\n")], &[], &chruby, true, None),
+        (
+            "Homebrew's, by minor",
+            &[(rv, "9.3\n")],
+            &[],
+            &brew,
+            true,
+            None,
+        ),
+        (
+            "Homebrew's, exact",
+            &[(rv, "9.3.5\n")],
+            &[],
+            &brew,
+            true,
+            None,
+        ),
+        (
+            "CRLF, trailing blanks",
+            &[(rv, "9.7.1  \r\n")],
+            &[],
+            &r971,
+            true,
+            None,
+        ),
+        (
+            "a trailing comment",
+            &[(rv, "9.7.1 # pinned\n")],
+            &[],
+            &r971,
+            true,
+            None,
+        ),
+        (
+            "a comment line first",
+            &[(rv, "# pinned for CI\n9.7.1\n")],
+            &[],
+            &r971,
+            true,
+            None,
+        ),
+        (
+            "blank lines first",
+            &[(rv, "\n  \n9.7.1\n")],
+            &[],
+            &r971,
+            true,
+            None,
+        ),
+        (
+            "a preview",
+            &[(rv, "8.1.0-preview1\n")],
+            &[],
+            &preview,
+            true,
+            None,
+        ),
+        (
+            "a patchlevel installed",
+            &[(rv, "9.2.0-p647\n")],
+            &[],
+            &legacy,
+            true,
+            None,
+        ),
+        (
+            "an installed patch's -p0",
+            &[(rv, "9.7.1-p0\n")],
+            &[],
+            &r971,
+            true,
+            None,
+        ),
+        (
+            "a patch not installed",
+            &[(rv, "9.7.2\n")],
+            &[],
+            &r973,
+            true,
+            Some("9.7.2"),
+        ),
+        (
+            "only another minor",
+            &[(rv, "9.1.4\n")],
+            &[],
+            &rvm,
+            false,
+            Some("9.1.4"),
+        ),
+        ("empty", &[(rv, "")], &[], &rvm, false, None),
+        (
+            "garbage",
+            &[(rv, "latest-and-greatest\n")],
+            &[],
+            &rvm,
+            false,
+            None,
+        ),
+        (
+            "over $RBENV_VERSION",
+            &[(rv, "9.7.1\n")],
+            &[("RBENV_VERSION", "9.5.4")],
+            &r971,
+            true,
+            None,
+        ),
+        (
+            "a stand-in over $RBENV_VERSION",
+            &[(rv, "9.7.2\n")],
+            &[("RBENV_VERSION", "9.5.4")],
+            &r973,
+            true,
+            Some("9.7.2"),
+        ),
+        (
+            "over .tool-versions",
+            &[(rv, "9.7.1\n"), (".tool-versions", "ruby 9.5.4\n")],
+            &[],
+            &r971,
+            true,
+            None,
+        ),
+        (
+            "asdf's .tool-versions",
+            &[(".tool-versions", "ruby 9.5.4\n")],
+            &[],
+            &asdf,
+            true,
+            None,
+        ),
+        (
+            "the Gemfile's ruby",
+            &[("Gemfile", "ruby \"9.4.1\"\n")],
+            &[],
+            &chruby,
+            true,
+            None,
+        ),
+        (
+            "over the Gemfile's ruby",
+            &[(rv, "9.7.1\n"), ("Gemfile", "ruby \"9.4.1\"\n")],
+            &[],
+            &r971,
+            true,
+            None,
+        ),
+        (
+            "the Gemfile's ruby file:",
+            &[
+                (rv, "9.7.1\n"),
+                ("Gemfile", "ruby file: \".ruby-version\"\n"),
+            ],
+            &[],
+            &r971,
+            true,
+            None,
+        ),
+        (
+            "the Gemfile's patch not installed",
+            &[("Gemfile", "ruby \"9.7.2\"\n")],
+            &[],
+            &r973,
+            true,
+            Some("9.7.2"),
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (n, (case, files, vars, root, named, not_found)) in cases.iter().enumerate() {
+        for (name, text) in *files {
+            fs::write(dir.join(name), text).unwrap();
+        }
+        // A store each, or the last index's Ruby would be kept (DEC-271).
+        let db = db.with_extension(format!("{n}.db"));
+        let env = [&machine[..], vars].concat();
+        let out = json(&trekr_env(&db, &dir, &["--index", "--json"], &env));
+        let got = (
+            out["ruby"]["root"].as_str().unwrap_or("none").to_string(),
+            out["ruby"]["how"] == "named",
+            out["gems"]["ruby_not_found"].as_str().map(str::to_string),
+        );
+        let want = (root.to_string(), *named, not_found.map(str::to_string));
+        if got != want {
+            wrong.push(format!("{case}: got {got:?}, want {want:?}"));
+        }
+        // Without a Gemfile the gemspec's widget is picked, from that Ruby's
+        // gems when it has one (DEC-291).
+        if let Some(want) = widget(root)
+            && !files.iter().any(|(name, _)| *name == "Gemfile")
+        {
+            let picked = out["gems"]["picked"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            let want = vec![serde_json::Value::from(want)];
+            if picked != want {
+                wrong.push(format!("{case}: picked {picked:?}, want {want:?}"));
+            }
+        }
+        for (name, _) in *files {
+            fs::remove_file(dir.join(name)).unwrap();
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+
+    // A patch not installed runs on the highest of its minor, and every
+    // report says it is a stand-in.
+    fs::write(dir.join(".ruby-version"), "9.7.2\n").unwrap();
+    let db = db.with_extension("stand-in.db");
+    let said = "Ruby 9.7.3, the highest 9.7 installed, for the 9.7.2 the checkout names";
+    let out = json(&trekr_env(&db, &dir, &["--index", "--json"], &machine));
+    assert_eq!(out["gems"]["stdlib"]["ruby"], said, "{out}");
+    assert_eq!(out["gems"]["ruby"], said, "{out}");
+    let text = stdout(&trekr_env(&db, &dir, &["--index"], &machine));
+    assert!(
+        text.contains("names Ruby 9.7.2, which is not installed")
+            && text.contains(&format!("running on {said}")),
+        "{text}"
+    );
+    let status = stdout(&trekr_env(&db, &dir, &["--status"], &machine));
+    assert!(status.contains(&format!("+ {said}")), "{status}");
+    assert!(!status.contains("which the checkout names"), "{status}");
+
+    for dir in [&dir, &home, &system] {
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
 /// A reindex in a poorer environment — an editor launched from the Dock, the
 /// language server's background index — keeps the Ruby and signatures the
 /// last one chose; only the checkout naming another Ruby moves them (DEC-271).

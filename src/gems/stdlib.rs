@@ -539,14 +539,23 @@ pub(crate) fn for_checkout(repo: &Path, last: Option<&Path>) -> Option<Stdlib> {
         ),
         None => String::new(),
     };
-    if let Some(version) = super::project_ruby(repo)
-        && let Some(root) = named(&version)
-    {
-        let ruby = format!(
-            "Ruby {version}, which the checkout names{}",
-            in_place_of(&root)
-        );
-        return Some(Stdlib::at(root, ruby, How::Named));
+    if let Some(version) = super::project_ruby(repo) {
+        if let Some(root) = named(&version) {
+            let ruby = format!(
+                "Ruby {version}, which the checkout names{}",
+                in_place_of(&root)
+            );
+            return Some(Stdlib::at(root, ruby, How::Named));
+        }
+        // A patch not installed: its minor is what the checkout needs.
+        if let Some((root, _)) = highest_of_minor(&version) {
+            let ruby = format!(
+                "{}{}",
+                stand_in_said(&ruby_name(&root), &version),
+                in_place_of(&root)
+            );
+            return Some(Stdlib::at(root, ruby, How::Named));
+        }
     }
     let requirements = super::declared::ruby_requirements(repo);
     let found = fallback(repo, &requirements);
@@ -715,7 +724,7 @@ fn candidates(repo: &Path) -> Vec<Candidate> {
         let said = format!("Gemfile.lock's RUBY VERSION, {version}");
         let (root, from) = match named(&version) {
             Some(root) => (Some(root), said),
-            None => match minor(&version).and_then(|minor| Some((named(&minor)?, minor))) {
+            None => match highest_of_minor(&version) {
                 Some((root, minor)) => (
                     Some(root),
                     format!("{said}, which is not installed: the highest {minor}"),
@@ -764,6 +773,21 @@ fn candidates(repo: &Path) -> Vec<Candidate> {
         offer(Some(root), How::Highest, "the Rubies installed".to_string());
     }
     found
+}
+
+/// The stdlib of the highest installed Ruby of `version`'s `major.minor`,
+/// and that minor: what stands in for a patch that is not installed
+/// (DEC-610). Patches within a minor share an ABI and differ in fixes.
+fn highest_of_minor(version: &str) -> Option<(PathBuf, String)> {
+    let minor = minor(version)?;
+    Some((named(&minor)?, minor))
+}
+
+/// `Ruby 4.0.6, the highest 4.0 installed, for the 4.0.5 the checkout
+/// names`: `name`, standing in for the patch `named` that is not installed.
+pub(crate) fn stand_in_said(name: &str, named: &str) -> String {
+    let minor = minor(named).unwrap_or_else(|| named.to_string());
+    format!("{name}, the highest {minor} installed, for the {named} the checkout names")
 }
 
 /// `3.4.7` → `3.4`.

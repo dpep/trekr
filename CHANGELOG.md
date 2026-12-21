@@ -11,6 +11,14 @@
 - **A version naming its patchlevel — `ruby-3.4.10-p0`, `2.0.0-p647` —
   names that release**, in a version file and in an install's directory
   name alike, so it matches the install of that version.
+- **A `.ruby-version` (or Gemfile `ruby`) naming a patch that is not
+  installed runs on the highest installed Ruby of its minor** — `4.0.5`
+  on `4.0.6` — rather than falling to the machine's default, which may be
+  another minor. `--index` and `--status` say it is a stand-in ("Ruby
+  4.0.6, the highest 4.0 installed, for the 4.0.5 the checkout names"),
+  and `ruby_not_found` still names the patch. Like any Ruby the checkout
+  names, it outranks `$RBENV_VERSION`, `$GEM_HOME` and the `ruby` on
+  `PATH`.
 
 ## 0.12.3 — 2026-12-21
 

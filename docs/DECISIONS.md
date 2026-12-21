@@ -14128,6 +14128,21 @@ leaves `.tool-versions` and `mise.toml` to name one rather than hiding
 them. An install that is a symlink (`~/.rbenv/versions/3.4.1 → …`) is
 followed.
 
+**Addendum (Ruby-selection audit, after 0.12.3).** *A named patch counts
+by its minor too.* A version file or the Gemfile naming a patch that is not
+installed is taken as the highest installed of its `major.minor`, as the
+lockfile's is above, and is still `how: named` — the checkout's own file
+chose it, from any environment, so DEC-271's keeping does not move it. The
+sentence says it is a stand-in (`Ruby 4.0.6, the highest 4.0 installed, for
+the 4.0.5 the checkout names`, in `gems.stdlib.ruby`, `gems.ruby` and
+`--status`), and `ruby_not_found` still names the patch. With none of that
+minor installed the fallback chain runs, as before. Why: Shopify/ruby-lsp's
+`.ruby-version` says 4.0.5; on a machine with rbenv's 4.0.6 and 3.4.10 and
+rvm's 3.4.9 as default, the chain reached rvm's default — another minor —
+past the Ruby a patch away. A patchlevel suffix (`3.4.10-p0`, an install
+named `2.0.0-p647`) names its release on both sides, and is dropped before
+matching.
+
 ## DEC-620 — A mixin sent to another class is a use of the module, from the receiver
 
 **Decided.** A module sent to a constant's mixin as its file loads —

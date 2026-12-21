@@ -733,7 +733,8 @@ one found only in another Ruby's is `gems.other_ruby` (DEC-291).
 kind `stdlib`, rooted at `<prefix>/lib/ruby/<abi>` and shared by every app on
 that Ruby as a gem version is (DEC-180). The Ruby is chosen as a lockfile-less
 checkout's gems are (DEC-152): the version `.ruby-version` or the Gemfile
-names, matched to an rvm, rbenv, asdf or Homebrew install; the Ruby
+names, matched to an rvm, rbenv, asdf or Homebrew install — a patch that is
+not installed by the highest of its minor (DEC-610); the Ruby
 `$GEM_HOME` belongs to; the `ruby` on `$PATH`; the only Ruby installed,
 when there is one (DEC-242). A checkout that names no Ruby runs on one
 too. Tooling nobody calls from an app is left out —

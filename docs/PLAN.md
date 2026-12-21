@@ -504,9 +504,11 @@ Sorbet-typed corpus in its place, as of 0.12.3. What those runs left open:
     then, whichever Ruby is chosen.
   - *The harness ran trekr on another Ruby than the gold.* ruby-lsp names
     4.0.5, which is not installed; the gold was traced under
-    `RBENV_VERSION=3.4.10`, and trekr, with no `RBENV_VERSION` and macOS's
-    `ruby` on `PATH`, reaches rvm's default (3.4.9) by DEC-273's chain, and
-    says so. Export `RBENV_VERSION` to `compare.py` too.
+    `RBENV_VERSION=3.4.10`. trekr now runs it on rbenv's 4.0.6, the highest
+    4.0 installed (DEC-610's named-patch addendum), whatever
+    `RBENV_VERSION` says — a named Ruby outranks the variable — so
+    exporting `RBENV_VERSION` to `compare.py` no longer steers it: trace
+    the gold under 4.0.6 instead.
   - *brew's bundle is below its checkout.* `Gemfile` and `.ruby-version`
     (4.0.10) are in `Library/Homebrew`; trekr reads both at the git root
     only (`gems::bundle_files`, `gems::project_ruby`), hence "no Gemfile",
