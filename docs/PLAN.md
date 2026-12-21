@@ -487,7 +487,8 @@ tried as the Sorbet-typed corpus and dropped: 216 of its 500 sites run
 brew's own no-op `sig`/`T.let`/`T.cast` stand-ins (no engine's answer can
 match), and ruby-lsp would not run under `compare.py` (it sits in an
 optional `vscode` bundle group). Its gold set stays in
-`~/.local/share/trekr-compare/gold-2026-12-20/`. What that run left open:
+`~/.local/share/trekr-compare/gold-2026-12-20/`. ruby-lsp's own repo is the
+Sorbet-typed corpus in its place, as of 0.12.3. What those runs left open:
 
 - **Rerun every "ready, cold" after the next release**: 0.12.2's slow
   LSP cold ready (rails 13–43 s against 7.1 s for `--index`) was the disk
@@ -496,10 +497,12 @@ optional `vscode` bundle group). Its gold set stays in
   stdlib: on brew it read rvm's Ruby 3.4.9 instead of brew's portable 4.0.10
   on `PATH`, which cost 4 of 189 sites, and `--index` of
   `Library/Homebrew` reported no Gemfile though one is there (not checked
-  further).
+  further). On ruby-lsp (COMPARISON.md) it answers 8 of 500 sites in rvm's
+  3.4.9 `bundler.rb` where the bundle's `bundler` gem ran.
 - **trekr's LSP restart takes 0.3–0.8 s on brew**, 0.01 s elsewhere.
 - **`compare.py`'s test-double filter knows RSpec's and WebMock's paths, not
-  Minitest's** `stub`: two rails sites land there.
+  Minitest's** `stub` **or Mocha's**: two rails sites and four ruby-lsp sites
+  land there.
 
 Rough total to a usable, measurably-better engine: ~3 months of focused solo work,
 front-loaded on measurement. rwr's seed and rq's store/identity code are what make the

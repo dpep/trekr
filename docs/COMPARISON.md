@@ -4,7 +4,8 @@ Each engine is asked `textDocument/definition` over LSP at call sites whose
 answer Ruby itself recorded: the TracePoint gold set
 ([BASELINE.md](BASELINE.md#runtime-truth-the-tracepoint-gold-set-session-12)).
 `script/compare.py` produces every row. Latest run: **2026-12-20**, the released
-trekr **0.12.2**, on gold sets traced 2026-12-16 (rails: 2026-12-20).
+trekr **0.12.2**, on gold sets traced 2026-12-16 (rails: 2026-12-20;
+ruby-lsp: 2026-12-21, scored with trekr 0.12.3).
 
 **correct@1** means the first location returned is the file and line Ruby ran
 (±1). **wrong@1** means the engine answered and the first location is
@@ -111,6 +112,62 @@ at 9 and is right at 3.
   `delegate`, and two methods Minitest's `stub` replaced.
 * Two more: a method defined in both branches of an `if` on Ruby's version,
   and `Set#freeze` in the `set` gem where Ruby ran its own.
+
+## ruby-lsp — 500 Sorbet-typed sites, public
+
+Call sites in ruby-lsp's own `lib/`, traced from its Minitest suite. 100 of
+its 103 non-test files are `typed: true` or `strict`, with RBS-comment
+signatures and the standard `sorbet-runtime`. It is ruby-lsp's own code in
+Shopify's Sorbet style, so it is home ground for ruby-lsp and Sorbet, if it
+favours anyone.
+
+| engine | answered | correct@1 | wrong@1 | found | ready, cold | ready, restart | warm | peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| trekr 0.12.3 | 73.4 % | **62.0 %** | **11.4 %** | 62.4 % | 2.0 s | **0.01 s** | **0.52 ms** | **150 MB** |
+| ruby-lsp 0.26.11, as configured | 31.8 % | 3.2 % | 28.6 % | 13.0 % | 3.7 s | 3.7 s | 0.96 ms | 290 MB |
+| ruby-lsp 0.26.11, without Sorbet | **98.8 %** | 61.6 % | 37.2 % | **74.2 %** | 4.5 s | 4.5 s | 1.3 ms | 280 MB |
+| ruby-lsp 0.27.0.beta5 (Rubydex 0.4.4), as configured ‡ | 45.6 % | 4.2 % | 41.4 % | 11.4 % | 2.7 s | 2.7 s | 1.7 ms | 290 MB |
+| Sorbet 0.6.13055, as configured | 97.4 % | 60.0 % | 37.4 % | 60.0 % | **0.22 s** | 0.30 s | 2.1 ms | 160 MB |
+
+‡ 70 of its wrong@1 are the same method in the installed beta gem's copy of
+ruby-lsp, which Rubydex indexes beside the checkout.
+
+**As configured, ruby-lsp leaves this code to Sorbet.** With `sorbet-static`
+in the bundle, in a `typed: true` file it declines a call on `self` and keeps
+only candidates inside gems, leaving the app's own methods to Sorbet; it
+answers a third of the sites, and mostly with a gem's method of that name. Run without Sorbet
+(`RUBY_LSP_BYPASS_TYPECHECKER`), it answers almost all of them.
+
+**Sorbet answers a gem's method with its RBI**: 139 of its 187 wrong@1 point
+into `sorbet/rbi/gems/` (most into Prism's), 31 are `require` in its own
+`kernel.rbi`, and one is a shim. That is wrong by construction here, as
+trekr's declaration answers are on the apps. Without them Sorbet is wrong at
+16 sites.
+
+trekr is right at 29 sites where Sorbet is not, and Sorbet at 19 where trekr
+is not; trekr declines 15 of those and is wrong at 4. Against ruby-lsp
+without Sorbet, 19 to 17, and trekr declines all 17. Of trekr's 57 wrong@1,
+Sorbet is also wrong at 52 and right at 4; ruby-lsp without Sorbet is wrong
+at 55.
+
+**Where trekr's wrong@1 comes from here:**
+
+* **`require`, 31 sites**, every one: Ruby 3.4 ran the wrapper
+  `bundled_gems.rb` installs under Bundler, and trekr answers the
+  `require-hooks` gem's. Without them, trekr's wrong@1 is 26 of 469 (5.5 %).
+* **Another Ruby's standard library, 8**: `Bundler.with_original_env`,
+  `Bundler.settings` and the like land in rvm's Ruby 3.4.9 where the bundle's
+  `bundler` 4.0.3 ran (PLAN, "a Ruby that carries no `rbs` gem").
+* **A call on `self` that a subclass overrides, 7**: `Document` calls
+  `parse!`, `locate_node` or `syntax_error?` and `RubyDocument`'s runs;
+  `Entry#signatures` is abstract.
+* **Stubs and shims, 6, wrong by construction**: 4 calls that landed in a
+  Mocha stub from the suite (the sampler's test-double filter knows RSpec's
+  and WebMock's), and 2 methods answered with the RBI shim that declares
+  them.
+* **An untyped receiver, 4**: `to_s` answered with RBS core's `String`, `gem`
+  with Tapioca's.
+* One more: `flat_map(&:mixin_operations)`, answered with its own line.
 
 ## What moved since 0.11.1
 
@@ -280,8 +337,22 @@ fewer, peaks at 126 MB of footprint and settles at 78 MB.
   it, so the beta is scored on the same gem files. Two sites land in
   Minitest's `stub`, which the sampler's
   test-double filter knows only by RSpec's and WebMock's paths.
+* **ruby-lsp's gold set comes from its own Minitest suite**, on Ruby
+  3.4.10 where its `.ruby-version` asks for 4.0.5: every
+  `test/**/*_test.rb` and `lib/ruby_indexer/test/**/*_test.rb` (Prism's
+  fixture tests left out, as its Rakefile does), seed 12. 3,883 runs, 2
+  errors: one needs Prism's fixtures submodule, one installs a gem through
+  RDoc. The 500 sites are drawn from 2,274 app sites less those in or into
+  either `test/`. ruby-lsp's Gemfile names the checkout itself (`gemspec`),
+  which ruby-lsp would run as the server, so the released gems run instead
+  from the same Gemfile with `gem "ruby-lsp"` pinned in its `development`
+  group (which ruby-lsp does not index) and the gemspec's three dependencies
+  at the top; every other locked gem is the same. Sorbet is the
+  bundle's `sorbet-static`, with the repo's `sorbet/config`. "Without Sorbet"
+  sets `RUBY_LSP_BYPASS_TYPECHECKER=1`. Sorbet's cold run starts from an
+  empty `sorbet/cache`.
 * **mastodon is upstream `2f40549d4`**, rails `646e6c2e48c`,
-  discourse `d55f1dcce56`. The bench
+  discourse `d55f1dcce56`, ruby-lsp `0caadc14`. The bench
   corpus at `~/code/lib/ruby/mastodon` cannot boot (no `config/*.yml`, `bin/`
   or `.ruby-version`), so the engines ran on a full checkout.
 * **The machine was quiet**: Apple M2, 8 cores, load average 3.0–4.0 as each
@@ -532,6 +603,31 @@ TREKR_DB=/tmp/trekr-compare/rails.db $TREKR/script/compare.py \
 
 The gold sets are kept in
 `~/.local/share/trekr-compare/gold-2026-12-20/`.
+
+ruby-lsp's own repo is the bench corpus at `~/code/lib/ruby/ruby-lsp`;
+`--exclude` both test directories. Its engines need the released server in
+place of the checkout (see "Reading the numbers"): a copy of its Gemfile
+with `gemspec` replaced, and a `ruby-lsp` on the engine's `PATH` that runs
+`bundle exec ruby-lsp` against it, in a `TREKR_COMPARE_GEMS` of its own.
+
+```sh
+cp -c -R ~/code/lib/ruby/ruby-lsp /tmp/ruby-lsp && cd /tmp/ruby-lsp   # at 0caadc14
+export RBENV_VERSION=3.4.10 BUNDLE_PATH=/tmp/bundle-ruby-lsp
+ruby -S bundle install
+TESTOPTS="--seed 12" TREKR_LIBS="test lib" \
+  TREKR_TESTS="test/**/*_test.rb lib/ruby_indexer/test/**/*_test.rb" \
+  TREKR_REJECT="^test/fixtures/prism/" TREKR_MAX=200000 \
+  TREKR_GOLD=/tmp/gold-ruby-lsp.ndjson TREKR_EXERCISE=$TREKR/script/exercise_minitest.rb \
+  ruby -S bundle exec ruby $TREKR/script/trace_gold.rb
+# /tmp/rlsp/gems/bin/ruby-lsp: unset GEM_HOME GEM_PATH; BUNDLE_GEMFILE=<the copy>
+#   exec ruby -S bundle exec ruby-lsp "$@"   (gems-beta/bin likewise, pinning the beta)
+TREKR_COMPARE_GEMS=/tmp/rlsp TREKR_DB=/tmp/trekr-compare/ruby-lsp.db $TREKR/script/compare.py \
+  --engine trekr --engine ruby-lsp --engine ruby-lsp-beta --engine sorbet \
+  --gold /tmp/gold-ruby-lsp.ndjson --root /tmp/ruby-lsp --sample 500 \
+  --exclude test/ --exclude lib/ruby_indexer/test/
+```
+
+Its gold set is kept in `~/.local/share/trekr-compare/gold-2026-12-21/`.
 
 widget_shop works the same way as discourse, on a clone and its SQLite
 database: use `script/exercise_widget_shop.rb`, `--sample 0`, `--engine sorbet
