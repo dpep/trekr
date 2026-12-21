@@ -2281,7 +2281,9 @@ fn ladder(tree: &Tree, facts: &Facts, call: &Call, path: &str, depth: usize) -> 
         RecvShape::Local | RecvShape::Ivar => from_assignments(tree, facts, call, path, depth)
             // A template's `@post` is what its controller's action wrote.
             .or_else(|| match call.recv {
-                RecvShape::Ivar => views::view_ivar(tree, call, path),
+                RecvShape::Ivar => {
+                    views::view_ivar(tree, call, path).or_else(|| inherited_ivar(tree, call, depth))
+                }
                 _ => None,
             })
             .or_else(|| from_sig_params(tree, facts, call, path))
@@ -2987,6 +2989,71 @@ fn from_assignments(
         via,
         agreeing,
         total,
+        ambiguous: !rivals.is_empty(),
+        rivals,
+        bound,
+    })
+}
+
+/// An `@x` its own file never writes, typed by the writes in the files of
+/// its class and ancestors — a test base class's `setup` (DEC-961). Each is
+/// typed as an assignment there is, in its file.
+fn inherited_ivar(tree: &Tree, call: &Call, depth: usize) -> Option<Receiver> {
+    // A class-level ivar is that one class object's, not its ancestors'.
+    if call.singleton {
+        return None;
+    }
+    let target = call.recv_text.as_deref()?;
+    let class = tree.scope_fqn(&call.nesting)?;
+    let chain: Vec<String> = tree
+        .ancestors(&class)
+        .chain
+        .iter()
+        .map(String::from)
+        .collect();
+    let mut total = 0;
+    let mut votes: Vec<(String, bool, &'static str)> = Vec::new();
+    for (file, facts) in views::chain_files(tree, &class) {
+        let writes = facts.assigns.iter().filter(|a| {
+            a.target == target
+                && !a.singleton
+                && tree
+                    .scope_fqn(&a.nesting)
+                    .is_some_and(|owner| chain.contains(&owner))
+        });
+        for assign in writes {
+            total += 1;
+            votes.extend(type_of(
+                tree,
+                &facts,
+                Written::by(assign),
+                &file,
+                depth + 1,
+                0,
+            ));
+        }
+    }
+    let (fqn, singleton, _) = votes
+        .iter()
+        .rev()
+        .max_by_key(|(f, _, _)| votes.iter().filter(|(g, _, _)| g == f).count())
+        .cloned()?;
+    let agreeing = votes.iter().filter(|(f, _, _)| *f == fqn).count();
+    let bound = votes
+        .iter()
+        .any(|(f, _, via)| *f == fqn && declares_a_bound(via));
+    let mut rivals: Vec<(String, bool)> = Vec::new();
+    for (other, side, _) in &votes {
+        if *other != fqn && !rivals.iter().any(|(r, _)| r == other) {
+            rivals.push((other.clone(), *side));
+        }
+    }
+    Some(Receiver {
+        fqn,
+        singleton,
+        via: "ivar",
+        agreeing,
+        total: total.max(votes.len()),
         ambiguous: !rivals.is_empty(),
         rivals,
         bound,

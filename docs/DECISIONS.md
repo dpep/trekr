@@ -21371,3 +21371,45 @@ ladder does not read as "an instance of X".
 **Not done.** `X.any_instance.stubs(:m)`, which needs a receiver shape for
 "the instances of X" the ladder does not have, and Active Support's
 `assert_called(object, :m)`, whose receiver is its first argument.
+
+## DEC-961 — An ivar its file never writes is what its ancestors wrote
+
+**Decided.** A call on `@x` in an instance method, whose own file writes no
+`@x` the ladder can read, is typed by the writes to `@x` in the checkout's
+files of its class and its ancestors — a base test class's `setup` or
+`initialize`, a parent's `before_action` — each typed as an assignment is
+in its own file, the type most writes agree on winning and the rest its
+rivals. `resolved_via` is `ivar`; confidence is agreeing / total. A
+class-level `@x` belongs to that one class object and is not read this way.
+
+**Why.** Minitest suites keep their fixtures in instance variables a base
+class sets up: in rails' activerecord, actionpack and activesupport tests,
+2,253 of 12,272 calls on an `@ivar` are in a file that never writes it
+(spoom 533 of 588, tapioca 792 of 863), and each was residue. An instance's
+variables are shared down its chain, so the ancestors' writes are what the
+read sees — the rule the `controller` rung (DEC-522) already applies to a
+template.
+
+**Measured.** `--def` on 300 sampled calls on such an ivar, before → after:
+rails' tests 7 → 42 resolved, the 35 new answers all `ivar` and each right
+when read (`@request.accept` → `ActionDispatch::TestRequest#accept`, which
+`ActionController::TestCase::Behavior` writes); discourse `spec` 104 → 104
+(RSpec's `let`, not ivars). `--refs` on rails:
+`ActionDispatch::TestRequest#accept=` 1 → 56 confirmed of 65,
+`#host=` 3 → 44 of 50. `--dead` on rails' activerecord and actionpack tests
+is row for row the same; on discourse `app lib` one row moves, rightly:
+`DiscourseDev::User#create_avatar` becomes `single-caller` once five import
+scripts' `@uploader.create_avatar` type `@uploader` from `ImportScripts::Base`
+as an `ImportScripts::Uploader`. `--dead` user CPU on discourse `app lib`,
+two interleaved rounds on a loaded machine: 11.3 / 10.6 s → 11.5 / 11.6 s.
+The gold sets answer site for site as before: widget_shop's (62 app and 594
+gem sites) and one traced from spoom's Minitest suite (590 app sites, 411
+of them in its tests).
+
+**What it does not reach.** spoom's and tapioca's `@project` are written as
+`@project = new_project #: TestProject` — typed only by an RBS comment,
+which no rung reads — so their 1,300 such calls stay residue. An app's
+`@request` in a controller test is written in Action Pack, a gem: only the
+checkout's files are read, as for the `controller` rung, so it stays
+residue outside rails itself. A module reading an ivar its includers write
+(rails' `CacheStoreBehavior`'s `@cache`) is the converse, still open (PLAN).

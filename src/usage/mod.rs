@@ -292,6 +292,7 @@ const KINDS: &[&str] = &[
     "flow",
     "implicit_subject",
     "includer",
+    "ivar",
     "let",
     "lexical",
     "literal",

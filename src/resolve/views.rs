@@ -182,9 +182,9 @@ fn renderings_at(tree: &Tree, path: &str, depth: usize, seen: &mut Vec<String>) 
     found
 }
 
-/// The checkout's files that write a controller's chain, each read once.
-fn chain_files(tree: &Tree, controller: &str) -> Vec<(String, Arc<Facts>)> {
-    tree.ancestors(controller)
+/// The checkout's files that write a class's chain, each read once.
+pub(super) fn chain_files(tree: &Tree, class: &str) -> Vec<(String, Arc<Facts>)> {
+    tree.ancestors(class)
         .chain
         .iter()
         .flat_map(|class| tree.sites(class))
