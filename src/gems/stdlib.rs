@@ -815,10 +815,7 @@ fn manager_globals() -> Vec<(Option<PathBuf>, String)> {
         .or_else(|| home.as_ref().map(|home| home.join(".rbenv")));
     if let Some(file) = rbenv.map(|root| root.join("version"))
         && let Ok(text) = crate::scan::read_text(&file)
-        && let Some(version) = text
-            .split_whitespace()
-            .next()
-            .and_then(super::ruby_version_text)
+        && let Some(version) = super::version_word(&text)
     {
         choices.push((named(&version), format!("rbenv's global, {version}")));
     }

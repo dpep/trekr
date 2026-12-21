@@ -14119,8 +14119,10 @@ silent wrong Ruby:
   checkout that names its Ruby. `how: highest` says "the highest installed
   Ruby the checkout allows", true with no requirement too.
 
-Version files are read as rbenv reads them: `.ruby-version`'s first word,
-so `3.4.1 # pinned` is `3.4.1`; rvm's `@gemset` suffix is not part of the
+Version files are read as rbenv reads them: `.ruby-version`'s first word
+of its first line that is neither blank nor a `#` comment, so `3.4.1 #
+pinned` is `3.4.1` and a `# pinned for CI` line above it is skipped (a file
+opening with one named no Ruby until the Ruby-selection audit after 0.12.3); rvm's `@gemset` suffix is not part of the
 version; and a `.ruby-version` that names no install (`system`, blank)
 leaves `.tool-versions` and `mise.toml` to name one rather than hiding
 them. An install that is a symlink (`~/.rbenv/versions/3.4.1 → …`) is

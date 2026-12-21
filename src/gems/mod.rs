@@ -522,10 +522,9 @@ fn version_file(dir: &Path) -> Option<(String, PathBuf)> {
         let path = dir.join(name);
         crate::scan::read_text(&path).ok().map(|text| (text, path))
     };
-    // Its first word, as rbenv reads it; one that names no install
-    // (`system`, a blank file) leaves the others to.
+    // One that names no install (`system`, a blank file) leaves the others to.
     if let Some((text, path)) = read(".ruby-version")
-        && let Some(version) = text.split_whitespace().next().and_then(ruby_version_text)
+        && let Some(version) = version_word(&text)
     {
         return Some((version, path));
     }
@@ -542,6 +541,15 @@ fn version_file(dir: &Path) -> Option<(String, PathBuf)> {
         let (text, path) = read(name)?;
         Some((mise_ruby(&text)?, path))
     })
+}
+
+/// A `.ruby-version`'s version as rbenv reads one: the first word of its
+/// first line that is neither blank nor a `#` comment.
+fn version_word(text: &str) -> Option<String> {
+    text.lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .find(|word| !word.starts_with('#'))
+        .and_then(ruby_version_text)
 }
 
 /// `[tools]`' `ruby = "3.4"`, or the first of `ruby = ["3.4", …]`.
@@ -1242,6 +1250,16 @@ BUNDLED WITH
         assert_eq!(project_ruby(&repo).as_deref(), Some("3.3.6"));
         std::fs::write(repo.join(".tool-versions"), "ruby system\n").unwrap();
         assert_eq!(project_ruby(&repo), None, "system names no install");
+        // As rbenv reads `.ruby-version`: past blank lines and comments.
+        for (written, read) in [
+            ("# pinned for CI\n\n  3.4.9 # why\r\n", Some("3.4.9")),
+            ("#3.3.1\n3.4.9\n", Some("3.4.9")),
+            ("\n\n", None),
+        ] {
+            std::fs::write(repo.join(".ruby-version"), written).unwrap();
+            assert_eq!(project_ruby(&repo).as_deref(), read, "{written:?}");
+        }
+        std::fs::remove_file(repo.join(".ruby-version")).unwrap();
         let mise = "[env]\nruby = \"x\"\n[tools]\nnode = \"20\"\nruby = [\"3.4\", \"3.3\"]\n";
         assert_eq!(mise_ruby(mise).as_deref(), Some("3.4"));
         assert_eq!(mise_ruby("[tools]\nruby-build = \"1\"\n"), None);

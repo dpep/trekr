@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A `.ruby-version` that opens with a `#` comment line names its
+  Ruby**, read as rbenv reads it: the first word of the first line that
+  is not blank or a comment. Such a file named none, and the checkout ran
+  on the machine's default Ruby.
+
 ## 0.12.3 — 2026-12-21
 
 ### Performance
