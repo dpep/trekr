@@ -114,6 +114,15 @@ pub(crate) const SELF_OVERRIDE: &str = "a subclass overrides it, and `self` may 
 pub(crate) const DELEGATE_OVERRIDE: &str =
     "a subclass overrides it, and the delegate's target may be one";
 
+impl Candidate {
+    /// Is this a method that runs in place of the answer's own, for some
+    /// object the receiver may be (DEC-081, DEC-211)? Such a candidate is a
+    /// location of the answer, not a guess at one.
+    pub(crate) fn is_override(&self) -> bool {
+        self.why == SELF_OVERRIDE || self.why == DELEGATE_OVERRIDE
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct MethodAnswer {
     pub(crate) status: Status,

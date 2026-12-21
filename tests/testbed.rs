@@ -214,6 +214,31 @@ fn cli_sites(dir: &Path, answer: &serde_json::Value, field: &str) -> Option<Vec<
         .collect()
 }
 
+/// What Go to Definition lists for a placed answer: its `definition`, then
+/// the overrides a subclass runs in its place (DEC-953).
+fn cli_definition(dir: &Path, answer: &serde_json::Value) -> Option<Vec<String>> {
+    let mut sites = cli_sites(dir, answer, "definition")?;
+    let overrides: Vec<serde_json::Value> = answer["candidates"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| {
+            c["why"]
+                .as_str()
+                .is_some_and(|why| why.starts_with("a subclass overrides it"))
+        })
+        .map(|c| serde_json::json!([c["site"]]))
+        .collect();
+    for listed in overrides {
+        sites.extend(cli_sites(
+            dir,
+            &serde_json::json!({ "definition": listed }),
+            "definition",
+        )?);
+    }
+    Some(sites)
+}
+
 /// The `--def` answer for the variable an editor's caret at `FILE:LINE:COL`
 /// reads where the column names something else (DEC-036 addendum). A column
 /// names a character — `list[0]`'s `[` is the `[]` call — but a caret there
@@ -1346,7 +1371,7 @@ fn check_case(
                 let read = caret_variable(&db, &dir, &at);
                 let owed = read.as_ref().unwrap_or(&answer);
                 if matches!(owed["status"].as_str(), Some("resolved" | "ambiguous"))
-                    && let Some(definition) = cli_sites(&dir, owed, "definition")
+                    && let Some(definition) = cli_definition(&dir, owed)
                     && let Some(signatures) = cli_sites(&dir, owed, "signatures")
                     && !definition.is_empty()
                 {
@@ -1818,7 +1843,7 @@ fn caret_sweep(db: &Path, dir: &Path, label: &str, checks: &mut usize, failures:
                     .entry(at.clone())
                     .or_insert_with(|| unrecorded_def(db, dir, &at))
                     .clone();
-                let definition = cli_sites(dir, &answer, "definition");
+                let definition = cli_definition(dir, &answer);
                 let signatures = cli_sites(dir, &answer, "signatures");
                 let placed = matches!(answer["status"].as_str(), Some("resolved" | "ambiguous"));
                 let nothing = answer["snapped_to"].is_object()

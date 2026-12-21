@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed
+
+- **Go to Definition on a call on `self` that a subclass overrides lists
+  the overrides after the base's method**, and hover says `self` may be a
+  subclass that overrides it — the template-method pattern, where
+  `--def` already answered `ambiguous` and named them (DEC-953).
+
 ### Fixed
 
 - **A `.ruby-version` that opens with a `#` comment line names its

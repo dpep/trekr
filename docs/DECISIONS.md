@@ -21227,3 +21227,40 @@ answered the new `save`, and a subclass's override made the alias's own
 class ambiguous. Neither is what the alias copies.
 
 Tests: testbed 1240.
+
+## DEC-953 — Go to Definition on a `self` call lists the overrides after the base
+
+**Decided.** When `--def` answers a call on `self` `ambiguous` because a
+subclass overrides the method (DEC-081's amendment), or a delegate's call
+because a subclass of its target does (DEC-211), Go to Definition and Go to
+Declaration list the answer's own sites and then each override, in the
+order `--def` lists them. Hover says why: "`self` may be a subclass that
+overrides `x`", naming up to three. `--def`'s JSON, `--refs` and `--dead`
+are unchanged: the overrides were already its `candidates`, and DEC-081
+already counts the call as a possible reference to each.
+
+**Why.** The CLI already withheld certainty — `ambiguous`, confidence one
+in the landings — but the editor got one location, which it shows as an
+answer, and hover blamed an inferred receiver that was not inferred. In the
+template-method pattern the override is often what ran: across the five
+gold sets' 2,063 sampled sites, 26 `--def` answers are a `self` call with
+overrides, and Ruby ran the base's method at 12, an override at 13,
+neither at 1.
+
+**The base stays first.** Nothing in the source says which subclass `self`
+is: rails' abstract adapter calls `connected?` and the SQLite adapter's
+ran because the suite ran on SQLite. Overrides first would lose those 12
+to gain 4: of the 13, the override that ran is listed first at 4. One
+signal held: a base method whose body is a single `raise` (`raise
+AbstractMethodInvokedError`, `NotImplementedError`) was never what ran —
+3 of 3, all on ruby-lsp — but ranking by it is an extraction change worth
+2 sites in 2,063, left for its own branch.
+
+**Measured** (`script/compare.py --engine trekr`, the five gold sets,
+before and after, `--dump`ed and diffed per site). correct@1 and
+wrong@1 move nowhere, by construction. found: rails 69.8 → 71.6 %,
+ruby-lsp 61.4 → 62.0 %, mastodon 64.8 → 65.0 %, discourse and widget_shop
+unchanged; no site lost.
+
+Tests: testbed 1260, and the testbed holds the editor's definition to
+`--def`'s sites and overrides at every placed answer.

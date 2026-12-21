@@ -1,0 +1,11 @@
+# Template method: `self` in Adapter may be either subclass, and each runs its
+# own `configure`. `--def` said so (ambiguous, both named) but Go to
+# Definition returned Adapter's alone, and hover blamed an inferred receiver.
+# The base stays first; the overrides follow it.
+def app.rb:3:5 status=ambiguous owner=Adapter site=app.rb:6 candidates=2 confidence=0.33
+definition app.rb:3:5 app.rb:6,app.rb:11,app.rb:16
+hover app.rb:3:5 `self` may be a subclass that overrides `configure`
+hover app.rb:3:5 !inferred
+# Nothing overrides it: one location, no caveat.
+definition app.rb:22:5 app.rb:25
+hover app.rb:22:5 !subclass

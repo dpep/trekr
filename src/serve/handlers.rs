@@ -564,7 +564,27 @@ fn resolve_at(
             let answer = method_answer(session, located, facts, &call)?;
             note_uncertain(&answer);
             if !answer.sites.is_empty() {
-                let sites = locations::of_one_method(answer.sites, answer.signatures);
+                let name = answer.sites[0]
+                    .method
+                    .as_ref()
+                    .map_or_else(|| call.name.clone(), |m| m.name.clone());
+                let mut sites = locations::of_one_method(answer.sites, answer.signatures);
+                // What a subclass runs instead follows the answer: the peek
+                // an editor opens is the disclosure (DEC-953).
+                sites.extend(
+                    answer
+                        .candidates
+                        .into_iter()
+                        .filter(crate::resolve::Candidate::is_override)
+                        .map(|c| crate::resolve::MethodSite {
+                            site: c.site,
+                            method: Some(crate::resolve::MethodKey {
+                                owner: c.owner,
+                                singleton: c.singleton,
+                                name: name.clone(),
+                            }),
+                        }),
+                );
                 // One answer may hold several methods — a delegate and the
                 // method it reaches — and a signature is only its own's.
                 locations::answering(asked, sites, |at| (at.method.clone(), &at.site))
@@ -2035,6 +2055,28 @@ pub(super) fn landed(
                 ));
             }
             Some(words)
+        }
+        Status::Ambiguous
+            if answer
+                .candidates
+                .iter()
+                .any(|c| c.why == crate::resolve::SELF_OVERRIDE) =>
+        {
+            const SHOWN: usize = 3;
+            let overrides = &answer.candidates;
+            let mut shown: Vec<String> = overrides
+                .iter()
+                .take(SHOWN)
+                .map(|c| format!("`{}`", doc::method_name(Some(&c.owner), c.singleton, name)))
+                .collect();
+            if overrides.len() > SHOWN {
+                shown.push(format!("{} more", overrides.len() - SHOWN));
+            }
+            Some(format!(
+                "`self` may be a subclass that overrides `{name}`: {}. Go to Definition lists {}.",
+                shown.join(", "),
+                if overrides.len() == 1 { "it" } else { "them" }
+            ))
         }
         Status::Ambiguous => Some(match named.len().saturating_sub(1) {
             0 => "Best guess — the receiver's type is inferred, not declared.".to_string(),
