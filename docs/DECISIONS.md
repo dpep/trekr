@@ -21264,3 +21264,60 @@ unchanged; no site lost.
 
 Tests: testbed 1260, and the testbed holds the editor's definition to
 `--def`'s sites and overrides at every placed answer.
+
+## DEC-956 — `self` in a routes block, a drawn routes file and `configure` is what Rails evaluates them on
+
+**Decided.** A call on `self` in the block handed to `<x>.routes.draw`,
+`append` or `prepend`, or written in a file under `config/routes/` (what
+`draw :name` reads), runs on an `ActionDispatch::Routing::Mapper`; one in
+`Rails.application.configure do` on the app, a `Rails::Application`. The
+receiver is that class, `resolved_via: evaluated`. Blocks inside keep it,
+as a block is read everywhere else — `namespace`, `resources`, `scope`,
+`concern` and `constraints` yield or `instance_exec` on the Mapper again —
+unless one changes `self` first (`instance_eval` on another object, a
+Rails callback). It is asked before an example group is: a spec's
+`routes.draw { get … }` draws a route, it sends no request. `self_is` answers it for every caller; the file's rule
+needs the path, which only the receiver ladder has, so `self_is` alone
+leaves a drawn file's top at `main`, as it does a Rakefile's. Only when the
+index holds the class: without actionpack or railties the call stays a
+residue, graded as DEC-900 grades it, and its reason names the class.
+
+**A table, not a rule read from the gems.** The rows are in `core::ruby`
+(`evaluated_on`, `file_evaluated_on`), beside Ruby's own evaluators and the
+callback names (DEC-342). Reading the callee's body for
+`instance_exec(&block)` was the first choice and cannot reach these:
+`Rails.application` has no type (`@application ||= (app_class.instance if
+app_class)`), so `routes.draw` is a residue among the gems' `draw`s; and
+`RouteSet#draw` hands its block on as a value to `eval_block`, which
+`instance_exec`s it on a local `Mapper.new(self)`. Neither corpus's gems
+carry an RBS `[self: …]` or a Sorbet `T.proc.bind` for them. A weaker rule
+— a block the callee evaluates on anything is not the caller's `self` —
+would decline the calls in discourse's `params do` contracts too, where the
+class around the call ranks the sample's `attribute` right at 28 of 30. The
+cost of a table is that a DSL is known only once it has a row; the shapes
+are Rails' own and stable since Rails 3, and two rows cover every routes
+and environment file of both apps.
+
+**Counted.** On the 500 sampled sites of COMPARISON.md, mastodon's
+correct@1 goes from 63.2 % to 66.2 % (15 sites, all in routes files and an
+environment file, each `none` before), wrong@1 stays 18.2 %, found goes
+from 64.8 % to 67.8 %; discourse's sample has no such site and answers
+alike. On every mastodon gold site in `config/` (653), the answers right
+go from 32 to 621, none is lost, and the one confidently wrong (a
+`require`) stays. mastodon's 20 spec sites in a `routes.draw` went to
+rspec-rails' request `get` and `post`, each confidently wrong; all 20 are
+now right. widget_shop's 3,151 gold sites, and 600 of discourse's in
+services and plugin files, answer alike. `--dead app lib config` (mastodon) and `--dead app lib
+plugins config` (discourse) list the same rows; `--refs
+'ActionDispatch::Routing::Mapper::Resources#resources'` on mastodon lists
+179 `confirmed` where it listed 179 `possible`.
+
+**Left:** `Discourse::Application.configure` (a constant, not
+`Rails.application`); a block handed to Rails inside these that it runs on
+another object, read as keeping `self` (`direct`, `resolve`,
+`config.to_prepare`); discourse's `params do` contract, whose class
+`Class.new(base_class).tap { it.class_eval(&block) }` makes; and a gem's
+routing DSL inside a routes block (Doorkeeper's `use_doorkeeper do
+controllers … end`), whose calls are a residue on the Mapper.
+
+Tests: testbed 1252, 1253.

@@ -2041,6 +2041,11 @@ pub(super) fn landed(
         _ if answer.resolved_via.as_deref() == Some("route") => {
             answer.reason.map(|reason| format!("{reason}."))
         }
+        // `self` is no class around the call: say whose it is (DEC-956).
+        _ if answer.resolved_via.as_deref() == Some("evaluated") => answer
+            .receiver_type
+            .as_deref()
+            .map(|class| format!("`self` is the `{class}` a library evaluates this code on.")),
         // Where the call really lands is the delegate; say so (DEC-211).
         _ if answer.resolved_via.as_deref() == Some("delegate") => {
             let reason = answer

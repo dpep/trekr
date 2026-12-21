@@ -1,0 +1,5 @@
+# Without actionpack indexed there is no Mapper to look in: the answer says
+# whose `self` it is and that the index lacks it, and guesses no further
+# than a call on an untyped receiver would (DEC-956).
+def config/routes.rb:2:3 status=residue reason=ActionDispatch::Routing::Mapper
+def config/routes/api.rb:2:3 status=residue reason=ActionDispatch::Routing::Mapper

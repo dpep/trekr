@@ -286,6 +286,7 @@ const KINDS: &[&str] = &[
     "delegate",
     "delegate_missing_to",
     "described_class",
+    "evaluated",
     "example_group",
     "finder",
     "flow",

@@ -9,6 +9,16 @@
   subclass that overrides it — the template-method pattern, where
   `--def` already answered `ambiguous` and named them (DEC-953).
 
+### Added
+
+- **Calls in a routes block (a spec's `routes.draw` too), a routes file
+  `draw` reads, and `Rails.application.configure do` resolve**: `self` there is the
+  `ActionDispatch::Routing::Mapper` or `Rails::Application` Rails
+  evaluates the code on, so `resources`, `get` and `config` go to Rails'
+  methods, `resolved_via: evaluated`, and no longer count as possible
+  callers of an app's own `resources` or `config`. Without actionpack or
+  railties indexed the residue says so (DEC-956).
+
 ### Fixed
 
 - **A `.ruby-version` that opens with a `#` comment line names its

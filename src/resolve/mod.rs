@@ -571,6 +571,15 @@ fn call_on(tree: &Tree, facts: &Facts, call: &Call, path: &str, called: bool) ->
             let reason = nowhere(tree, call, path);
             residue(tree, call, path, None, &reason)
         }
+        // The library that says what `self` is, unread (DEC-956).
+        None if matches!(call.recv, RecvShape::Implicit | RecvShape::SelfRecv)
+            && let Some(class) = self_is::evaluated_class(facts, call, Some(path)) =>
+        {
+            let reason = format!(
+                "`self` is the `{class}` a library evaluates this code on, and the index does not hold it"
+            );
+            residue(tree, call, path, None, &reason)
+        }
         None => {
             let mut answer = residue(
                 tree,
@@ -2166,6 +2175,21 @@ fn ladder(tree: &Tree, facts: &Facts, call: &Call, path: &str, depth: usize) -> 
         // The enclosing scope is the receiver by language rule. No inference
         // happens, which is why this rung is both the largest and the cheapest.
         RecvShape::Implicit | RecvShape::SelfRecv => {
+            // A block or a file a library evaluates on an object it builds,
+            // a route set's Mapper or the app, even in a spec (DEC-956).
+            if let Some(class) = self_is::evaluated_on(tree, facts, call, Some(path)) {
+                return Some(Receiver {
+                    fqn: class.to_string(),
+                    singleton: false,
+                    via: "evaluated",
+                    // The app is a subclass of `Rails::Application`.
+                    bound: true,
+                    agreeing: 1,
+                    total: 1,
+                    ambiguous: false,
+                    rivals: Vec::new(),
+                });
+            }
             // A block RSpec runs: a group's body is a subclass of
             // ExampleGroup, and an example's an instance of one (DEC-084).
             if rspec::in_group(&call.nesting) {

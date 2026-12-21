@@ -1,0 +1,31 @@
+# Rails evaluates a route set's `draw` block, and each file a `draw :name`
+# reads, on an `ActionDispatch::Routing::Mapper` it builds two calls down,
+# and `Rails.application.configure`'s block on the application. No class
+# around the call names `self`, so each call was a residue a name shared
+# with the app's own methods could lead (DEC-900). The libraries' classes are
+# stubs in `lib/`: a case stages one checkout.
+def config/routes.rb:2:3 status=resolved owner=ActionDispatch::Routing::Mapper::HttpHelpers via=evaluated
+# Blocks inside keep the Mapper: Rails yields them.
+def config/routes.rb:3:3 status=resolved owner=ActionDispatch::Routing::Mapper::Resources via=evaluated
+def config/routes.rb:4:5 status=resolved owner=ActionDispatch::Routing::Mapper::Resources via=evaluated
+def config/routes.rb:5:16 status=resolved owner=ActionDispatch::Routing::Mapper::HttpHelpers via=evaluated
+def config/routes.rb:9:5 status=resolved owner=ActionDispatch::Routing::Mapper::Resources via=evaluated
+# A lambda's block is the request's: `local?` is not sent to the Mapper.
+def config/routes.rb:8:42 status=residue
+def config/routes.rb:11:3 status=resolved owner=ActionDispatch::Routing::Mapper::Resources via=evaluated
+# The file `draw :api` reads, at its top and in its blocks.
+def config/routes/api.rb:1:1 status=resolved owner=ActionDispatch::Routing::Mapper::Resources via=evaluated
+def config/routes/api.rb:2:3 status=resolved owner=ActionDispatch::Routing::Mapper::Resources via=evaluated
+def config/routes/api.rb:4:1 status=resolved owner=ActionDispatch::Routing::Mapper::HttpHelpers via=evaluated
+# An engine's route set.
+def engines/billing/config/routes.rb:2:3 status=resolved owner=ActionDispatch::Routing::Mapper::Resources via=evaluated
+# A spec's `routes.draw` too, though an example group is `self` around it.
+def spec/controllers/widgets_controller_spec.rb:2:26 status=resolved owner=ActionDispatch::Routing::Mapper::HttpHelpers via=evaluated
+def config/environments/production.rb:2:3 status=resolved owner=Rails::Application via=evaluated
+hover config/routes.rb:2:3 is the `ActionDispatch::Routing::Mapper` a library evaluates
+# The app's own methods of those names are not what the routes call.
+refs Catalog#resources confirmed=0 possible=0
+refs Catalog#get confirmed=0 possible=0
+refs Catalog#config confirmed=0 possible=0
+refs ActionDispatch::Routing::Mapper::Resources#resources confirmed=4
+dead app/models/catalog.rb Catalog#resources=unreferenced Catalog#get=unreferenced

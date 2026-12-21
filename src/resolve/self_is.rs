@@ -3,7 +3,7 @@
 //! and `--dead`'s `const_get` all ask it.
 
 use super::{Made, made_side};
-use crate::core::{Call, Facts, RecvShape};
+use crate::core::{Call, Facts, RecvShape, RecvValue, ruby};
 use crate::tree::Tree;
 
 /// The mixin hook whose block a call is in.
@@ -75,11 +75,70 @@ pub(super) fn written(tree: &Tree, facts: &Facts, call: &Call) -> Option<(String
 
 /// `written`, and whether a block around the call set its side.
 fn read_in(tree: &Tree, facts: &Facts, call: &Call) -> Option<(String, bool, bool)> {
+    if let Some(class) = evaluated_on(tree, facts, call, None) {
+        return Some((class.to_string(), false, true));
+    }
     Some(match made_side(tree, facts, call) {
         Some(Made::Side(side)) if call.singleton => (tree.scope_fqn(&call.nesting)?, side, true),
         Some(Made::IncludersInstance) => (tree.scope_fqn(&call.nesting[1..])?, false, true),
         _ => (tree.scope_fqn(&call.nesting)?, call.singleton, false),
     })
+}
+
+/// The class of the object a library evaluates the call on (DEC-956), when
+/// the index holds it: without the library, `self` stays unknown.
+pub(crate) fn evaluated_on(
+    tree: &Tree,
+    facts: &Facts,
+    call: &Call,
+    path: Option<&str>,
+) -> Option<&'static str> {
+    evaluated_class(facts, call, path).filter(|class| tree.is_known(class))
+}
+
+/// The class of the object a library evaluates the call on: the nearest
+/// block around it handed to a call that names one (`routes.draw`), or else
+/// the file, at `path`, when a library reads it to evaluate on one — unless
+/// a block nearer the call changes `self` first.
+pub(crate) fn evaluated_class(
+    facts: &Facts,
+    call: &Call,
+    path: Option<&str>,
+) -> Option<&'static str> {
+    let mut top = call;
+    for owner in owners(facts, call) {
+        let named = written_chain(facts, owner).and_then(|on| ruby::evaluated_on(&on, &owner.name));
+        if named.is_some() {
+            return named;
+        }
+        if super::block_self(owner) != ruby::BlockSelf::Unknown {
+            return None;
+        }
+        top = owner;
+    }
+    path.filter(|_| top.nesting.is_empty() && top.block_owner.is_none())
+        .and_then(ruby::file_evaluated_on)
+}
+
+/// A call's receiver as written, when it is a chain of calls with no
+/// arguments from a constant or `self`: `Rails.application.routes`.
+fn written_chain(facts: &Facts, call: &Call) -> Option<String> {
+    match (call.recv, &call.recv_value) {
+        (RecvShape::Const, _) => call.recv_text.clone(),
+        (RecvShape::Implicit, _) => Some(String::new()),
+        (RecvShape::Other, Some(RecvValue::Call(at))) => {
+            let sent = facts
+                .calls
+                .iter()
+                .find(|c| c.pos == *at && c.recv != RecvShape::Symbol)
+                .filter(|c| c.argc == Some(0) && !c.block)?;
+            Some(match written_chain(facts, sent)? {
+                on if on.is_empty() => sent.name.clone(),
+                on => format!("{on}.{}", sent.name),
+            })
+        }
+        _ => None,
+    }
 }
 
 /// What `self` is for a call on it. `None` where the scope it is written

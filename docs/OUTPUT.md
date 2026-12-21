@@ -100,7 +100,9 @@ They answer different questions; read them separately.
   classes define on a receiver nothing types — and `agreement` says which.
 - **`resolved_via`** — the rung that typed the receiver: `self`, `const`,
   `local:new`, `literal`, `sig`, `sig:param`, `sig:step`, `includer`,
-  `rbi_dsl`, `super`, and `flow` for a variable; `view`, `sidecar` (a
+  `rbi_dsl`, `super`, `evaluated` (`self` is the object a library evaluates
+  the code on: a routes block or file's Mapper, DEC-956), and `flow` for a
+  variable; `view`, `sidecar` (a
   component's template, on the component), `controller`, `render` and
   `rabl:object` in templates; `route` for a route helper; `require` for a `require` string. `chain` means the receiver is a
   call whose method's return type is declared (`x.strip.downcase` with `x`

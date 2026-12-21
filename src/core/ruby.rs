@@ -106,6 +106,33 @@ pub(crate) fn block_self(recv: Recv<'_>, name: &str) -> BlockSelf {
     }
 }
 
+/// The class of the object a library evaluates a block on, by the call it is
+/// handed to: its receiver as written, a chain of calls with no arguments
+/// (`Rails.application.routes`), and its name. Each builds that object
+/// calls away, through a block passed on as a value and a local, which no
+/// rule reads, so each is known by its shape (DEC-956).
+pub(crate) fn evaluated_on(receiver: &str, name: &str) -> Option<&'static str> {
+    let last = receiver.rsplit('.').next().unwrap_or(receiver);
+    match (receiver.trim_start_matches("::"), last, name) {
+        // `RouteSet#draw` and the blocks `append` and `prepend` keep run in
+        // `eval_block`, on `Mapper.new(self)`.
+        (_, "routes", "draw" | "append" | "prepend") => Some(MAPPER),
+        // `Railtie#configure` is `instance_eval(&block)`, on the app.
+        ("Rails.application", _, "configure") => Some("Rails::Application"),
+        _ => None,
+    }
+}
+
+/// The class of the object a library evaluates a whole file on, by the
+/// file's path: a routes file `draw :name` reads from `config/routes/`.
+pub(crate) fn file_evaluated_on(path: &str) -> Option<&'static str> {
+    let drawn = path.starts_with("config/routes/") || path.contains("/config/routes/");
+    (drawn && path.ends_with(".rb")).then_some(MAPPER)
+}
+
+/// What a route set evaluates its routes on.
+const MAPPER: &str = "ActionDispatch::Routing::Mapper";
+
 /// Does a call run its block before it returns, in the caller's own scope,
 /// so a bare `private` in the block reaches the body after it? Core's
 /// iterators and `tap`/`then`/`loop` do; any other block may run later or
