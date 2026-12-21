@@ -159,7 +159,8 @@ at 55.
   `require-hooks` gem's. Without them, trekr's wrong@1 is 26 of 469 (5.5 %).
 * **Another Ruby's standard library, 8**: `Bundler.with_original_env`,
   `Bundler.settings` and the like land in rvm's Ruby 3.4.9 where the bundle's
-  `bundler` 4.0.3 ran (PLAN, "a Ruby that carries no `rbs` gem").
+  `bundler` 4.0.3 ran: trekr does not index the bundle's locked `bundler`,
+  and this run gave it a different Ruby from the trace's (PLAN).
 * **A call on `self` that a subclass overrides, 7**: `Document` calls
   `parse!`, `locate_node` or `syntax_error?` and `RubyDocument`'s runs;
   `Entry#signatures` is abstract.
