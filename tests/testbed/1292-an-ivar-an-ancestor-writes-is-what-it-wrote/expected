@@ -1,0 +1,7 @@
+# A Minitest base class's `setup` writes `@item`; a test case inheriting
+# it reads `@item` in another file, which never writes it.
+def test/widget_test.rb:3:11 status=residue
+# A class method's `@item` is the class object's own, which no setup writes.
+def test/widget_test.rb:7:11 status=residue
+# A class outside the chain never sees the base class's write.
+def test/widget_test.rb:13:11 status=residue
