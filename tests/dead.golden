@@ -46,7 +46,7 @@
 1237-a-module-extended-twice-stays-where-it-first-went b4c6153e775d9bb2
 1239-a-singleton-class-mixin-in-an-included-block-is-the-includers 5e84e81abbdbf1da
 1242-a-concerns-included-block-runs-on-no-class-that-prepends-it 52fa8accb36ab8b1
-1252-a-routes-block-and-a-drawn-file-run-on-the-mapper 53c696ebc4be3893
+1252-a-routes-block-and-a-drawn-file-run-on-the-mapper 0b47e9a012b7ff84
 126-a-call-typed-as-an-ancestor-reaches-an-override d7bfdab23ce13b00
 1291-a-test-double-names-a-method-of-its-receiver 485c5e5b77673dd3
 1293-a-test-doubles-hash-names-the-methods-it-stubs 6f44575868773eb8

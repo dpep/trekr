@@ -542,6 +542,7 @@ ruby tests/testbed/1251-an-rbi-extend-restating-a-singleton-prepend-leaves-super
 ruby tests/testbed/1251-an-rbi-extend-restating-a-singleton-prepend-leaves-super-known/sorbet/rbi/renderer.rbi c0b88034568bc543
 ruby tests/testbed/1252-a-routes-block-and-a-drawn-file-run-on-the-mapper/app/models/catalog.rb 049534f7b445af3f
 ruby tests/testbed/1252-a-routes-block-and-a-drawn-file-run-on-the-mapper/app/models/planner.rb 63810978b46ce3a6
+ruby tests/testbed/1252-a-routes-block-and-a-drawn-file-run-on-the-mapper/app/models/route_holder.rb 7a8e1ed3a40f3630
 ruby tests/testbed/1252-a-routes-block-and-a-drawn-file-run-on-the-mapper/config/application.rb 8e9166c3779ad764
 ruby tests/testbed/1252-a-routes-block-and-a-drawn-file-run-on-the-mapper/config/environments/production.rb ec633638c3fe1e01
 ruby tests/testbed/1252-a-routes-block-and-a-drawn-file-run-on-the-mapper/config/routes.rb d00d01256c79d4f8

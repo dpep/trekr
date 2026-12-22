@@ -37,6 +37,8 @@ def app/models/planner.rb:11:7 status=resolved owner=Planner via=self
 refs Planner#leg confirmed=1
 dead app/models/planner.rb Planner#get=single-caller Planner#leg=single-caller
 def app/models/planner.rb:27:3 status=residue
+# A class's own `routes` that returns a route set is Rails' too.
+def app/models/route_holder.rb:7:5 status=resolved owner=ActionDispatch::Routing::Mapper::HttpHelpers via=evaluated
 # An engine's own `routes` is Rails'.
 def engines/billing/lib/billing/engine.rb:5:9 status=resolved owner=ActionDispatch::Routing::Mapper::Resources via=evaluated
 # Blocks Rails runs on another object inside these: a `direct` block on the

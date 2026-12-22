@@ -114,7 +114,8 @@ pub(crate) fn evaluated_class(
             .as_deref()
             .and_then(|on| ruby::evaluated_on(on, &owner.name));
         if named.is_some() {
-            return named.filter(|_| !routes_elsewhere(tree, facts, owner));
+            return named
+                .filter(|_| !routes_elsewhere(tree, facts, owner, path.unwrap_or_default()));
         }
         if chain.is_some_and(|on| ruby::evaluated_elsewhere(&on, &owner.name)) {
             return None;
@@ -128,10 +129,15 @@ pub(crate) fn evaluated_class(
         .and_then(ruby::file_evaluated_on)
 }
 
-/// Is the `routes` a block's `draw` is sent to one the index finds on its
-/// receiver, `self` or a constant, other than an engine's? Not knowing the
-/// receiver, or finding no `routes`, leaves it Rails'.
-fn routes_elsewhere(tree: &Tree, facts: &Facts, draw: &Call) -> bool {
+/// Is the `routes` a block's `draw` is sent to something the index knows
+/// as other than Rails': the type the ladder gives it, when it gives one,
+/// and otherwise the `routes` it finds on `self` or a constant. Knowing
+/// neither leaves it Rails'.
+fn routes_elsewhere(tree: &Tree, facts: &Facts, draw: &Call, path: &str) -> bool {
+    let is = |fqn: &str, class: &str| fqn == class || tree.inherits(fqn, class);
+    if let Some(typed) = super::receiver_of(tree, facts, draw, path).filter(|r| !r.ambiguous) {
+        return !is(&typed.fqn, ruby::ROUTE_SET);
+    }
     let Some(RecvValue::Call(at)) = draw.recv_value else {
         return false;
     };
@@ -157,9 +163,7 @@ fn routes_elsewhere(tree: &Tree, facts: &Facts, draw: &Call) -> bool {
         _ => None,
     };
     on.and_then(|(fqn, singleton)| tree.lookup(&fqn, singleton, "routes"))
-        .is_some_and(|found| {
-            found.owner != ruby::ROUTE_SETS && !tree.inherits(&found.owner, ruby::ROUTE_SETS)
-        })
+        .is_some_and(|found| !is(&found.owner, ruby::ENGINE))
 }
 
 /// A call's receiver as written, when it is a chain of calls with no
