@@ -21275,8 +21275,12 @@ Tests: testbed 1260, and the testbed holds the editor's definition to
 receiver is that class, `resolved_via: evaluated`. Blocks inside keep it,
 as a block is read everywhere else — `namespace`, `resources`, `scope`,
 `concern` and `constraints` yield or `instance_exec` on the Mapper again —
-unless one changes `self` first (`instance_eval` on another object, a
-Rails callback). It is asked before an example group is: a spec's
+unless one changes `self` first: `instance_eval` on another object, a
+Rails callback, or one of the blocks the same table says Rails runs
+elsewhere — `direct` and `resolve` on the URL helpers, `config.to_prepare`
+as the reloader's callback, `ActiveSupport.on_load` on the class it loads.
+Their calls are read as any other block's. `after_initialize` and its
+kin yield their block, which keeps the app. It is asked before an example group is: a spec's
 `routes.draw { get … }` draws a route, it sends no request. `self_is` answers it for every caller; the file's rule
 needs the path, which only the receiver ladder has, so `self_is` alone
 leaves a drawn file's top at `main`, as it does a Rakefile's. Only when the
@@ -21320,9 +21324,7 @@ plugins config` (discourse) list the same rows; `--refs
 179 `confirmed` where it listed 179 `possible`.
 
 **Left:** `Discourse::Application.configure` (a constant, not
-`Rails.application`); a block handed to Rails inside these that it runs on
-another object, read as keeping `self` (`direct`, `resolve`,
-`config.to_prepare`); discourse's `params do` contract, whose class
+`Rails.application`); discourse's `params do` contract, whose class
 `Class.new(base_class).tap { it.class_eval(&block) }` makes; and a gem's
 routing DSL inside a routes block (Doorkeeper's `use_doorkeeper do
 controllers … end`), whose calls are a residue on the Mapper.

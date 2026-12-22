@@ -99,7 +99,8 @@ pub(crate) fn evaluated_on(
 /// The class of the object a library evaluates the call on: the nearest
 /// block around it handed to a call that names one (`routes.draw`), or else
 /// the file, at `path`, when a library reads it to evaluate on one — unless
-/// a block nearer the call changes `self` first.
+/// a block nearer the call changes `self` first, by Ruby's rule or the
+/// library's.
 pub(crate) fn evaluated_class(
     tree: &Tree,
     facts: &Facts,
@@ -108,9 +109,15 @@ pub(crate) fn evaluated_class(
 ) -> Option<&'static str> {
     let mut top = call;
     for owner in owners(facts, call) {
-        let named = written_chain(facts, owner).and_then(|on| ruby::evaluated_on(&on, &owner.name));
+        let chain = written_chain(facts, owner);
+        let named = chain
+            .as_deref()
+            .and_then(|on| ruby::evaluated_on(on, &owner.name));
         if named.is_some() {
             return named.filter(|_| !routes_elsewhere(tree, facts, owner));
+        }
+        if chain.is_some_and(|on| ruby::evaluated_elsewhere(&on, &owner.name)) {
+            return None;
         }
         if super::block_self(owner) != ruby::BlockSelf::Unknown {
             return None;

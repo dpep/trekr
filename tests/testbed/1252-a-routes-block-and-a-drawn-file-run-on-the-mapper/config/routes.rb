@@ -9,4 +9,8 @@ Rails.application.routes.draw do
     resources :reports
   end
   draw :api
+  direct :cdn do |blob|
+    post(blob)
+    route_for(:blob, blob)
+  end
 end

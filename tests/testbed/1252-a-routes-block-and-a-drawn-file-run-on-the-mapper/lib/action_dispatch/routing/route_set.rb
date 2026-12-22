@@ -7,6 +7,8 @@ module ActionDispatch
 
       def append(&block); end
 
+      def route_for(name, *args); end
+
       def eval_block(block)
         mapper = Mapper.new(self)
         mapper.instance_exec(&block)

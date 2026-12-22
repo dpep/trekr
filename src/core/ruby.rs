@@ -131,6 +131,21 @@ pub(crate) fn evaluated_on(receiver: &str, name: &str) -> Option<&'static str> {
     }
 }
 
+/// Does a library run the block handed to this call on another object of
+/// its own, inside one `evaluated_on` names: a route set's `direct` and
+/// `resolve` on its URL helpers, `config.to_prepare` as the reloader's
+/// callback, an `on_load` hook on the class it loads. `after_initialize`
+/// and its kin yield theirs, which keeps `self`.
+pub(crate) fn evaluated_elsewhere(receiver: &str, name: &str) -> bool {
+    let last = receiver.rsplit('.').next().unwrap_or(receiver);
+    matches!(
+        (receiver.trim_start_matches("::"), last, name),
+        ("", _, "direct" | "resolve")
+            | (_, "config", "to_prepare")
+            | ("ActiveSupport", _, "on_load")
+    )
+}
+
 /// The class of the object a library evaluates a whole file on, by the
 /// file's path: a routes file `draw :name` reads from `config/routes/`.
 pub(crate) fn file_evaluated_on(path: &str) -> Option<&'static str> {
