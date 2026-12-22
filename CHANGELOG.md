@@ -18,8 +18,11 @@
   `ActionDispatch::Routing::Mapper` or `Rails::Application` Rails
   evaluates the code on, so `resources`, `get` and `config` go to Rails'
   methods, `resolved_via: evaluated`, and no longer count as possible
-  callers of an app's own `resources` or `config`. Without actionpack or
-  railties indexed the residue says so (DEC-956).
+  callers of an app's own `resources` or `config`. A block inside that
+  Rails runs on another object (`direct`, `resolve`, `config.to_prepare`,
+  `ActiveSupport.on_load`), and a `routes.draw` whose `routes` is an app
+  class's own, are read as before. Without actionpack or railties
+  indexed the residue says so (DEC-956).
 - **A test double's symbol answers with the method it replaces.**
   `--def` and hover on `:price` in Mocha's `widget.stubs(:price)` or
   `widget.expects(:price)`, and Minitest's `widget.stub(:price, 1)`, land on
