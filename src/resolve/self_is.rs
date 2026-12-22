@@ -134,10 +134,6 @@ pub(crate) fn evaluated_class(
 /// and otherwise the `routes` it finds on `self` or a constant. Knowing
 /// neither leaves it Rails'.
 fn routes_elsewhere(tree: &Tree, facts: &Facts, draw: &Call, path: &str) -> bool {
-    let is = |fqn: &str, class: &str| fqn == class || tree.inherits(fqn, class);
-    if let Some(typed) = super::receiver_of(tree, facts, draw, path).filter(|r| !r.ambiguous) {
-        return !is(&typed.fqn, ruby::ROUTE_SET);
-    }
     let Some(RecvValue::Call(at)) = draw.recv_value else {
         return false;
     };
@@ -148,6 +144,10 @@ fn routes_elsewhere(tree: &Tree, facts: &Facts, draw: &Call, path: &str) -> bool
     else {
         return false;
     };
+    let is = |fqn: &str, class: &str| fqn == class || tree.inherits(fqn, class);
+    if let Some(typed) = super::receiver_of(tree, facts, draw, path).filter(|r| !r.ambiguous) {
+        return !is(&typed.fqn, ruby::ROUTE_SET);
+    }
     let on = match routes.recv {
         RecvShape::Implicit => match self_is(tree, facts, routes) {
             Some(SelfIs::Class { fqn, singleton }) => Some((fqn, singleton)),
