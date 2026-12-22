@@ -21387,6 +21387,9 @@ files of its class and its ancestors — a base test class's `setup` or
 in its own file, the type most writes agree on winning and the rest its
 rivals. `resolved_via` is `ivar`; confidence is agreeing / total. A
 class-level `@x` belongs to that one class object and is not read this way.
+The nearest class in the chain that writes `@x` writes it last: when one of
+its writes has no type the ladder can read (`@x = store`), only its own
+writes count, so a farther class's typed write does not answer for it.
 
 **Why.** Minitest suites keep their fixtures in instance variables a base
 class sets up: in rails' activerecord, actionpack and activesupport tests,

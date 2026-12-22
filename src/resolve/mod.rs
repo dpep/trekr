@@ -3011,28 +3011,33 @@ fn inherited_ivar(tree: &Tree, call: &Call, depth: usize) -> Option<Receiver> {
         .iter()
         .map(String::from)
         .collect();
-    let mut total = 0;
-    let mut votes: Vec<(String, bool, &'static str)> = Vec::new();
+    // Each write, by its writer's place in the chain, typed or not.
+    let mut writes: Vec<(usize, Option<(String, bool, &'static str)>)> = Vec::new();
     for (file, facts) in views::chain_files(tree, &class) {
-        let writes = facts.assigns.iter().filter(|a| {
-            a.target == target
-                && !a.singleton
-                && tree
-                    .scope_fqn(&a.nesting)
-                    .is_some_and(|owner| chain.contains(&owner))
-        });
-        for assign in writes {
-            total += 1;
-            votes.extend(type_of(
-                tree,
-                &facts,
-                Written::by(assign),
-                &file,
-                depth + 1,
-                0,
-            ));
+        for assign in facts
+            .assigns
+            .iter()
+            .filter(|a| a.target == target && !a.singleton)
+        {
+            let Some(place) = tree
+                .scope_fqn(&assign.nesting)
+                .and_then(|owner| chain.iter().position(|c| *c == owner))
+            else {
+                continue;
+            };
+            let vote = type_of(tree, &facts, Written::by(assign), &file, depth + 1, 0);
+            writes.push((place, vote));
         }
     }
+    // The nearest writer's writes run after a farther one's: one it makes
+    // from a value of no known type hides what the farther ones wrote.
+    let nearest = writes.iter().map(|(place, _)| *place).min()?;
+    if writes.iter().any(|(place, vote)| *place == nearest && vote.is_none()) {
+        writes.retain(|(place, _)| *place == nearest);
+    }
+    let total = writes.len();
+    let votes: Vec<(String, bool, &'static str)> =
+        writes.into_iter().filter_map(|(_, vote)| vote).collect();
     let (fqn, singleton, _) = votes
         .iter()
         .rev()

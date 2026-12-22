@@ -2,8 +2,12 @@
 # it reads `@item` in another file, which never writes it: the call was
 # residue, though the base class says what `@item` holds.
 def test/widget_test.rb:3:11 status=resolved owner=Widget via=ivar site=app/widget.rb:2
-refs Widget#price confirmed=1 possible=2 excluded=0
+refs Widget#price confirmed=1 possible=4 excluded=0
 # A class method's `@item` is the class object's own, which no setup writes.
 def test/widget_test.rb:7:11 status=residue
 # A class outside the chain never sees the base class's write.
 def test/widget_test.rb:13:11 status=residue
+# A class nearer in the chain that writes `@item` from a value of no known
+# type runs its write after the base class's: what it holds is not known.
+def test/handed_test.rb:7:11 status=residue
+def test/handed_test.rb:19:11 status=residue

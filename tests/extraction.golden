@@ -566,6 +566,7 @@ ruby tests/testbed/1291-a-test-double-names-a-method-of-its-receiver/app/shop.rb
 ruby tests/testbed/1291-a-test-double-names-a-method-of-its-receiver/app/widget.rb e6ed2e2ef7ad1392
 ruby tests/testbed/1291-a-test-double-names-a-method-of-its-receiver/test/widget_test.rb aed33340e4a5aa37
 ruby tests/testbed/1292-an-ivar-an-ancestor-writes-is-what-it-wrote/app/widget.rb 9b61a5c3e968f43a
+ruby tests/testbed/1292-an-ivar-an-ancestor-writes-is-what-it-wrote/test/handed_test.rb 5eaa3a1c6917db94
 ruby tests/testbed/1292-an-ivar-an-ancestor-writes-is-what-it-wrote/test/widget_case.rb 1b04a2498b6dca00
 ruby tests/testbed/1292-an-ivar-an-ancestor-writes-is-what-it-wrote/test/widget_test.rb 3ff0370aee2d6f15
 ruby tests/testbed/1293-a-test-doubles-hash-names-the-methods-it-stubs/app/widget.rb 5dc1db9f67bc7371
