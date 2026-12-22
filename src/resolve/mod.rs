@@ -3045,7 +3045,10 @@ fn inherited_ivar(tree: &Tree, call: &Call, depth: usize) -> Option<Receiver> {
     // The nearest writer's writes run after a farther one's: one it makes
     // from a value of no known type hides what the farther ones wrote.
     let nearest = writes.iter().map(|(place, _)| *place).min()?;
-    if writes.iter().any(|(place, vote)| *place == nearest && vote.is_none()) {
+    if writes
+        .iter()
+        .any(|(place, vote)| *place == nearest && vote.is_none())
+    {
         writes.retain(|(place, _)| *place == nearest);
     }
     let total = writes.len();
