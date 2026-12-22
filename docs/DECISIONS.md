@@ -21306,8 +21306,10 @@ carry an RBS `[self: …]` or a Sorbet `T.proc.bind` for them. A weaker rule
 would decline the calls in discourse's `params do` contracts too, where the
 class around the call ranks the sample's `attribute` right at 28 of 30. The
 cost of a table is that a DSL is known only once it has a row; the shapes
-are Rails' own and stable since Rails 3, and two rows cover every routes
-and environment file of both apps.
+are Rails' own and stable since Rails 3, and two rows cover mastodon's
+routes and environment files and discourse's routes files; discourse's
+environment files open with `Discourse::Application.configure`, which
+neither row reads (Left, below).
 
 **Counted.** On the 500 sampled sites of COMPARISON.md, mastodon's
 correct@1 goes from 63.2 % to 66.2 % (15 sites, all in routes files and an
