@@ -524,6 +524,47 @@ Sorbet-typed corpus in its place, as of 0.12.3. What those runs left open:
 - **`compare.py`'s test-double filter knows RSpec's and WebMock's paths, not
   Minitest's** `stub` **or Mocha's**: two rails sites and four ruby-lsp sites
   land there.
+- **A top-level `def` called in a routes block is Object's, and the Mapper
+  is an Object** (DEC-956): mastodon `config/routes.rb`'s
+  `redirect_with_vary(...)` (its `def` at the file's top) answers residue
+  "nothing indexed in its ancestors defines this name", which is false.
+  The lookup gap was there before; the reason is new.
+- **Writes in a `setup do` or `before_action do` block are not read by
+  DEC-961**, only `def setup` and methods: `class ActiveSupport::TestCase;
+  setup do @item = Widget.new end; end` leaves a subclass's `@item.price`
+  residue.
+- **`Widget.any_instance.stubs(:price)` stays residue** (DEC-960): the
+  ladder has no receiver shape for "an instance of X". 398 of discourse's
+  3,209 stub sites.
+- **An app's own `stubs`, `stub(name, v)` or `expects(name)`** reads its
+  symbol or hash key as the receiver's method, at confidence 0.99–1
+  (`@http.stubs(timeout: 5)` → `Http#timeout`), as DEC-093's `method(:x)`
+  does. No non-Mocha one under `~/code/lib/ruby`.
+- **A spec's `routes.draw` without actionpack indexed still resolves via
+  `example_group`** when the app or a gem defines `get`; the residue that
+  names the Mapper (DEC-956) holds outside specs only.
+- **Hover names overrides fully qualified** (DEC-953), long on rails'
+  adapters; **and the CLI JSON marks an override only by its English
+  `why`** — the testbed matches the prefix "a subclass overrides it".
+- **Calls in `scope :sym do`, `scope "/path" do` and `scope(:z) do` are
+  invisible to `--def`** ("no name at this position"); `scope module: :x
+  do` works. discourse `config/routes.rb:217:9` (in `scope "/logs" do`),
+  rails `activestorage/config/routes.rb:8:5`. Most of discourse's 19 scope
+  blocks hide their routes.
+- **`with_routing do |set| set.draw do … end end` and `@routes.draw do`**
+  in rails' own tests resolve `get` to the test class's `get` at
+  confidence 1 (`actionpack/test/controller/integration_test.rb:187:9`,
+  `735:11`), about 400 draw blocks in actionpack and railties tests:
+  DEC-956's table needs a receiver chain from a constant or `self`.
+- **`<App>::Application.configure do` is not DEC-956's row**, only
+  `Rails.application.configure`: discourse's four environment files use
+  `Discourse::Application.configure`, and `config` there stays residue
+  among 130 definitions. The row needs the constant asked of the tree as
+  a `Rails::Application`.
+- **A gem's routing DSL block inside a routes block** (Doorkeeper's
+  `use_doorkeeper do controllers … end`, mastodon `config/routes.rb:30:5`)
+  is read as the Mapper's, its calls a residue on it, though the gem
+  `instance_eval`s it on its own mapper. The first candidate is right.
 
 Rough total to a usable, measurably-better engine: ~3 months of focused solo work,
 front-loaded on measurement. rwr's seed and rq's store/identity code are what make the
