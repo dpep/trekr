@@ -3025,7 +3025,7 @@ fn inherited_ivar(tree: &Tree, call: &Call, depth: usize) -> Option<Receiver> {
         .map(String::from)
         .collect();
     // Each write, by its writer's place in the chain, typed or not.
-    let mut writes: Vec<(usize, Option<(String, bool, &'static str)>)> = Vec::new();
+    let mut writes = Vec::new();
     for (file, facts) in views::chain_files(tree, &class) {
         for assign in facts
             .assigns
