@@ -93,7 +93,7 @@ pub(crate) fn evaluated_on(
     call: &Call,
     path: Option<&str>,
 ) -> Option<&'static str> {
-    evaluated_class(facts, call, path).filter(|class| tree.is_known(class))
+    evaluated_class(tree, facts, call, path).filter(|class| tree.is_known(class))
 }
 
 /// The class of the object a library evaluates the call on: the nearest
@@ -101,6 +101,7 @@ pub(crate) fn evaluated_on(
 /// the file, at `path`, when a library reads it to evaluate on one — unless
 /// a block nearer the call changes `self` first.
 pub(crate) fn evaluated_class(
+    tree: &Tree,
     facts: &Facts,
     call: &Call,
     path: Option<&str>,
@@ -109,7 +110,7 @@ pub(crate) fn evaluated_class(
     for owner in owners(facts, call) {
         let named = written_chain(facts, owner).and_then(|on| ruby::evaluated_on(&on, &owner.name));
         if named.is_some() {
-            return named;
+            return named.filter(|_| !routes_elsewhere(tree, facts, owner));
         }
         if super::block_self(owner) != ruby::BlockSelf::Unknown {
             return None;
@@ -118,6 +119,40 @@ pub(crate) fn evaluated_class(
     }
     path.filter(|_| top.nesting.is_empty() && top.block_owner.is_none())
         .and_then(ruby::file_evaluated_on)
+}
+
+/// Is the `routes` a block's `draw` is sent to one the index finds on its
+/// receiver, `self` or a constant, other than an engine's? Not knowing the
+/// receiver, or finding no `routes`, leaves it Rails'.
+fn routes_elsewhere(tree: &Tree, facts: &Facts, draw: &Call) -> bool {
+    let Some(RecvValue::Call(at)) = draw.recv_value else {
+        return false;
+    };
+    let Some(routes) = facts
+        .calls
+        .iter()
+        .find(|c| c.pos == at && c.recv != RecvShape::Symbol && c.name == "routes")
+    else {
+        return false;
+    };
+    let on = match routes.recv {
+        RecvShape::Implicit => match self_is(tree, facts, routes) {
+            Some(SelfIs::Class { fqn, singleton }) => Some((fqn, singleton)),
+            Some(SelfIs::Module { fqn }) => Some((fqn, true)),
+            _ => None,
+        },
+        RecvShape::Const => routes
+            .recv_text
+            .as_deref()
+            .and_then(|name| tree.resolve(name, &routes.nesting).fqn)
+            .and_then(|written| tree.namespace_named(&written))
+            .map(|fqn| (fqn, true)),
+        _ => None,
+    };
+    on.and_then(|(fqn, singleton)| tree.lookup(&fqn, singleton, "routes"))
+        .is_some_and(|found| {
+            found.owner != ruby::ROUTE_SETS && !tree.inherits(&found.owner, ruby::ROUTE_SETS)
+        })
 }
 
 /// A call's receiver as written, when it is a chain of calls with no

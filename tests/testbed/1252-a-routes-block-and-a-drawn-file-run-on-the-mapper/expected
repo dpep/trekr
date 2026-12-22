@@ -27,5 +27,15 @@ hover config/routes.rb:2:3 is the `ActionDispatch::Routing::Mapper` a library ev
 refs Catalog#resources confirmed=0 possible=0
 refs Catalog#get confirmed=0 possible=0
 refs Catalog#config confirmed=0 possible=0
-refs ActionDispatch::Routing::Mapper::Resources#resources confirmed=4
+refs ActionDispatch::Routing::Mapper::Resources#resources confirmed=5
 dead app/models/catalog.rb Catalog#resources=unreferenced Catalog#get=unreferenced
+# Only Rails' own `routes` is a route set: a class whose `routes` returns
+# something else runs the block as that object's `draw` does, here with
+# `self` the class around it.
+def app/models/planner.rb:10:7 status=resolved owner=Planner via=self
+def app/models/planner.rb:11:7 status=resolved owner=Planner via=self
+refs Planner#leg confirmed=1
+dead app/models/planner.rb Planner#get=single-caller Planner#leg=single-caller
+def app/models/planner.rb:27:3 status=residue
+# An engine's own `routes` is Rails'.
+def engines/billing/lib/billing/engine.rb:5:9 status=resolved owner=ActionDispatch::Routing::Mapper::Resources via=evaluated

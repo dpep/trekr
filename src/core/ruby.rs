@@ -141,6 +141,10 @@ pub(crate) fn file_evaluated_on(path: &str) -> Option<&'static str> {
 /// What a route set evaluates its routes on.
 const MAPPER: &str = "ActionDispatch::Routing::Mapper";
 
+/// Whose `routes` is a route set: an engine's, the app's among them. A
+/// `routes` the index finds elsewhere is another object's `draw`.
+pub(crate) const ROUTE_SETS: &str = "Rails::Engine";
+
 /// Does a call run its block before it returns, in the caller's own scope,
 /// so a bare `private` in the block reaches the body after it? Core's
 /// iterators and `tap`/`then`/`loop` do; any other block may run later or

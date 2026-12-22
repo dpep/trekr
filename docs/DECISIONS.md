@@ -21280,7 +21280,13 @@ Rails callback). It is asked before an example group is: a spec's
 needs the path, which only the receiver ladder has, so `self_is` alone
 leaves a drawn file's top at `main`, as it does a Rakefile's. Only when the
 index holds the class: without actionpack or railties the call stays a
-residue, graded as DEC-900 grades it, and its reason names the class.
+residue, graded as DEC-900 grades it, and its reason names the class. And
+only for Rails' `routes`: where the index finds the `routes` on its
+receiver (`self`, or a constant) and it is not `Rails::Engine`'s, the block
+is that object's `draw`'s and is read as any other block is — a class's own
+`routes` returning a list of stops loses no caller to the Mapper. A
+receiver the index cannot type (`Rails.application`, a spec's example)
+keeps the row.
 
 **A table, not a rule read from the gems.** The rows are in `core::ruby`
 (`evaluated_on`, `file_evaluated_on`), beside Ruby's own evaluators and the

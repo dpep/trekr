@@ -573,7 +573,7 @@ fn call_on(tree: &Tree, facts: &Facts, call: &Call, path: &str, called: bool) ->
         }
         // The library that says what `self` is, unread (DEC-956).
         None if matches!(call.recv, RecvShape::Implicit | RecvShape::SelfRecv)
-            && let Some(class) = self_is::evaluated_class(facts, call, Some(path)) =>
+            && let Some(class) = self_is::evaluated_class(tree, facts, call, Some(path)) =>
         {
             let reason = format!(
                 "`self` is the `{class}` a library evaluates this code on, and the index does not hold it"
