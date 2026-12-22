@@ -500,15 +500,15 @@ Sorbet-typed corpus in its place, as of 0.12.3. What those runs left open:
     under `RBENV_VERSION=3.4.10`, rvm's 3.4.9 without. The choice is
     whether to index the locked bundler whole (224 files, the internals
     DEC-180 leaves out) or with the stdlib's subset, and what a locked
-    version that is not installed answers from. The 8 sites stay wrong until
-    then, whichever Ruby is chosen.
+    version that is not installed answers from. Until then the 8 sites stay
+    wrong, whichever Ruby is chosen.
   - *The harness ran trekr on another Ruby than the gold.* ruby-lsp names
     4.0.5, which is not installed; the gold was traced under
-    `RBENV_VERSION=3.4.10`. trekr now runs it on rbenv's 4.0.6, the highest
+    `RBENV_VERSION=3.4.10`. trekr runs it on rbenv's 4.0.6, the highest
     4.0 installed (DEC-610's named-patch addendum), whatever
     `RBENV_VERSION` says — a named Ruby outranks the variable — so
-    exporting `RBENV_VERSION` to `compare.py` no longer steers it: trace
-    the gold under 4.0.6 instead.
+    exporting `RBENV_VERSION` to `compare.py` does not steer it: trace the
+    gold under 4.0.6 instead.
   - *brew's bundle is below its checkout.* `Gemfile` and `.ruby-version`
     (4.0.10) are in `Library/Homebrew`; trekr reads both at the git root
     only (`gems::bundle_files`, `gems::project_ruby`), hence "no Gemfile",
@@ -536,10 +536,10 @@ Sorbet-typed corpus in its place, as of 0.12.3. What those runs left open:
 - **`Widget.any_instance.stubs(:price)` stays residue** (DEC-960): the
   ladder has no receiver shape for "an instance of X". 398 of discourse's
   3,209 stub sites.
-- **An app's own `stubs`, `stub(name, v)` or `expects(name)`** reads its
-  symbol or hash key as the receiver's method, at confidence 0.99–1
+- **An app's own `stubs`, `stub(name, v)` or `expects(name)`** has its
+  symbol or hash key read as the receiver's method, at confidence 0.99–1
   (`@http.stubs(timeout: 5)` → `Http#timeout`), as DEC-093's `method(:x)`
-  does. No non-Mocha one under `~/code/lib/ruby`.
+  is. None outside Mocha under `~/code/lib/ruby`.
 - **A spec's `routes.draw` without actionpack indexed still resolves via
   `example_group`** when the app or a gem defines `get`; the residue that
   names the Mapper (DEC-956) holds outside specs only.

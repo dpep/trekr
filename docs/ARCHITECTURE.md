@@ -449,7 +449,7 @@ The ladder, tried in order, stopping at the first rung that names a type:
 | `main` | a call at the top of a plain script: `main`, an Object, whose top-level `def`s outside a block are its own; in a Rake file `Rake::DSL` first. Not in a Gemfile, `config.ru` or Jbuilder view, nor a file with a top-level call `main` does not answer — another object evaluates those (DEC-445) | 1.0 |
 | `view` | a call in an ERB or Haml template under `app/views/`, outside any class it writes: Rails' view context — a name `helper_method` exposes from a controller, then the checkout's `app/helpers` modules (`helper :all`, the last by path first), then `ActionView::Base`'s chain (`Tree::lookup_in_view`, DEC-521) | 1.0 |
 | `on_load` | a call directly in `ActiveSupport.on_load(:x) do`: the class that runs the hook, on its class side; in a `def` there, its instances; two such classes are one's reading and the other's rival (DEC-214) | 1 / classes |
-| `evaluated` | a call in a block or file a library evaluates on an object it builds, named by the call the block is handed to: a route set's `draw`, `append` or `prepend` block and a file under `config/routes/` run on `ActionDispatch::Routing::Mapper`, `Rails.application.configure`'s block on `Rails::Application`; blocks inside keep it, unless one changes `self` first. Only when the index holds the class (DEC-956) | 1.0 |
+| `evaluated` | a call in a block or file a library evaluates on an object it builds: a route set's `draw`, `append` or `prepend` block and a file under `config/routes/` run on `ActionDispatch::Routing::Mapper`, `Rails.application.configure`'s block on `Rails::Application`. Blocks inside keep it unless one changes `self` first. Only when the index holds the class (DEC-956) | 1.0 |
 | `symbol` | `send(:x)`, `obj.respond_to?(:x)`, a test double's `obj.stubs(:x)`, `obj.expects(:x)`, `obj.stub(:x, v)` (DEC-960), `before_action :x`, `alias_method :a, :x`, an option naming a method (`if: :x`, `with: :x`, DEC-340): `x` on the receiver of the reflective call, or on `self`'s instances for a class-level macro (DEC-093) | the receiver's |
 | `predicate_matcher` | `be_empty` / `have_key` in a spec: the subject's `empty?` / `has_key?`, the subject typed by the rest of the ladder (DEC-090) | the subject's |
 | `includer` | a call inside a module, resolved through the classes that mix it in | agreeing / includers |
@@ -735,8 +735,8 @@ one found only in another Ruby's is `gems.other_ruby` (DEC-291).
 kind `stdlib`, rooted at `<prefix>/lib/ruby/<abi>` and shared by every app on
 that Ruby as a gem version is (DEC-180). The Ruby is chosen as a lockfile-less
 checkout's gems are (DEC-152): the version `.ruby-version` or the Gemfile
-names, matched to an rvm, rbenv, asdf or Homebrew install — a patch that is
-not installed by the highest of its minor (DEC-610); the Ruby
+names, matched to an rvm, rbenv, asdf or Homebrew install (for a patch
+that is not installed, the highest installed of its minor, DEC-610); the Ruby
 `$GEM_HOME` belongs to; the `ruby` on `$PATH`; the only Ruby installed,
 when there is one (DEC-242). A checkout that names no Ruby runs on one
 too. Tooling nobody calls from an app is left out —

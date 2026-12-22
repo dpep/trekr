@@ -101,11 +101,12 @@ They answer different questions; read them separately.
 - **`resolved_via`** — the rung that typed the receiver: `self`, `const`,
   `local:new`, `literal`, `sig`, `sig:param`, `sig:step`, `includer`,
   `rbi_dsl`, `super`, `evaluated` (`self` is the object a library evaluates
-  the code on: a routes block or file's Mapper, DEC-956), `ivar` (an `@x` a
-  class's ancestors write in another file), and `flow` for a
-  variable; `view`, `sidecar` (a
+  the code on, such as a routes block's Mapper, DEC-956), `ivar` (an `@x`
+  its file never writes, typed by the writes in its class's and ancestors'
+  files, DEC-961), and `flow` for a variable; `view`, `sidecar` (a
   component's template, on the component), `controller`, `render` and
-  `rabl:object` in templates; `route` for a route helper; `require` for a `require` string. `chain` means the receiver is a
+  `rabl:object` in templates; `route` for a route helper; `require` for a
+  `require` string. `chain` means the receiver is a
   call whose method's return type is declared (`x.strip.downcase` with `x`
   typed); `chain:name` that its receiver was untyped, so every definition of
   that name was asked — `ambiguous` when some declare no return type. Ruby
@@ -872,10 +873,10 @@ them.
 
 `ruby` (top level of `--index`, per checkout in `--status`) is the Ruby the
 checkout runs on: `version`, `root` (its stdlib's) and `how` it was chosen —
-`named` by `.ruby-version`/`.tool-versions`/mise/Gemfile (a patch that is
-not installed by the highest of its minor, with `gems.ruby_not_found` the
-patch named); else a fallback,
-the first carrying rbs that meets the gemspec's `required_ruby_version`:
+`named` by `.ruby-version`/`.tool-versions`/mise/Gemfile (for a patch that
+is not installed, the highest installed of its minor, with
+`gems.ruby_not_found` naming the patch); else a fallback, the first
+carrying rbs that meets the gemspec's `required_ruby_version`:
 `lockfile` (`RUBY VERSION`), `manager` (`$RBENV_VERSION`, a version file
 above, a manager's global), `gem_home`, `path`, `highest`, `only`; or `kept`
 from the last index. `fallback` is true for all but `named`; `null` when none

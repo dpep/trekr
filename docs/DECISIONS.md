@@ -14119,13 +14119,13 @@ silent wrong Ruby:
   checkout that names its Ruby. `how: highest` says "the highest installed
   Ruby the checkout allows", true with no requirement too.
 
-Version files are read as rbenv reads them: `.ruby-version`'s first word
-of its first line that is neither blank nor a `#` comment, so `3.4.1 #
-pinned` is `3.4.1` and a `# pinned for CI` line above it is skipped (a file
-opening with one named no Ruby until the Ruby-selection audit after 0.12.3); rvm's `@gemset` suffix is not part of the
-version; and a `.ruby-version` that names no install (`system`, blank)
-leaves `.tool-versions` and `mise.toml` to name one rather than hiding
-them. An install that is a symlink (`~/.rbenv/versions/3.4.1 → …`) is
+Version files are read as rbenv reads them: the first word of
+`.ruby-version`'s first line that is neither blank nor a `#` comment, so
+`3.4.1 # pinned` is `3.4.1` and a `# pinned for CI` line above it is
+skipped (until the Ruby-selection audit after 0.12.3, a file opening with
+one named no Ruby); rvm's `@gemset` suffix is not part of the version;
+and a `.ruby-version` that names no install (`system`, blank) leaves
+`.tool-versions` and `mise.toml` to name one rather than hiding them. An install that is a symlink (`~/.rbenv/versions/3.4.1 → …`) is
 followed.
 
 **Addendum (Ruby-selection audit, after 0.12.3).** *A named patch counts
@@ -14136,7 +14136,7 @@ chose it, from any environment, so DEC-271's keeping does not move it. The
 sentence says it is a stand-in (`Ruby 4.0.6, the highest 4.0 installed, for
 the 4.0.5 the checkout names`, in `gems.stdlib.ruby`, `gems.ruby` and
 `--status`), and `ruby_not_found` still names the patch. With none of that
-minor installed the fallback chain runs, as before. Why: Shopify/ruby-lsp's
+minor installed, the fallback chain runs. Why: Shopify/ruby-lsp's
 `.ruby-version` says 4.0.5; on a machine with rbenv's 4.0.6 and 3.4.10 and
 rvm's 3.4.9 as default, the chain reached rvm's default — another minor —
 past the Ruby a patch away. A patchlevel suffix (`3.4.10-p0`, an install
@@ -21234,11 +21234,12 @@ Tests: testbed 1240.
 subclass overrides the method (DEC-081's amendment), or a delegate's call
 because a subclass of its target does (DEC-211), Go to Definition and Go to
 Declaration list the answer's own sites and then each override, in the
-order `--def` lists them — every one, where `--def`'s JSON names the
-first eight, as it caps any candidate list. Hover says why: "`self` may be
-a subclass that overrides `x`", naming up to three and counting the rest. `--def`'s JSON, `--refs` and `--dead`
-are unchanged: the overrides were already its `candidates`, and DEC-081
-already counts the call as a possible reference to each.
+order `--def` lists them — every one, though `--def`'s JSON names only
+the first eight, as it caps any candidate list. Hover says why: "`self`
+may be a subclass that overrides `x`", naming up to three and counting the
+rest. `--def`'s JSON, `--refs` and `--dead` are unchanged: the overrides
+were already its `candidates`, and DEC-081 already counts the call as a
+possible reference to each.
 
 **Why.** The CLI already withheld certainty — `ambiguous`, confidence one
 in the landings — but the editor got one location, which it shows as an
@@ -21276,15 +21277,17 @@ receiver is that class, `resolved_via: evaluated`. Blocks inside keep it,
 as a block is read everywhere else — `namespace`, `resources`, `scope`,
 `concern` and `constraints` yield or `instance_exec` on the Mapper again —
 unless one changes `self` first: `instance_eval` on another object, a
-Rails callback, or one of the blocks the same table says Rails runs
-elsewhere — `direct` and `resolve` on the URL helpers, `config.to_prepare`
-as the reloader's callback, `ActiveSupport.on_load` on the class it loads.
-Their calls are read as any other block's. `after_initialize` and its
-kin yield their block, which keeps the app. It is asked before an example group is: a spec's
-`routes.draw { get … }` draws a route, it sends no request. `self_is` answers it for every caller; the file's rule
-needs the path, which only the receiver ladder has, so `self_is` alone
-leaves a drawn file's top at `main`, as it does a Rakefile's. Only when the
-index holds the class: without actionpack or railties the call stays a
+Rails callback, or one of the blocks the `core::ruby` table (below) says
+Rails runs on another object — `direct` and `resolve` on the URL helpers,
+`config.to_prepare` as the reloader's callback, `ActiveSupport.on_load` on
+the class it loads. Their calls are read as any other block's.
+`after_initialize` and its kin yield their block, so it keeps the app.
+The rule is asked before the example group's: a spec's
+`routes.draw { get … }` draws a route; it sends no request. `self_is`
+answers the block rule for every caller; the file rule needs the path,
+which only the receiver ladder has, so `self_is` alone leaves a drawn
+file's top at `main`, as it does a Rakefile's. Only when the index holds
+the class: without actionpack or railties the call stays a
 residue, graded as DEC-900 grades it, and its reason names the class. And
 only for Rails' `routes`, as the tree knows it: where the ladder types
 what `draw` is sent to, it must be a `RouteSet`; where it does not, a
@@ -21292,8 +21295,8 @@ what `draw` is sent to, it must be a `RouteSet`; where it does not, a
 `Rails::Engine`'s. Anything else is that object's `draw`, and its block is
 read as any other — a class's own `routes` returning a list of stops loses
 no caller to the Mapper, and one returning a `RouteSet` (rails' own tests)
-keeps it. Neither known (`Rails.application`, a spec's example) keeps the
-row.
+keeps it. When neither is known (`Rails.application`, a spec's example),
+the row holds.
 
 **A table, not a rule read from the gems.** The rows are in `core::ruby`
 (`evaluated_on`, `file_evaluated_on`), beside Ruby's own evaluators and the
@@ -21385,6 +21388,8 @@ ladder does not read as "an instance of X".
 "the instances of X" the ladder does not have, and Active Support's
 `assert_called(object, :m)`, whose receiver is its first argument.
 
+Tests: testbed 1291.
+
 ## DEC-961 — An ivar its file never writes is what its ancestors wrote
 
 **Decided.** A call on `@x` in an instance method, whose own file writes no
@@ -21430,6 +21435,8 @@ checkout's files are read, as for the `controller` rung, so it stays
 residue outside rails itself. A module reading an ivar its includers write
 (rails' `CacheStoreBehavior`'s `@cache`) is the converse, still open (PLAN).
 
+Tests: testbed 1292.
+
 ## DEC-962 — A test double's hash names the methods it stubs
 
 **Decided.** Each symbol key of the hash handed to Mocha's `stubs` or
@@ -21452,3 +21459,5 @@ discourse (71 `stubs(x: …)`); 15 mastodon rows and 2 discourse rows count
 one to three more `possible` sites, and discourse's
 `Jobs::PollMailbox.errors_in_past_24_hours` goes from a `clear` to a
 `lower` single caller, its spec's stub now in sight.
+
+Tests: testbed 1293.

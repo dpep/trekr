@@ -4,57 +4,58 @@
 
 ### Changed
 
-- **The index is rebuilt once, on the first run**: the store's format
+- **The index rebuilds once, on the first run**: the store's format
   changed. Nothing to do but let it finish.
 - **Go to Definition on a call on `self` that a subclass overrides lists
-  the overrides after the base's method**, and hover says `self` may be a
-  subclass that overrides it — the template-method pattern, where
-  `--def` already answered `ambiguous` and named them (DEC-953).
+  the base's method, then each override**, and hover says `self` may be a
+  subclass that overrides it. This is the template-method pattern, where
+  `--def` already answers `ambiguous` and names the overrides (DEC-953).
 
 ### Added
 
-- **Calls in a routes block (a spec's `routes.draw` too), a routes file
-  `draw` reads, and `Rails.application.configure do` resolve**: `self` there is the
-  `ActionDispatch::Routing::Mapper` or `Rails::Application` Rails
-  evaluates the code on, so `resources`, `get` and `config` go to Rails'
-  methods, `resolved_via: evaluated`, and no longer count as possible
-  callers of an app's own `resources` or `config`. A block inside that
-  Rails runs on another object (`direct`, `resolve`, `config.to_prepare`,
-  `ActiveSupport.on_load`), and a `routes.draw` whose `routes` is an app
-  class's own, are read as before. Without actionpack or railties
-  indexed the residue says so (DEC-956).
-- **A test double's symbol answers with the method it replaces.**
-  `--def` and hover on `:price` in Mocha's `widget.stubs(:price)` or
-  `widget.expects(:price)`, and Minitest's `widget.stub(:price, 1)`, land on
-  the receiver's `price`, as `send(:price)` does. `--dead` grades a
-  single caller a test stubs `lower`, naming the stub in its caveat
-  (DEC-960).
-- **A call on an instance variable a parent class writes is typed.** A
-  Minitest test reading `@item` that its base class's `setup` writes as
-  `Widget.new` answers `--def`, hover and `--refs` with `Widget`'s method
+- **Calls in a routes block, a routes file `draw` reads, and
+  `Rails.application.configure do` resolve to Rails' methods**, a spec's
+  `routes.draw` included. `self` there is the
+  `ActionDispatch::Routing::Mapper` or `Rails::Application` that Rails
+  evaluates the code on, so `resources`, `get` and `config` answer with
+  Rails' methods (`resolved_via: evaluated`) and stop counting as possible
+  callers of an app's own methods of those names. A block inside that
+  Rails runs on another object (`direct`, `config.to_prepare`,
+  `ActiveSupport.on_load`) reads as any other block, as does the `draw`
+  block of an app class whose own `routes` returns something other than a
+  route set. Without actionpack indexed, a routes block's residue names
+  the Mapper (DEC-956).
+- **A test double's symbol answers with the method it replaces.** `--def`
+  on `:price` in Mocha's `widget.stubs(:price)` or
+  `widget.expects(:price)`, or Minitest's `widget.stub(:price, 1)`, lands
+  on the receiver's `price`, as `send(:price)` does. `--dead` grades a
+  single caller that a test stubs `lower`, and names the stub in its
+  caveat (DEC-960).
+- **A call on an instance variable a parent class writes is typed.** When
+  a Minitest test reads `@item` and its base class's `setup` writes it as
+  `Widget.new`, `--def` and `--refs` answer with `Widget`'s method
   (`resolved_via: ivar`, DEC-961).
-- **A test double's hash is a reference to each method it stubs.**
+- **A test double's hash counts as a reference to each method it stubs.**
   `widget.stubs(price: 1)`, `receive_messages(price: 1)` and
-  `instance_double(Widget, price: 1)` count as possible references to
-  `price` in `--refs` and `--dead`, as `stubs(:price)` does (DEC-962).
+  `instance_double(Widget, price: 1)` are possible references to `price`
+  in `--refs` and `--dead`, as `stubs(:price)` is (DEC-962).
 
 ### Fixed
 
-- **A `.ruby-version` that opens with a `#` comment line names its
-  Ruby**, read as rbenv reads it: the first word of the first line that
-  is not blank or a comment. Such a file named none, and the checkout ran
-  on the machine's default Ruby.
-- **A version naming its patchlevel — `ruby-3.4.10-p0`, `2.0.0-p647` —
-  names that release**, in a version file and in an install's directory
-  name alike, so it matches the install of that version.
+- **A `.ruby-version` whose first line is a `#` comment names its Ruby**,
+  read as rbenv reads it: the first word of the first line that is neither
+  blank nor a comment. Such a file named no Ruby, so the checkout ran on
+  the machine's default.
+- **A version with a patchlevel — `ruby-3.4.10-p0`, `2.0.0-p647` — names
+  that release**, in a version file and in an install's directory name
+  alike, so it matches the install of that version.
 - **A `.ruby-version` (or Gemfile `ruby`) naming a patch that is not
-  installed runs on the highest installed Ruby of its minor** — `4.0.5`
-  on `4.0.6` — rather than falling to the machine's default, which may be
-  another minor. `--index` and `--status` say it is a stand-in ("Ruby
-  4.0.6, the highest 4.0 installed, for the 4.0.5 the checkout names"),
-  and `ruby_not_found` still names the patch. Like any Ruby the checkout
-  names, it outranks `$RBENV_VERSION`, `$GEM_HOME` and the `ruby` on
-  `PATH`.
+  installed runs on the highest installed Ruby of its minor** (`4.0.5` on
+  `4.0.6`), not the machine's default, which may be another minor.
+  `--index` and `--status` say it is a stand-in ("Ruby 4.0.6, the highest
+  4.0 installed, for the 4.0.5 the checkout names"), and `ruby_not_found`
+  still names the patch. Like any Ruby the checkout names, it outranks
+  `$RBENV_VERSION`, `$GEM_HOME` and the `ruby` on `PATH`.
 
 ## 0.12.3 — 2026-12-21
 
