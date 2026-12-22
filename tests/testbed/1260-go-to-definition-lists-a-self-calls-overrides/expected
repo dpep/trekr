@@ -9,3 +9,8 @@ hover app.rb:3:5 !inferred
 # Nothing overrides it: one location, no caveat.
 definition app.rb:22:5 app.rb:25
 hover app.rb:22:5 !subclass
+# Ten overrides: `--def` names the first eight, as it caps any list, but Go
+# to Definition lists each, and hover counts the rest it does not name.
+def app.rb:31:5 status=ambiguous owner=Runner candidates=8
+definition app.rb:31:5 app.rb:34,app.rb:39,app.rb:44,app.rb:49,app.rb:54,app.rb:59,app.rb:64,app.rb:69,app.rb:74,app.rb:79,app.rb:84
+hover app.rb:31:5 `RunnerC#step`, 7 more.

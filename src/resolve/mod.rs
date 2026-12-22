@@ -178,7 +178,13 @@ pub(crate) struct MethodAnswer {
     /// exist.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) unresolved_ancestors: Vec<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    /// Every override of a `self` or delegate answer, which Go to Definition
+    /// lists; the JSON, like every candidate list, names the first
+    /// `MAX_CANDIDATES`.
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "first_candidates"
+    )]
     pub(crate) candidates: Vec<Candidate>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) reason: Option<String>,
@@ -227,6 +233,13 @@ impl MethodSite {
 /// enough that an agent is not being handed Ruby LSP's "first ten" by another
 /// name — these are ordered by named evidence, and the count is disclosed.
 const MAX_CANDIDATES: usize = 8;
+
+fn first_candidates<S: serde::Serializer>(
+    candidates: &[Candidate],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(candidates.iter().take(MAX_CANDIDATES))
+}
 
 /// `path` is the call site's file, relative to the checkout — one of the tiers
 /// residue candidates are ordered by.
@@ -432,7 +445,7 @@ fn call_on(tree: &Tree, facts: &Facts, call: &Call, path: &str, called: bool) ->
                         // so listing them is not hedging, it is the disclosure.
                         // A resolved answer has none to list.
                         candidates: if !overrides.is_empty() {
-                            overrides.into_iter().take(MAX_CANDIDATES).collect()
+                            overrides
                         } else if !receiver.rivals.is_empty() {
                             rival_landings(tree, &receiver, &call.name, loaded)
                         } else if receiver.ambiguous {
@@ -1009,7 +1022,7 @@ fn through_delegate(
         agreement: agreement(receiver),
         signatures: Vec::new(),
         unresolved_ancestors: Vec::new(),
-        candidates: overrides.into_iter().take(MAX_CANDIDATES).collect(),
+        candidates: overrides,
         reason: Some(format!(
             "sent on by the `delegate` in {holder} to `{to}`, typed {fqn}"
         )),

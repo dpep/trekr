@@ -558,7 +558,7 @@ ruby tests/testbed/1253-a-routes-block-without-actionpack-says-whose-self-it-is/
 ruby tests/testbed/126-a-call-typed-as-an-ancestor-reaches-an-override/app/context.rb 0522ab26593aedbe
 ruby tests/testbed/126-a-call-typed-as-an-ancestor-reaches-an-override/app/policy.rb 985f3aaa2f6c71b2
 ruby tests/testbed/126-a-call-typed-as-an-ancestor-reaches-an-override/sorbet/rbi/gems/lib@1.0.0.rbi 90ebac5993a58a2f
-ruby tests/testbed/1260-go-to-definition-lists-a-self-calls-overrides/app.rb afdfaef9e73d7ea9
+ruby tests/testbed/1260-go-to-definition-lists-a-self-calls-overrides/app.rb d56c313ecb1f9f68
 ruby tests/testbed/127-a-marker-hedges-only-what-it-can-make/app.rb 31130f2c8ac6e7a6
 ruby tests/testbed/128-every-string-of-code-marks-or-reads/app.rb b55e6f658f605500
 ruby tests/testbed/129-a-macro-makes-methods-on-the-class-that-calls-it/app.rb f3819bedc97a0a53

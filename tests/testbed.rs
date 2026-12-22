@@ -214,6 +214,9 @@ fn cli_sites(dir: &Path, answer: &serde_json::Value, field: &str) -> Option<Vec<
         .collect()
 }
 
+/// How many candidates `--def`'s JSON lists (`resolve::MAX_CANDIDATES`).
+const CANDIDATES_SHOWN: usize = 8;
+
 /// What Go to Definition lists for a placed answer: its `definition`, then
 /// the overrides a subclass runs in its place (DEC-953).
 fn cli_definition(dir: &Path, answer: &serde_json::Value) -> Option<Vec<String>> {
@@ -1311,9 +1314,10 @@ fn check_case(
     trekr(&db, &dir, &["--status", "--json"]);
     // (expectation, position, --def's site) for each call --def placed.
     let mut calls: Vec<(String, String, String)> = Vec::new();
-    // (expectation, position, what the editor owes) for each placed --def.
+    // (expectation, position, what the editor owes, whether --def's
+    // candidates stop at its cap) for each placed --def.
     type Owed = (Vec<String>, Vec<String>);
-    let mut placed_defs: Vec<(String, String, Owed)> = Vec::new();
+    let mut placed_defs: Vec<(String, String, Owed, bool)> = Vec::new();
     // `dead Gemfile` grades the bundle (DEC-670): the code snapshot is the
     // other cases', and would grade the fake gems under `vendor/`.
     let code = |line: &str| {
@@ -1375,7 +1379,15 @@ fn check_case(
                     && let Some(signatures) = cli_sites(&dir, owed, "signatures")
                     && !definition.is_empty()
                 {
-                    placed_defs.push((line.to_string(), at, editor_owes(&definition, &signatures)));
+                    let capped = owed["candidates"]
+                        .as_array()
+                        .is_some_and(|c| c.len() >= CANDIDATES_SHOWN);
+                    placed_defs.push((
+                        line.to_string(),
+                        at,
+                        editor_owes(&definition, &signatures),
+                        capped,
+                    ));
                 }
                 // A call --def places in the checkout: outgoing calls from the
                 // method around it must reach the same definition. Not a
@@ -1587,10 +1599,11 @@ fn check_case(
     }
     if !placed_defs.is_empty() {
         let mut lsp = Lsp::start(&db, &dir);
-        for (line, target, (defined, declared)) in &placed_defs {
+        for (line, target, (defined, declared), capped) in &placed_defs {
             for (method, owed) in [("definition", defined), ("declaration", declared)] {
                 let got = lsp_locations(&mut lsp, &dir, target, &format!("textDocument/{method}"));
-                if got != *owed {
+                // Past the cap the editor lists the overrides --def leaves out.
+                if got != *owed && !(*capped && got.starts_with(owed)) {
                     failures.push(format!(
                         "{label}: {line}\n      the editor's {method} listed {got:?}, \
                          --def owes {owed:?}"

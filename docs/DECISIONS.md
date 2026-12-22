@@ -21234,8 +21234,9 @@ Tests: testbed 1240.
 subclass overrides the method (DEC-081's amendment), or a delegate's call
 because a subclass of its target does (DEC-211), Go to Definition and Go to
 Declaration list the answer's own sites and then each override, in the
-order `--def` lists them. Hover says why: "`self` may be a subclass that
-overrides `x`", naming up to three. `--def`'s JSON, `--refs` and `--dead`
+order `--def` lists them — every one, where `--def`'s JSON names the
+first eight, as it caps any candidate list. Hover says why: "`self` may be
+a subclass that overrides `x`", naming up to three and counting the rest. `--def`'s JSON, `--refs` and `--dead`
 are unchanged: the overrides were already its `candidates`, and DEC-081
 already counts the call as a possible reference to each.
 
