@@ -21353,7 +21353,7 @@ reference, as `send(:x)` and `receive(:x)` are: a stub replaces the method
 rather than calling it, so it is never a confirmed caller, and a method
 only tests stub is `test-only`. What moves is `--dead`'s grading of a
 `single-caller` a test stubs: placed on that method now, the stub is named
-in its caveat (`a macro names it too, at spec/…`) and the row is `lower`,
+in its caveat (`a test double names it too, at spec/…`) and the row is `lower`,
 since inlining the method breaks the stub. `--dead app lib`, base → this:
 discourse 22 rows and ruby-lsp `lib` 7 rows go `clear` → `lower`, each a
 method a spec stubs by name (`Jobs::PollMailbox#mail_too_old?`,

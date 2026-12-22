@@ -12,4 +12,4 @@ def test/widget_test.rb:8:19 status=residue reason=symbol
 refs Widget#price confirmed=1 possible=2 excluded=0
 # A single caller a test stubs is graded lower: the stub names it too, and
 # inlining it breaks the test.
-dead app/widget.rb Widget#tax=single-caller~macro
+dead app/widget.rb Widget#tax=single-caller~double

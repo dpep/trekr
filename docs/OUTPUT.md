@@ -421,7 +421,7 @@ A method row is `lower` when one of these may reach it:
 | a computed name sent in its file, or its own name sent there | the call | 631, 662 |
 | a name of its shape the checkout builds | the shape | 655, 663 |
 | its name sent from another file | "… is sent by name at …" | 666 |
-| for `single-caller`, a macro of its own class naming it | "a macro names it too, at …" | 666 |
+| for `single-caller`, a macro of its own class naming it, or a test double replacing it | "a macro names it too, at …", "a test double names it too, at …" | 666, 960 |
 | a writer `assign_attributes` reaches, an unindexed ancestor, a gem of the bundle that calls the name, a helper another helper calls | what it is | 363–368, 370 |
 | a file a generator wrote | "in generated code (…), which its runtime may call generically" | 403 |
 | for a module's method, a call on a typed receiver with no such method | "called on TopicQuery (…), where trekr finds no such method; …" | 097, 661 |

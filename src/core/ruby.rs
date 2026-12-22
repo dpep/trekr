@@ -42,20 +42,21 @@ pub(crate) const BY_NAME: [&str; 7] = [
     "public_method",
 ];
 
-/// Name a method of their receiver without running it, as the test doubles
-/// that replace one do (DEC-960): Minitest's `stub`, Mocha's `stubs`/`expects`.
-const NAMES: [&str; 6] = [
-    "method",
-    "public_method",
-    "respond_to?",
-    "stub",
-    "stubs",
-    "expects",
-];
+/// Name a method of their receiver without running it.
+const NAMES: [&str; 3] = ["method", "public_method", "respond_to?"];
+
+/// The test doubles that replace a method of their receiver, named by
+/// their symbol (DEC-960): Minitest's `stub`, Mocha's `stubs`/`expects`.
+const DOUBLES: [&str; 3] = ["stub", "stubs", "expects"];
 
 /// Does this call's first symbol name a method of its receiver (DEC-093)?
 pub(crate) fn names_a_method(name: &str) -> bool {
-    SENDS.contains(&name) || NAMES.contains(&name)
+    SENDS.contains(&name) || NAMES.contains(&name) || is_test_double(name)
+}
+
+/// Does this call replace the method its symbol names, as a test double?
+pub(crate) fn is_test_double(name: &str) -> bool {
+    DOUBLES.contains(&name)
 }
 
 /// The receiver a call is written with, as far as a block's `self` cares.

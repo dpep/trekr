@@ -5,7 +5,7 @@
 use super::*;
 use crate::core::Visibility;
 use crate::core::paths::in_tests;
-use crate::core::ruby::{BY_NAME, SENDS};
+use crate::core::ruby::{self, BY_NAME, SENDS};
 use crate::prism::Offsets as _;
 use crate::query::routes;
 use crate::resolve::refs;
@@ -1346,15 +1346,18 @@ fn dead_in(
         // A macro's symbol typed to this very method runs it besides its one
         // call; one matched by name alone says too little (DEC-664).
         if tier == DeadTier::SingleCaller
-            && let Some(symbol) = found.iter().filter(|r| r.receiver == "symbol").find(|r| {
-                parsed
-                    .get(&r.path)
-                    .is_some_and(|facts| typed_symbol(&tree, &facts, r, &owner, &runs_as))
-            })
+            && let Some((symbol, namer)) =
+                found
+                    .iter()
+                    .filter(|r| r.receiver == "symbol")
+                    .find_map(|r| {
+                        let facts = parsed.get(&r.path)?;
+                        typed_symbol(&tree, &facts, r, &owner, &runs_as).map(|namer| (r, namer))
+                    })
         {
             also(
                 &mut risky,
-                &format!("a macro names it too, at {}:{}", symbol.path, symbol.line),
+                &format!("{namer} names it too, at {}:{}", symbol.path, symbol.line),
             );
         }
         if let Some(entry) = entry_point {
@@ -1906,15 +1909,16 @@ fn sent_symbol(
     }
 }
 
-/// Whether a symbol stands for a call that lands on this method, typed
-/// (DEC-093): a macro's in its own class (`before_action :x`).
+/// What names this method by a symbol typed to it (DEC-093) — a macro in
+/// its own class (`before_action :x`), or a test double replacing it — as
+/// a caveat words it.
 fn typed_symbol(
     tree: &Tree,
     facts: &crate::core::Facts,
     reference: &crate::resolve::refs::Reference,
     owner: &str,
     runs_as: &[(&str, bool)],
-) -> bool {
+) -> Option<&'static str> {
     // These name a method to make, hide, show or unhook it, and run nothing.
     const NAMING: [&str; 13] = [
         "alias_method",
@@ -1937,7 +1941,7 @@ fn typed_symbol(
     };
     // A send's symbol is the send's to tell (DEC-662, DEC-664).
     if facts.sends.iter().any(|send| send.pos == at) {
-        return false;
+        return None;
     }
     // The call the symbol is handed to is the last before it, its list of
     // symbols perhaps spanning lines (`private :a,` ⏎ `:b`).
@@ -1948,8 +1952,12 @@ fn typed_symbol(
         .filter(|c| c.recv != crate::core::RecvShape::Symbol)
         .max_by_key(|c| (c.pos.line, c.pos.col));
     if handed_to.is_some_and(|macro_call| NAMING.contains(&macro_call.name.as_str())) {
-        return false;
+        return None;
     }
+    let namer = match handed_to.is_some_and(|call| ruby::is_test_double(&call.name)) {
+        true => "a test double",
+        false => "a macro",
+    };
     facts
         .calls
         .iter()
@@ -1962,6 +1970,7 @@ fn typed_symbol(
             Some(runs.owner == owner && runs_as.contains(&(symbol.name.as_str(), runs.singleton)))
         })
         .unwrap_or(false)
+        .then_some(namer)
 }
 
 /// A literal symbol the index reads as a call of the method it names
