@@ -6,8 +6,9 @@
 
 - **The Claude Code plugin is public, as `trekr@dpep`.** Install it with
   `claude plugin marketplace add dpep/claude`, then `claude plugin install
-  trekr@dpep`. It tells you when `trekr` is missing and leaves installing and
-  upgrading it to you.
+  trekr@dpep`. It tells you when `trekr` is missing. To have Homebrew install
+  and upgrade it for you, turn on **Install and upgrade tools automatically**
+  in `/config`; it is off by default.
 
 ## 0.12.4 — 2026-12-22
 

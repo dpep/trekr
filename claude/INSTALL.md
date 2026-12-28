@@ -1,8 +1,8 @@
 # Set up trekr in Claude Code
 
 Two installs: the `trekr` binary, and a plugin that teaches Claude to use it.
-The plugin doesn't install or upgrade the binary; it only tells you when
-`trekr` is missing.
+The plugin tells you when `trekr` is missing, and can
+[install and upgrade it](#upgrading) if you turn that on.
 
 ## 1. Install the binary
 
@@ -20,6 +20,9 @@ installs to `~/.cargo/bin`.
 claude plugin marketplace add dpep/claude
 claude plugin install trekr@dpep
 ```
+
+This also installs [`tools`](https://github.com/dpep/claude/tree/main/plugins/tools),
+which checks at session start that `trekr` is there.
 
 Then start a new Claude Code session. The plugin has two parts:
 
@@ -104,6 +107,10 @@ claude plugin update trekr@dpep
 
 A running server switches to the new binary on its own. A plugin update loads
 in the next session.
+
+To have the binary installed and upgraded for you, turn on **Install and upgrade
+tools automatically** in `/config`. It covers a `trekr` from Homebrew, checked
+once a day at session start; one from Cargo is left alone.
 
 ## Reading LSP answers
 
