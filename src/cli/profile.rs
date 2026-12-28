@@ -96,7 +96,7 @@ impl Profile {
     /// MB parsed per second of one worker's time.
     fn parse_throughput(&self) -> Option<f64> {
         let cpu = self.parse_cpu.as_secs_f64();
-        (cpu > 0.0).then(|| (self.bytes as f64 / 1e6) / cpu)
+        (cpu > 0.0).then_some((self.bytes as f64 / 1e6) / cpu)
     }
 
     pub(crate) fn report_text(&self) {
