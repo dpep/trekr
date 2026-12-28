@@ -228,7 +228,8 @@ with code paths (grade code and gems in separate runs).
   `variants`.
 - **No Ruby (or no `rbs`) for the checkout means no core**: `"x".upcase` is
   `residue`, and the reason says so. `trekr --index` names the Ruby picked.
-- **Views**: ERB, Haml and RABL are read. Route helpers (`posts_path`) are
-  `residue`. Slim isn't read.
+- **Views**: ERB, Haml and RABL are read. Slim isn't. A route helper
+  (`posts_path`) resolves to its route; one a gem draws or names at runtime is
+  `residue`.
 
 Every field, explained: <https://github.com/dpep/trekr/blob/main/docs/OUTPUT.md>.
