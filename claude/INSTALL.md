@@ -1,152 +1,145 @@
-# Wiring trekr into Claude Code
+# Set up trekr in Claude Code
 
-Deliberately outside the skill, so the skill stays a copy of one file.
+Two installs: the `trekr` binary, and a plugin that teaches Claude to use it.
+The plugin doesn't install or upgrade the binary; it only tells you when
+`trekr` is missing.
 
 ## 1. Install the binary
 
 ```sh
-brew install dpep/tools/trekr
+brew install dpep/tools/trekr   # or: cargo install trekr
+trekr --version
 ```
 
-No Homebrew: `cargo install trekr`. Either way it lands on `PATH`; the brew
-route also wires up shell completions.
+`trekr` must be on the `PATH` of the shell you start `claude` from. Cargo
+installs to `~/.cargo/bin`.
 
-## 2. Nothing to index by hand
-
-The first query in a repo indexes it, and the LSP server indexes an unindexed
-checkout on its own, in the background. To pay that once up front — before a
-demo, or ahead of a large monorepo's first question:
+## 2. Install the plugin
 
 ```sh
-cd ~/code/your-app && trekr --index
+claude plugin marketplace add dpep/claude
+claude plugin install trekr@dpep
 ```
 
-Facts are keyed by git blob OID, so every worktree of a repo shares this and a
-second checkout costs a scan. Gems are indexed once per `(name, version)` and
-shared by every project that resolves the same one. `TREKR_NO_INDEX=1` keeps a
-query from ever indexing: it says `not_indexed` (exit `2`) instead.
+Then start a new Claude Code session. The plugin has two parts:
 
-## 3. Install the plugin
+- **A skill** that teaches Claude the `trekr` CLI.
+- **An LSP server**, `trekr --lsp`, behind Claude Code's `LSP` tool. It handles
+  `.rb`, `.rake`, `.ru`, `.gemspec`, `.rbi`, `.jbuilder`, `.rabl`, `.erb` and
+  `.haml` files.
 
-The skill and the LSP server ship together as one plugin:
+To check it, run `claude plugin details trekr@dpep`. It lists one skill and one
+LSP server, both named `trekr`.
+
+**If you use the `ruby-lsp` plugin, disable it.** Claude Code sends each file
+extension to one server, so only one of the two answers for `.rb`:
 
 ```sh
-claude plugin marketplace add dpep/myclaude
-claude plugin install trekr@myclaude
+claude plugin disable ruby-lsp@claude-plugins-official
 ```
 
-That is both halves at once — the skill that teaches Claude the CLI, and the
-`.lsp.json` that registers `trekr --lsp`. Restart Claude Code afterward;
-servers are read once at session start.
+## 3. Tell Claude when to use it
 
-### If you are assembling this by hand
-
-Claude Code takes LSP servers from *plugins*, so trekr ships `claude/.lsp.json`
-already in the shape a plugin root expects — copy it to the plugin root, never
-reshape it. One server, one language, the six Ruby extensions trekr indexes.
-
-Note that *installing* is the step, not enabling. Both halves of that are
-load-bearing, and both fail *silently*. `settings.json`
-has no `lspServers` key at all — its schema passes unknown keys through, so a
-server declared there is accepted and never read. And `enabledPlugins` only
-toggles a plugin that is already installed; setting it by hand registers
-nothing. Either way the marketplace resolves, `claude plugin list` stays empty
-of trekr, and `.rb` files keep answering "No LSP server available for file
-type: .rb".
-
-**`.lsp.json` keys servers at the top level, with no `lspServers` wrapper** —
-unlike `.mcp.json`, which accepts either. A wrapped file parses as one server
-named `lspServers` that has no `command`, and the whole file is dropped with
-"LSP config validation failed for .lsp.json in plugin trekr".
-
-`claude plugin details trekr@myclaude` confirms it: **LSP servers (1) trekr**.
-
-**`startupTimeout` is safe at the 5 s default.** `--lsp` answers `initialize`
-before touching the store, then builds the root's tree while it has nothing
-else to do (~90–470 ms on rails and discourse, depending on the page cache), so
-the first query usually finds it warm. A checkout that has never been indexed
-still completes the handshake: the server starts `trekr --index` for it in the
-background (DEC-039) and answers from core and gems until that finishes —
-`hover` says so. Saved edits are refreshed in the index as they happen.
-
-**The workspace root does not limit what it answers.** Claude Code roots the
-server at the session's directory, which is routinely a different repo — or one
-in a different language. trekr answers for any `.rb` path you name, against the
-checkout that file lives in (DEC-024). Only `workspaceSymbol` uses the root, and
-it widens to every indexed checkout when the root is not one.
-
-## 4. Teach Claude to reach for it
-
-Claude Code reads `~/.claude/CLAUDE.md` into every session: it is your
-standing instructions, in plain Markdown. A *skill* is different — a document
-Claude loads only when a task matches its description, and the plugin in step
-3 already installed trekr's. Left alone, Claude often reaches for `grep` out
-of habit before any skill comes to mind; one line in `CLAUDE.md` is what makes
-it pick trekr for a Ruby question. Create the file if you don't have one, and add:
+Claude often reaches for `grep` before it thinks of a skill. A line in
+`~/.claude/CLAUDE.md`, which Claude Code reads into every session, makes it
+pick trekr for a Ruby question. Create the file if you don't have one, and add:
 
 ```md
 - **`trekr` — Ruby: what does this position mean, and who really calls this
-  method.** `--def FILE:LINE:COL` says what a call actually runs; `--refs
-  'Owner#method'` tiers callers confirmed/possible/excluded by receiver, which
-  grep cannot. Ruby only; cross-language "where is this name defined" stays rq/rg.
+  method.** `trekr --def FILE:LINE:COL` says what a call actually runs;
+  `trekr --refs 'Owner#method'` tiers callers confirmed/possible/excluded by
+  receiver, which grep cannot. Ruby only; use `rg` for free text.
 ```
 
-The skill teaches the flags; the line decides which tool gets picked. A skill
-that is installed but never chosen answers nothing.
+## Indexing
 
-## What it answers
+There is no index step. The first question in a checkout indexes it, along with
+its gems, and saved edits are picked up as they happen. Worktrees of one repo
+share an index.
 
-goToDefinition, findReferences, documentSymbol, workspaceSymbol, hover,
-goToImplementation, call hierarchy, documentHighlight, `require` strings as
-document links, and Prism syntax diagnostics — plus, for editors, completion
-(DEC-040), signature help (DEC-895) and Go to Declaration (the `.rbi`
-signature, else the definition), which Claude Code's LSP tool has no operation
-for. Definition, references, hover and highlight work on locals,
-parameters, `@ivars` and `@@cvars` as well as methods and constants.
+To index a large repo ahead of its first question:
 
-Not rename, formatting, or semantic tokens.
+```sh
+trekr --index ~/code/your-app
+```
 
-**In VS Code**, install trekr from the
-[Marketplace](https://marketplace.visualstudio.com/items?itemName=dpep.trekr)
-(`code --install-extension dpep.trekr`); [the extension's
-README](../editors/vscode/README.md) covers disabling Ruby LSP and Sorbet, what
-that gives up, and running alongside the rq extension.
+## Troubleshooting
 
-## Reading the answers
+Start with `/plugin` in a session: its **Errors** tab says why a plugin or its
+server didn't load.
 
-`hover` is where the disclosure lives, because LSP has no confidence field. A
-resolved answer is the signature, its doc comment, and where it lives — no
-caveat. A guess says so in words ("Best guess — the receiver's type is
-inferred…"), never as a number, and residue says what was checked.
+| Symptom | Cause and fix |
+| --- | --- |
+| "trekr is not on PATH" at session start, or `Executable not found in $PATH: "trekr"` in the **Errors** tab | Claude Code can't find the binary. Run `which trekr` in the shell you start `claude` from, fix `PATH` or install trekr, then start a new session. |
+| "No LSP server available for file type: .rb" | The plugin isn't installed or isn't loaded. If `claude plugin list` doesn't show `trekr@dpep`, repeat [step 2](#2-install-the-plugin). If it does, start a new session. |
+| `trekr@dpep` is in `enabledPlugins`, but nothing happens | That setting turns on a plugin that is already installed; it doesn't install one. Run `claude plugin install trekr@dpep`. |
+| `LSP server "trekr" is not used for .rb files` in the **Errors** tab | Another plugin's server has claimed the extension. Disable that plugin. |
+| "trekr has no whole answer for … yet" | The checkout's first index is still running, and the request waited 30 seconds for it. Ask again when it finishes. If the message says this session won't index it, run `trekr --index` there. |
+| `not_indexed`, exit code 2 | `--no-index` or `TREKR_NO_INDEX=1` is set, so queries never index. Unset it, or run `trekr --index`. |
+| findReferences returns exactly 1,000 locations | The list was cut, and Claude Code doesn't show the notice. `trekr --refs 'Owner#method'` gives them all. |
+| Claude keeps using `grep` | Add the line from [step 3](#3-tell-claude-when-to-use-it). |
+| Answers are empty and none of the above fits | Read the server log, below. |
 
-A definition request on a call trekr could not resolve returns its ranked
-guesses only when the first is a fair one: `initializationOptions.unresolved`
-is `confident` (the default), `peek` (every guess), `best` (the first) or
-`none`. VS Code's setting is `trekr.unresolved`.
+The server log is `~/.local/share/trekr/lsp.log`, one JSON object per line.
+Each `request` line has the operation, file, line, duration (`ms`) and number
+of results (`answered`). `"answered": 0` in well under a millisecond means
+trekr turned the request away before searching.
 
-Hover also says **what kind of location a jump sends you to**: "Defined in"
-when the body is there, "Declared by `belongs_to` in" when a macro, an alias
-or a Sorbet stub made the name and the body runs elsewhere. That has nowhere
-else to go: `textDocument/definition` is a bare list of locations, so an editor
-that only follows the jump cannot tell a `belongs_to :supplier` line from the
-method it generates. Hover, or the CLI's `kind` field, is the only place to
-read it.
+Set these before you start `claude`; the server reads the environment it is
+launched with:
 
-`findReferences` returns confirmed sites before possible ones — the order of the
-list is the tier.
+- `TREKR_LOG_LEVEL=debug` adds each request's parameters to the log.
+- `TREKR_LOG` moves the log: a path, `-` for stderr, or `off`.
 
-The CLI answers all of the same questions with the tiers explicit; see
-`claude/trekr-skill.md`.
+`trekr --help` lists the rest.
 
-## When it answers nothing
+## Upgrading
 
-`~/.local/share/trekr/lsp.log` — one ndjson line per request, with the file,
-the line, the duration and how much came back. An `"answered": 0` in well under
-a millisecond means the request was refused before any work, not that the
-engine looked and found nothing.
+The binary and the plugin upgrade separately:
 
-The server reads its own environment, not your terminal's: a variable such as
-`TREKR_RETENTION` belongs where the editor inherits it too (a shell profile).
+```sh
+brew upgrade trekr              # or: cargo install trekr
+claude plugin update trekr@dpep
+```
 
-`TREKR_LOG` takes a path, `-` for stderr, or `off`. `TREKR_LOG_LEVEL=debug` adds
-the wire-level params, and each tree build's phases on stderr.
+A running server switches to the new binary on its own. A plugin update loads
+in the next session.
+
+## Reading LSP answers
+
+LSP has no field for confidence, so trekr shows it in other ways:
+
+- **Hover says it in words.** A resolved name shows its signature, docs and
+  location. A guess starts "Best guess"; an unresolved call says what trekr
+  checked.
+- **Definitions may be guesses.** When trekr can't resolve a call,
+  goToDefinition returns every candidate, best first. Hover on the call to see
+  whether it resolved.
+- **"Declared by" is not "Defined in".** "Declared by `belongs_to` in" means a
+  macro on that line makes the method; the line isn't its body.
+- **References are ordered.** Confirmed callers come before possible ones.
+
+The CLI gives the same answers with status, confidence and tiers spelled out;
+the [output reference](../docs/OUTPUT.md) describes every field.
+
+The server answers for the checkout a file lives in, even when the session
+started in a different directory. It doesn't rename or format.
+
+## Packaging the plugin yourself
+
+To put trekr in your own plugin, copy [`.lsp.json`](.lsp.json) to the plugin
+root and [`trekr-skill.md`](trekr-skill.md) to `skills/trekr/SKILL.md`. Two
+mistakes disable the server:
+
+- **Wrapping `.lsp.json` in an `lspServers` key.** Server names go at the top
+  level. Claude Code skips a wrapped file, and `claude plugin validate` still
+  passes it; the `/plugin` **Errors** tab shows the problem.
+- **Declaring the server in `settings.json`.** Claude Code reads LSP servers
+  only from plugins.
+
+## In VS Code
+
+VS Code uses its own extension,
+[trekr on the Marketplace](https://marketplace.visualstudio.com/items?itemName=dpep.trekr).
+[Its README](../editors/vscode/README.md) covers setup and replacing Ruby LSP
+and Sorbet.

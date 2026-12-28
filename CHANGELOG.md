@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **The Claude Code plugin is public, as `trekr@dpep`.** Install it with
+  `claude plugin marketplace add dpep/claude`, then `claude plugin install
+  trekr@dpep`. It tells you when `trekr` is missing and leaves installing and
+  upgrading it to you.
+
 ## 0.12.4 — 2026-12-22
 
 ### Changed

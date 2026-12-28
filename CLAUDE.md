@@ -198,7 +198,7 @@ deprecation paths. The changelog says what a user must *do*, and that is the
 whole migration. `--serve` became `--lsp` this way. This stops at 1.0.
 
 Released now — crates.io, `brew install dpep/tools/trekr`, and the `trekr`
-plugin in the myclaude marketplace — so a change that alters the built binary
+plugin in the public `dpep/claude` marketplace — so a change that alters the built binary
 earns a version bump (patch or minor; see `/semver`). Releases go through the
 `release` script and are supervisor-driven: keep `## Unreleased` accurate and
 leave the cutting to them. CI runs on **ubuntu**, so macOS-only correctness is
