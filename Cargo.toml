@@ -38,3 +38,9 @@ tikv-jemalloc-sys = "0.6"
 undocumented_unsafe_blocks = "deny"
 dbg_macro = "deny"
 todo = "deny"
+
+# The tests spawn thousands of debug trekrs, which hash and allocate as they
+# start: unoptimized, these two are much of what each costs.
+[profile.dev.package]
+sha1.opt-level = 3
+tikv-jemalloc-sys.opt-level = 3
