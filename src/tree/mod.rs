@@ -2977,6 +2977,26 @@ pub(crate) fn test_stubs() -> std::sync::Arc<corelib::Stubs> {
         .clone()
 }
 
+/// A stub's method rows as its source reads, before any tree places them.
+#[cfg(not(test))]
+fn extracted(def: &corelib::StubDef) -> Vec<MethodRow> {
+    rows_from(&def.path, &def.source).2
+}
+
+/// Kept by source: a test's tree loads every stub at once, and reading them
+/// again for each was half its time.
+#[cfg(test)]
+fn extracted(def: &corelib::StubDef) -> Vec<MethodRow> {
+    type Kept = HashMap<(String, String), Vec<MethodRow>>;
+    static KEPT: std::sync::LazyLock<Mutex<Kept>> = std::sync::LazyLock::new(Default::default);
+    let mut kept = KEPT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.entry((def.path.clone(), def.source.clone()))
+        .or_insert_with(|| rows_from(&def.path, &def.source).2)
+        .clone()
+}
+
 /// `core_rows` of the test stubs, parsed once: hundreds of tree tests each
 /// re-parsing every core skeleton made the slowest of them seconds long.
 #[cfg(test)]
@@ -4118,7 +4138,7 @@ impl Tree {
     /// A stub's method as rows, sited in its own file — none when the tree
     /// does not know its owner, since another Ruby may lack the library.
     fn stub_rows(&self, def: &corelib::StubDef) -> Vec<MethodRow> {
-        let (_, _, mut rows) = rows_from(&def.path, &def.source);
+        let mut rows = extracted(def);
         rows.retain(|row| self.kind_of(&self.owner_of(row)).is_some());
         for row in &mut rows {
             row.line += def.shift;
