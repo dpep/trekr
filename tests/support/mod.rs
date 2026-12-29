@@ -190,6 +190,7 @@ pub fn neutral<'a>(command: &'a mut Command, home: &Path) -> &'a mut Command {
         .env("TREKR_TEST_SYSTEM", home)
         .env("PATH", git_only())
         .env("TREKR_TEST_PROBE_WAIT_MS", PROBE_WAIT_MS)
+        .env("TREKR_TEST_NO_SYNC", "1")
 }
 
 /// How long a query waits for git's view of the working tree, in the suite:

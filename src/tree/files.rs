@@ -480,13 +480,23 @@ fn write(witness: &Witness, dir: &Path, path: &Path, bytes: &[u8]) -> std::io::R
     let temp = path.with_extension(format!("{}.{nanos}{TEMP}", std::process::id()));
     let written = std::fs::File::create_new(&temp).and_then(|mut file| {
         file.write_all(bytes)?;
-        file.sync_all()
+        sync(&file)
     });
     let renamed = written.and_then(|()| std::fs::rename(&temp, path));
     if renamed.is_err() {
         let _ = std::fs::remove_file(&temp);
     }
     renamed
+}
+
+/// To the disk, unless a suite runs this (`TREKR_TEST_NO_SYNC` for the
+/// binary): no test cuts the power, and macOS's full flush of the drive makes
+/// parallel tests queue for it.
+fn sync(file: &std::fs::File) -> std::io::Result<()> {
+    if cfg!(test) || std::env::var_os("TREKR_TEST_NO_SYNC").is_some() {
+        return Ok(());
+    }
+    file.sync_all()
 }
 
 /// Remove the files named from `prefix` that `keep` refuses, and any
