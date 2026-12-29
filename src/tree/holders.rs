@@ -537,8 +537,9 @@ mod tests {
             let want = naive.get(module).cloned().unwrap_or_default();
             assert_eq!(asked(module), want, "{} {module}", case.display());
             assert_eq!(held.of(module, tree.snapshot()), want);
+            let holders: HashSet<&str> = want.iter().map(String::as_str).collect();
             for class in tree.snapshot().names().filter(|n| n.kind() == "class") {
-                let holds = want.iter().any(|c| c == class.fqn());
+                let holds = holders.contains(class.fqn());
                 assert_eq!(
                     held.holds(module, class.id()),
                     holds,
@@ -569,9 +570,9 @@ mod tests {
     /// extenders index, laid out and read back, answers for every module what
     /// each class's own side says, as the includers index does each class's
     /// ancestors: on every testbed case, and on each directory under
-    /// `TREKR_HOLDERS_ORACLE` (colon-separated roots) taken as a case.
-    #[test]
-    fn extenders_match_each_class_sides_lookup_chain() {
+    /// `TREKR_HOLDERS_ORACLE` (colon-separated roots) taken as a case. Dealt
+    /// out to [`SHARDS`] tests, so they run at once.
+    fn extenders_match_each_class_sides_lookup_chain(shard: usize) {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/testbed");
         let mut cases: Vec<PathBuf> = std::fs::read_dir(&root)
             .expect("the testbed")
@@ -589,7 +590,7 @@ mod tests {
         }
         cases.sort();
         let mut modules_checked = 0;
-        for case in cases {
+        for case in cases.into_iter().skip(shard).step_by(SHARDS) {
             let mut paths = Vec::new();
             ruby_files(&case, &mut paths);
             let sources: Vec<(String, String)> = paths
@@ -650,5 +651,27 @@ mod tests {
             matches(&case, new, &tree, &ancestors, |m| tree.includers_of(m));
         }
         assert!(modules_checked > 1000, "checked {modules_checked}");
+    }
+
+    const SHARDS: usize = 4;
+
+    #[test]
+    fn extenders_match_each_class_sides_lookup_chain_0() {
+        extenders_match_each_class_sides_lookup_chain(0);
+    }
+
+    #[test]
+    fn extenders_match_each_class_sides_lookup_chain_1() {
+        extenders_match_each_class_sides_lookup_chain(1);
+    }
+
+    #[test]
+    fn extenders_match_each_class_sides_lookup_chain_2() {
+        extenders_match_each_class_sides_lookup_chain(2);
+    }
+
+    #[test]
+    fn extenders_match_each_class_sides_lookup_chain_3() {
+        extenders_match_each_class_sides_lookup_chain(3);
     }
 }
