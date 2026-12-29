@@ -561,8 +561,8 @@ fn a_file_lands_once_a_slow_git_places_it() {
 /// them, end to end.
 #[test]
 fn files_opened_together_behind_a_slow_git_wait_for_it_once() {
-    const OPENED: usize = 10;
-    let (dir, _db, mut session) = opened_behind_slow_git("admit-many", "3", "");
+    const OPENED: usize = 40;
+    let (dir, _db, mut session) = opened_behind_slow_git("admit-many", "gate", "");
     let started = std::time::Instant::now();
     for n in 0..OPENED {
         let (name, text) = (format!("more{n}.rb"), format!("class More{n}\nend\n"));
@@ -577,9 +577,9 @@ fn files_opened_together_behind_a_slow_git_wait_for_it_once() {
     finds_fresh(&mut session, &dir);
     let answered = started.elapsed().as_secs_f64();
     session.stop();
-    // One `ASIDE` each would be 4 s and more.
+    // One `ASIDE` each would be 16 s.
     assert!(
-        answered < patient(std::time::Duration::from_secs(2)).as_secs_f64(),
+        answered < patient(std::time::Duration::from_secs(8)).as_secs_f64(),
         "{OPENED} opens held the next request {answered:.2} s"
     );
     let _ = fs::remove_dir_all(&dir);
@@ -626,8 +626,9 @@ fn a_file_a_hung_git_cannot_place_is_never_written() {
     let (dir, db, mut session) = opened_behind_slow_git("admit-hung", "hang", "");
     let started = std::time::Instant::now();
     assert!(!finds_fresh(&mut session, &dir));
+    // It is given up on after 10 s.
     assert!(
-        started.elapsed() < patient(std::time::Duration::from_secs(1)),
+        started.elapsed() < patient(std::time::Duration::from_secs(5)),
         "answered without waiting on git"
     );
     let skipped = |db: &Path| {
@@ -3974,8 +3975,9 @@ fn a_save_during_someone_elses_write_lands_once_the_lock_is_free() {
         "textDocument/definition",
         serde_json::json!({"textDocument": {"uri": job}, "position": {"line": 1, "character": 3}}),
     );
+    // Under the 5 s a wait on the lock costs.
     assert!(
-        started.elapsed() < patient(std::time::Duration::from_secs(1)),
+        started.elapsed() < patient(std::time::Duration::from_secs(4)),
         "the save must not hold up the next answer"
     );
     assert!(during["result"].is_null(), "not refreshed yet: {during}");

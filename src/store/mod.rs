@@ -4054,7 +4054,7 @@ mod lock_tests {
             .expect_err("the lock is held");
         assert!(is_busy(&error), "{error}");
         assert!(
-            started.elapsed() < std::time::Duration::from_secs(1),
+            started.elapsed() < BUSY / 2,
             "must not sit out the busy timeout"
         );
         assert!(!store.has_blob(&oid).unwrap(), "nothing half-written");
@@ -4100,7 +4100,7 @@ mod lock_tests {
         store.has_checkout("/app").unwrap();
         let started = std::time::Instant::now();
         drop(store);
-        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        assert!(started.elapsed() < BUSY / 2);
         drop(writer);
         remove(&path);
     }

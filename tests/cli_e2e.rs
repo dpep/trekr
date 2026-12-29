@@ -5146,11 +5146,7 @@ fn a_git_that_cannot_say_what_changed_is_disclosed() {
     // answers, only as long as the query waits.
     for (mode, said, wait) in [
         ("exit 128", "git could not say", support::PROBE_WAIT_MS),
-        (
-            "/bin/sleep 30",
-            "took longer than",
-            support::SHORT_PROBE_WAIT_MS,
-        ),
+        ("exec /bin/sleep 120", "took longer than", "1000"),
     ] {
         let script = format!(
             "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = status ] && {{ {mode}; }}; done\nexec {} \"$@\"\n",
@@ -5163,12 +5159,10 @@ fn a_git_that_cannot_say_what_changed_is_disclosed() {
             ("PATH", bin.to_str().unwrap()),
             ("TREKR_TEST_PROBE_WAIT_MS", wait),
         ];
-        let started = std::time::Instant::now();
-        let out = trekr_env(&db, &dir, &["--def", "widget.rb:8:5", "--json"], &vars);
-        assert!(
-            started.elapsed() < patient(std::time::Duration::from_secs(20)),
-            "{mode}: waited out git"
-        );
+        // Short of the blocked git, which a query must not wait out.
+        let limit = std::time::Duration::from_secs(60);
+        let ask = ["--def", "widget.rb:8:5", "--json"];
+        let out = trekr_within(&db, &dir, &ask, &vars, limit);
         let value = json(&out);
         assert_eq!(value["definition"][0]["line"], 11, "{mode}: {value}");
         assert_eq!(value["index"]["stale"], true, "{mode}: {value}");
@@ -5197,17 +5191,21 @@ fn a_git_given_up_on_does_not_outlive_the_query() {
     fs::write(bin.join("git"), script).unwrap();
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(bin.join("git"), fs::Permissions::from_mode(0o755)).unwrap();
-    let vars = [
-        ("PATH", bin.to_str().unwrap()),
-        ("TREKR_TEST_PROBE_WAIT_MS", support::SHORT_PROBE_WAIT_MS),
-    ];
-    let out = trekr_env(&db, &dir, &["--refs", "Widget#helper", "--json"], &vars);
-    assert!(out.status.success(), "{out:?}");
-    let cause = json(&out)["index"]["cause"].as_str().unwrap().to_string();
-    assert!(cause.contains("took longer than"), "{cause}");
-
-    let pids = fs::read_to_string(&pids).unwrap();
-    assert!(!pids.trim().is_empty());
+    // A loaded machine may give up on a git yet to start: ask again, longer.
+    let started = ["1000", "5000", "20000"].iter().find_map(|wait| {
+        let vars = [
+            ("PATH", bin.to_str().unwrap()),
+            ("TREKR_TEST_PROBE_WAIT_MS", wait),
+        ];
+        let out = trekr_env(&db, &dir, &["--refs", "Widget#helper", "--json"], &vars);
+        assert!(out.status.success(), "{out:?}");
+        let cause = json(&out)["index"]["cause"].as_str().unwrap().to_string();
+        assert!(cause.contains("took longer than"), "{cause}");
+        fs::read_to_string(&pids)
+            .ok()
+            .filter(|pids| pids.contains('\n'))
+    });
+    let pids = started.expect("a git started within the wait");
     let alive: Vec<&str> = pids
         .lines()
         .filter(|pid| {

@@ -651,13 +651,13 @@ mod tests {
     #[test]
     fn only_the_newest_set_aside_copy_is_kept() {
         let dir = Dir::new("one-copy");
-        for _ in 0..2 {
-            std::fs::write(dir.db(), "garbage ".repeat(1000)).unwrap();
-            let _ = std::fs::remove_file(with_suffix(&dir.db(), "-wal"));
-            drop(Store::open(&dir.db()).unwrap());
-            std::thread::sleep(Duration::from_millis(1100));
-        }
-        assert_eq!(dir.broken().len(), 1);
+        // An earlier second's: copies are named by the second.
+        std::fs::write(with_suffix(&dir.db(), ".broken-1"), "older").unwrap();
+        std::fs::write(dir.db(), "garbage ".repeat(1000)).unwrap();
+        drop(Store::open(&dir.db()).unwrap());
+        let kept = dir.broken();
+        assert_eq!(kept.len(), 1);
+        assert!(!kept[0].to_string_lossy().ends_with(".broken-1"));
     }
 
     #[test]
