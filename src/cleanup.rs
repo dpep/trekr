@@ -860,6 +860,8 @@ mod tests {
             !start(&mut store, NOW, KEEP).unwrap(),
             "no claim without the lock"
         );
+        // Asking for the claim put the full wait back.
+        store.wait_briefly();
         assert_eq!(
             run(&mut store, NOW, KEEP).unwrap().unwrap_err(),
             Skipped::Busy
