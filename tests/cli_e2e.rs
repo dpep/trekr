@@ -450,8 +450,9 @@ fn an_index_behind_a_collection_reads_again_what_it_collected() {
     holder
         .execute_batch("PRAGMA foreign_keys = ON; BEGIN IMMEDIATE")
         .unwrap();
-    let index = spawn_trekr(&db, &dir, &["--index", "--json"]);
-    std::thread::sleep(std::time::Duration::from_millis(1200));
+    let mut index = spawn_trekr(&db, &dir, &["--index", "--json"]);
+    let stderr = Said::of(&mut index);
+    stderr.wait_for("waiting for another");
     let deleted = holder
         .execute(
             "DELETE FROM blob WHERE id IN (SELECT blob_id FROM loose_blob)",
@@ -461,7 +462,7 @@ fn an_index_behind_a_collection_reads_again_what_it_collected() {
     assert_eq!(deleted, 1);
     holder.execute_batch("COMMIT").unwrap();
     let out = index.wait_with_output().unwrap();
-    let stderr = String::from_utf8_lossy(&out.stderr);
+    let stderr = stderr.all();
     assert_eq!(out.status.code(), Some(0), "{stderr}");
     assert_eq!(json(&out)["indexed"]["parsed"], 1, "read again: {stderr}");
     let value = json(&trekr(&db, &dir, &["--refs", "Widget#helper", "--json"]));
@@ -591,18 +592,18 @@ fn a_long_index_says_what_it_is_doing() {
     assert!(quick.stderr.is_empty(), "{quick:?}");
 
     fs::write(dir.join("more.rb"), "class More\nend\n").unwrap();
-    let slow = trekr_env(
-        &db,
-        &dir,
-        &["--index", "--no-gems", "--json"],
-        &[("TREKR_TEST_STALL_TREE_MS", "6500")],
-    );
-    assert!(slow.status.success(), "{slow:?}");
-    let stderr = String::from_utf8_lossy(&slow.stderr);
-    assert!(
-        stderr.starts_with("trekr: indexing ") && stderr.contains("s so far"),
-        "{stderr}"
-    );
+    let tree = Gate::shut(&db, "tree");
+    let mut slow = piped_trekr(&db, &dir, &["--index", "--no-gems", "--json"])
+        .env("TREKR_TEST_STALL_TREE_MS", &tree.0)
+        .spawn()
+        .unwrap();
+    let stderr = Said::of(&mut slow);
+    stderr.wait_for("s so far");
+    tree.open();
+    let slow = slow.wait_with_output().unwrap();
+    let stderr = stderr.all();
+    assert!(slow.status.success(), "{stderr}");
+    assert!(stderr.starts_with("trekr: indexing "), "{stderr}");
     json(&slow);
     let _ = fs::remove_dir_all(&dir);
 }
@@ -3569,11 +3570,12 @@ fn a_first_index_longer_than_a_second_says_so_on_stderr() {
 
     let holder = rusqlite::Connection::open(&db).unwrap();
     holder.execute_batch("BEGIN IMMEDIATE").unwrap();
-    let query = spawn_trekr(&db, &dir, &["--refs", "Widget#helper", "--json"]);
-    std::thread::sleep(std::time::Duration::from_millis(1600));
+    let mut query = spawn_trekr(&db, &dir, &["--refs", "Widget#helper", "--json"]);
+    let stderr = Said::of(&mut query);
+    stderr.wait_for("for the first time");
     holder.execute_batch("ROLLBACK").unwrap();
     let out = query.wait_with_output().unwrap();
-    let stderr = String::from_utf8_lossy(&out.stderr);
+    let stderr = stderr.all();
     assert_eq!(out.status.code(), Some(0), "{stderr}");
     assert_eq!(
         stderr.matches("for the first time").count(),
@@ -3688,38 +3690,28 @@ fn a_query_waits_for_an_index_under_way_and_finishes_one_cut_short() {
     let (dir, db) = ruby_scratch("auto-behind");
     repo(&dir);
     assert!(trekr(&db, &dir, &["--index"]).status.success());
-    let indexer = stand_in_indexer(&db, &dir);
-    let started = std::time::Instant::now();
-    let out = trekr(&db, &dir, &["--refs", "Widget#helper", "--json"]);
-    assert!(
-        started.elapsed() >= std::time::Duration::from_millis(1000),
-        "waited for the index under way"
-    );
-    indexer.join();
+    let indexer = StandIn::indexing(&db, &dir);
+    let ask = ["--refs", "Widget#helper", "--json"];
+    let (out, _) = indexer.ends_while_waited_for(&db, &dir, &ask, "waiting for the index");
     assert_eq!(out.status.code(), Some(0));
     assert!(json(&out).get("warming").is_none(), "and finished it");
 
     // A position answers from the part read when it finds something, and
     // says so; a miss there is not final, so it waits for the rest.
-    let indexer = stand_in_indexer(&db, &dir);
-    let started = std::time::Instant::now();
-    let hit = trekr(&db, &dir, &["--def", "widget.rb:7:5", "--json"]);
-    assert!(indexer.running(), "answered without waiting for the index");
+    let indexer = StandIn::indexing(&db, &dir);
+    let hit = indexer.answered_beside(&db, &dir, &["--def", "widget.rb:7:5", "--json"]);
     assert_eq!(hit.status.code(), Some(0));
     assert!(json(&hit)["warming"].is_object(), "{}", stdout(&hit));
-    let miss = trekr(&db, &dir, &["--def", "widget.rb:1:17", "--json"]);
-    assert!(started.elapsed() >= std::time::Duration::from_millis(1000));
-    indexer.join();
+    let ask = ["--def", "widget.rb:1:17", "--json"];
+    let (miss, _) = indexer.ends_while_waited_for(&db, &dir, &ask, "waiting for the index");
     assert_eq!(miss.status.code(), Some(1), "a miss from the whole index");
     assert!(json(&miss).get("warming").is_none(), "{}", stdout(&miss));
 
     // `--index` waits its turn the same way, and says so.
-    let indexer = stand_in_indexer(&db, &dir);
-    let out = trekr(&db, &dir, &["--index", "--json"]);
-    indexer.join();
-    let stderr = String::from_utf8_lossy(&out.stderr);
+    let indexer = StandIn::indexing(&db, &dir);
+    let ask = ["--index", "--json"];
+    let (out, stderr) = indexer.ends_while_waited_for(&db, &dir, &ask, "already indexing");
     assert!(out.status.success(), "{stderr}");
-    assert!(stderr.contains("already indexing"), "{stderr}");
     assert!(json(&out)["indexed"].is_object());
     let status = json(&trekr(&db, &dir, &["--status", "--json"]));
     assert!(status["checkouts"][0].get("warming").is_none(), "{status}");
@@ -3733,19 +3725,29 @@ fn a_query_waits_for_an_index_under_way_and_finishes_one_cut_short() {
 fn an_early_answer_says_the_rest_is_indexed_in_the_background() {
     let (dir, db) = ruby_scratch("auto-background");
     repo(&dir);
-    let stall = [("TREKR_TEST_STALL_MS", "4000")];
+    let rest = Gate::shut(&db, "rest");
+    let stall = [("TREKR_TEST_STALL_MS", rest.0.to_str().unwrap())];
     let limit = std::time::Duration::from_secs(20);
     let hit = trekr_within(&db, &dir, &["--def", "widget.rb:7:5"], &stall, limit);
     let stderr = String::from_utf8_lossy(&hit.stderr);
     assert_eq!(hit.status.code(), Some(0), "{stderr}");
     assert!(stderr.contains("still being indexed"), "{stderr}");
     assert!(stderr.contains("in the background"), "{stderr}");
+    rest.open();
     settled(&db, &dir);
 
     let (dir, db) = ruby_scratch("auto-background-miss");
     repo(&dir);
-    let miss = trekr_within(&db, &dir, &["--def", "widget.rb:1:17"], &stall, limit);
-    let stderr = String::from_utf8_lossy(&miss.stderr);
+    let rest = Gate::shut(&db, "rest");
+    let mut miss = piped_trekr(&db, &dir, &["--def", "widget.rb:1:17"])
+        .env("TREKR_TEST_STALL_MS", &rest.0)
+        .spawn()
+        .unwrap();
+    let stderr = Said::of(&mut miss);
+    stderr.wait_for("trekr: ");
+    rest.open();
+    let miss = miss.wait_with_output().unwrap();
+    let stderr = stderr.all();
     assert_eq!(miss.status.code(), Some(1), "{stderr}");
     assert!(!stderr.contains("another trekr"), "{stderr}");
     let _ = fs::remove_dir_all(&dir);
@@ -3767,53 +3769,85 @@ fn status_of_an_empty_store_says_the_first_query_indexes() {
 }
 
 /// A repo with a second file that names `Widget`, and its first index
-/// started by hand — no file asked first — pausing after its first part and
-/// again as the rest's write holds the store.
-fn slow_first_index(label: &str, bulk_ms: &str) -> (PathBuf, PathBuf, std::process::Child) {
-    let (dir, db) = ruby_scratch(label);
-    repo(&dir);
-    fs::write(
-        dir.join("other.rb"),
-        "class Other\n  def go\n    Widget.new\n    Nowhere.new\n  end\nend\n",
-    )
-    .unwrap();
-    commit_all(&dir);
-    let winner = trekr_command()
-        .args(["--index"])
-        .current_dir(&dir)
-        .env("TREKR_DB", &db)
-        .env("TREKR_TEST_STALL_MS", "3000")
-        .env("TREKR_TEST_STALL_BULK_MS", bulk_ms)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
+/// started by hand — no file asked first — which stands at `rest` once its
+/// first part is in, and at `bulk` as the rest's write holds the store.
+struct SlowIndex {
+    dir: PathBuf,
+    db: PathBuf,
+    index: std::process::Child,
+    rest: Gate,
+    bulk: Gate,
+}
+
+impl SlowIndex {
+    fn start(label: &str) -> SlowIndex {
+        let (dir, db) = ruby_scratch(label);
+        repo(&dir);
+        fs::write(
+            dir.join("other.rb"),
+            "class Other\n  def go\n    Widget.new\n    Nowhere.new\n  end\nend\n",
+        )
         .unwrap();
-    (dir, db, winner)
+        commit_all(&dir);
+        let (rest, bulk) = (Gate::shut(&db, "rest"), Gate::shut(&db, "bulk"));
+        let index = trekr_command()
+            .args(["--index"])
+            .current_dir(&dir)
+            .env("TREKR_DB", &db)
+            .env("TREKR_TEST_STALL_MS", &rest.0)
+            .env("TREKR_TEST_STALL_BULK_MS", &bulk.0)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        SlowIndex {
+            dir,
+            db,
+            index,
+            rest,
+            bulk,
+        }
+    }
+
+    /// The early store the index answers from while the bulk write is held.
+    fn early_store(&self) -> PathBuf {
+        PathBuf::from(format!("{}.early-{}", self.db.display(), self.index.id()))
+    }
+}
+
+impl Drop for SlowIndex {
+    fn drop(&mut self) {
+        let _ = self.index.kill();
+        let _ = self.index.wait();
+    }
 }
 
 /// A query whose file another process's first index has not read hands it
 /// to that index, which reads it next — in its next part (DEC-512).
 #[test]
 fn a_query_behind_anothers_first_index_has_its_file_read_in_the_next_part() {
-    let limit = std::time::Duration::from_secs(30);
-    let ask = ["--def", "other.rb:3:5", "--json"];
-    // Asked while the first part is in.
-    let (dir, db, mut winner) = slow_first_index("handed-part", "6000");
-    std::thread::sleep(std::time::Duration::from_millis(1000));
+    let slow = SlowIndex::start("handed-part");
+    slow.rest.reached();
+    let mut query = spawn_trekr(&slow.db, &slow.dir, &["--def", "other.rb:3:5", "--json"]);
+    let stderr = Said::of(&mut query);
+    let handed = PathBuf::from(format!("{}.hints-{}", slow.db.display(), slow.index.id()));
     let started = std::time::Instant::now();
-    let out = trekr_within(&db, &dir, &ask, &[], limit);
-    let took = started.elapsed();
-    let stderr = String::from_utf8_lossy(&out.stderr);
+    while fs::metadata(&handed).map_or(0, |m| m.len()) == 0 {
+        assert!(
+            started.elapsed() < patient(std::time::Duration::from_secs(20)),
+            "the query handed its file to the index"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    // The index looks there every 20 ms, and says nothing when it has.
+    std::thread::sleep(patient(std::time::Duration::from_secs(1)));
+    slow.rest.open();
+    // The bulk write is held: only a part before it can answer.
+    let out = wait_within(query, 20);
+    let stderr = stderr.all();
     assert_eq!(out.status.code(), Some(0), "{stderr}");
     assert!(json(&out)["warming"].is_object(), "{}", stdout(&out));
-    // The next part lands ~2 s after asking; waiting out the bulk stall
-    // would take ~8 s. The line sits between, with room for a loaded box.
-    assert!(
-        took < patient(std::time::Duration::from_millis(6000)),
-        "{took:?}: {stderr}"
-    );
-    winner.wait().unwrap();
-    let _ = fs::remove_dir_all(&dir);
+    assert!(!slow.early_store().exists(), "read into the store itself");
 }
 
 /// …or, while the rest's write holds the store, into its early store, which
@@ -3821,28 +3855,25 @@ fn a_query_behind_anothers_first_index_has_its_file_read_in_the_next_part() {
 /// in (DEC-512).
 #[test]
 fn a_query_behind_anothers_first_index_is_answered_from_its_early_store() {
-    let limit = std::time::Duration::from_secs(30);
+    let slow = SlowIndex::start("handed-early");
+    slow.rest.open();
+    slow.bulk.reached();
     let ask = ["--def", "other.rb:3:5", "--json"];
-    let (dir, db, mut winner) = slow_first_index("handed-early", "6000");
-    std::thread::sleep(std::time::Duration::from_millis(4000));
-    let started = std::time::Instant::now();
-    let out = trekr_within(&db, &dir, &ask, &[], limit);
-    let took = started.elapsed();
+    let limit = std::time::Duration::from_secs(20);
+    let out = trekr_within(&slow.db, &slow.dir, &ask, &[], limit);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "{stderr}");
     assert_eq!(json(&out)["definition"][0]["path"], "widget.rb");
-    // Waiting out the bulk stall instead would take ~5 s from here.
-    assert!(
-        took < patient(std::time::Duration::from_millis(4000)),
-        "{took:?}: {stderr}"
-    );
-    let miss = trekr_within(&db, &dir, &["--def", "other.rb:4:5", "--json"], &[], limit);
-    let stderr = String::from_utf8_lossy(&miss.stderr);
-    assert_eq!(miss.status.code(), Some(1), "{stderr}");
+    assert!(slow.early_store().exists(), "nowhere else to answer from");
+
+    let mut miss = spawn_trekr(&slow.db, &slow.dir, &["--def", "other.rb:4:5", "--json"]);
+    let stderr = Said::of(&mut miss);
+    stderr.wait_for("waiting for the index");
+    slow.bulk.open();
+    let miss = wait_within(miss, 20);
+    assert_eq!(miss.status.code(), Some(1), "{}", stderr.all());
     let answer = json(&miss);
     assert!(answer.get("warming").is_none(), "{answer}");
-    winner.wait().unwrap();
-    let _ = fs::remove_dir_all(&dir);
 }
 
 /// A miss from another's early store waits for the rest as a query waits
@@ -3851,32 +3882,17 @@ fn a_query_behind_anothers_first_index_is_answered_from_its_early_store() {
 /// store and misses again, for as long as that index stands still.
 #[test]
 fn a_miss_from_an_early_store_waits_a_bounded_while_and_says_so() {
-    /// Stopped however the test ends: it would stall a minute more.
-    struct Reaped(std::process::Child);
-    impl Drop for Reaped {
-        fn drop(&mut self) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
-        }
-    }
-    let (dir, db, winner) = slow_first_index("early-stuck", "60000");
-    let winner = Reaped(winner);
-    std::thread::sleep(std::time::Duration::from_millis(4000));
+    let slow = SlowIndex::start("early-stuck");
+    slow.rest.open();
+    slow.bulk.reached();
     let wait = [("TREKR_TEST_WRITER_WAIT_MS", "2500")];
     let limit = std::time::Duration::from_secs(20);
-    let miss = trekr_within(
-        &db,
-        &dir,
-        &["--def", "other.rb:4:5", "--json"],
-        &wait,
-        limit,
-    );
-    drop(winner);
+    let ask = ["--def", "other.rb:4:5", "--json"];
+    let miss = trekr_within(&slow.db, &slow.dir, &ask, &wait, limit);
     let stderr = String::from_utf8_lossy(&miss.stderr);
     assert_eq!(miss.status.code(), Some(2), "{stderr}");
     assert_eq!(json(&miss)["status"], "incomplete", "{}", stdout(&miss));
     assert!(stderr.contains("waiting for the index"), "{stderr}");
-    let _ = fs::remove_dir_all(&dir);
 }
 
 /// A first index that loses the checkout to another hands what it was told
@@ -3976,15 +3992,12 @@ fn a_position_the_index_cannot_change_answers_at_once_while_it_runs() {
     fs::write(dir.join("thing.rb"), "class Outer::Thing\nend\n").unwrap();
     commit_all(&dir);
     assert!(trekr(&db, &dir, &["--index"]).status.success());
-    let indexer = stand_in_indexer(&db, &dir);
-    let started = std::time::Instant::now();
-    let blank = trekr(&db, &dir, &["--def", "widget.rb:3:1", "--json"]);
-    assert!(indexer.running(), "answered without waiting for the index");
+    let indexer = StandIn::indexing(&db, &dir);
+    let blank = indexer.answered_beside(&db, &dir, &["--def", "widget.rb:3:1", "--json"]);
     assert_eq!(blank.status.code(), Some(1), "{}", stdout(&blank));
     assert!(json(&blank).get("warming").is_none(), "{}", stdout(&blank));
-    let namespace = trekr(&db, &dir, &["--def", "thing.rb:1:7", "--json"]);
-    assert!(started.elapsed() >= std::time::Duration::from_millis(1000));
-    indexer.join();
+    let ask = ["--def", "thing.rb:1:7", "--json"];
+    let (namespace, _) = indexer.ends_while_waited_for(&db, &dir, &ask, "waiting for the index");
     assert!(
         json(&namespace).get("warming").is_none(),
         "{}",
@@ -4002,14 +4015,14 @@ fn an_answer_from_the_file_alone_waits_for_no_index() {
     let (dir, db) = ruby_scratch("auto-file-alone");
     repo(&dir);
     assert_eq!(trekr(&db, &dir, &["--status"]).status.code(), Some(2));
-    let indexer = stand_in_indexer(&db, &dir);
+    let indexer = StandIn::indexing(&db, &dir);
     for (at, code) in [
         ("widget.rb:3:1", 1),
         ("widget.rb:4:16", 0),
         ("widget.rb:6:14", 0),
         ("widget.rb:6:7", 0),
     ] {
-        let out = trekr(&db, &dir, &["--def", at, "--json"]);
+        let out = indexer.answered_beside(&db, &dir, &["--def", at, "--json"]);
         let answer = json(&out);
         assert_eq!(out.status.code(), Some(code), "{at}: {answer}");
         assert!(answer.get("warming").is_none(), "{at}: {answer}");
@@ -4017,42 +4030,78 @@ fn an_answer_from_the_file_alone_waits_for_no_index() {
             assert_eq!(answer["confidence"], 1.0, "{at}: {answer}");
         }
     }
-    assert!(indexer.running(), "answered without waiting for the index");
-    indexer.join();
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// A process that marks `dir` as an index filling it, lives a second and a
-/// half, and is reaped the moment it ends: a zombie still answers a liveness
-/// check, and would read as an index under way for good.
-fn stand_in_indexer(db: &Path, dir: &Path) -> StandIn {
-    let mut indexer = Command::new("sleep").arg("1.5").spawn().unwrap();
-    mark_warming(db, dir, indexer.id(), 1, 4);
-    let ended = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let reaper = std::thread::spawn({
-        let ended = ended.clone();
-        move || {
-            indexer.wait().unwrap();
-            ended.store(true, std::sync::atomic::Ordering::SeqCst);
-        }
-    });
-    StandIn { ended, reaper }
-}
-
-struct StandIn {
-    ended: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    reaper: std::thread::JoinHandle<()>,
-}
+/// A process that marks a checkout as an index filling it, until the test
+/// ends it.
+struct StandIn(std::process::Child);
 
 impl StandIn {
-    /// Still holding its mark: what an answer that did not wait for the
-    /// index came back during, however slow the machine.
-    fn running(&self) -> bool {
-        !self.ended.load(std::sync::atomic::Ordering::SeqCst)
+    fn indexing(db: &Path, dir: &Path) -> StandIn {
+        let indexer = Command::new("sleep").arg("120").spawn().unwrap();
+        mark_warming(db, dir, indexer.id(), 1, 4);
+        StandIn(indexer)
     }
 
-    fn join(self) {
-        self.reaper.join().unwrap();
+    /// What `args` answers while the index runs: one that waited for it
+    /// would outlive the limit.
+    fn answered_beside(&self, db: &Path, dir: &Path, args: &[&str]) -> Output {
+        trekr_within(db, dir, args, &[], std::time::Duration::from_secs(20))
+    }
+
+    /// Run `args`, and end the index once they have `said` they wait for it:
+    /// the answer, and all of stderr.
+    fn ends_while_waited_for(
+        self,
+        db: &Path,
+        dir: &Path,
+        args: &[&str],
+        said: &str,
+    ) -> (Output, String) {
+        let mut asked = spawn_trekr(db, dir, args);
+        let stderr = Said::of(&mut asked);
+        stderr.wait_for(said);
+        drop(self);
+        let out = asked.wait_with_output().unwrap();
+        (out, stderr.all())
+    }
+}
+
+/// Reaped too: a zombie still answers a liveness check, and would read as an
+/// index under way for good.
+impl Drop for StandIn {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// A pause of an index (`TREKR_TEST_STALL_MS` and its like) that lasts until
+/// the test opens it.
+struct Gate(PathBuf);
+
+impl Gate {
+    fn shut(db: &Path, name: &str) -> Gate {
+        Gate(db.with_file_name(format!("{name}.gate")))
+    }
+
+    /// Wait for an index to stand at it.
+    fn reached(&self) {
+        let reached = self.0.with_added_extension("reached");
+        let started = std::time::Instant::now();
+        while !reached.exists() {
+            assert!(
+                started.elapsed() < patient(std::time::Duration::from_secs(20)),
+                "no index reached {}",
+                self.0.display()
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    fn open(&self) {
+        fs::write(&self.0, "").unwrap();
     }
 }
 

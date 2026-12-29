@@ -344,10 +344,22 @@ impl std::error::Error for ClaimOutwaited {}
 /// part is in, as a large checkout's does reading the rest;
 /// `TREKR_TEST_STALL_BULK_MS`: and once the rest's write holds the store.
 /// `TREKR_TEST_STALL_TREE_MS`: an index whose last rows are in, before it
-/// prepares the tree.
+/// prepares the tree. A value that is no number is a file: the pause lays
+/// `<file>.reached` and lasts until the test writes the file.
 fn stall_for_tests(var: &str) {
-    if let Some(ms) = std::env::var(var).ok().and_then(|ms| ms.parse().ok()) {
-        std::thread::sleep(std::time::Duration::from_millis(ms));
+    use std::time::{Duration, Instant};
+    let Some(value) = std::env::var_os(var) else {
+        return;
+    };
+    if let Some(ms) = value.to_str().and_then(|ms| ms.parse().ok()) {
+        return std::thread::sleep(Duration::from_millis(ms));
+    }
+    let gate = Path::new(&value);
+    let _ = std::fs::write(gate.with_added_extension("reached"), "");
+    // Bounded: a test that failed never writes it.
+    let started = Instant::now();
+    while !gate.exists() && started.elapsed() < Duration::from_secs(60) {
+        std::thread::sleep(Duration::from_millis(10));
     }
 }
 
