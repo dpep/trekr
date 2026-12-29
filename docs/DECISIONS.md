@@ -14339,6 +14339,31 @@ references in a type-checked language are its own language server's
 server becomes a daily need, and rq's name ranking is shown not to be
 enough for it.
 
+**Addendum: Python, measured.** Python is the obvious candidate for that
+clause: dynamically dispatched, with annotations optional. Its off-the-shelf
+servers were scored as trekr is, against the calls a test suite really made
+(`sys.monitoring`, 500 sampled sites per codebase, about ±4 points):
+
+| `--def`, correct@1 (wrong@1) | Django, unannotated | a private Django app, mostly annotated |
+|---|---|---|
+| jedi-language-server 0.47.0 | 75 % (6) | 86 % (10) |
+| ty 1.5.0 | 72 % (5) | 80 % (7) |
+| pyrefly 1.5.3 | 71 % (6) | 79 % (8) |
+| pyright 1.1.414 | 69 % (10) | 81 % (8) |
+
+Of the callers the trace saw for 60 definitions in each, ty and pyright
+listed 70 % on Django and 96 % on the app. All four servers missed 21 % and
+11 % of the `--def` sites; on the app, most of those were ORM calls.
+
+A small wrapper over ty, adding trekr-style tiers and disclosure, was tried
+outside this repo. In a first trial (8 questions, two agents with it and two
+without) every answer was right either way, with no clear gain in time or
+tokens. That is too small to rule a gain out.
+
+So the clause is not met on this evidence, and the decision holds. It is
+evidence, not a proof: unannotated code and the ORM are where a Python engine
+would have room, and a daily need that lands there is what would reopen this.
+
 ## DEC-643 — A Struct or Data class is built by its own `new`, and `class X < Struct.new` has its members
 
 **Decided.** What `Struct.new(:a, :b)` and `Data.define(:a, :b)` give the
