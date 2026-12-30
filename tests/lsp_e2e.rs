@@ -7790,6 +7790,88 @@ fn unindexed_session(label: &str, env: &[(&str, &str)]) -> (PathBuf, PathBuf, Se
     (dir, gate, session)
 }
 
+/// What a class inherits is read ahead of the rest of a first index, through
+/// every hop of the way: a base class no file open names the parent of, that
+/// parent's gem, and the gem the parent's own mixin is in (DEC-963).
+#[test]
+fn an_inherited_method_is_found_before_the_rest_is_read() {
+    let (dir, db) = ruby_scratch("inherited-first");
+    let gem_home = dir.with_extension("gems");
+    git(&dir, &["init", "-q"]);
+    let source = "class Widget < BaseModel\n  checks :name\nend\n";
+    for (path, text) in [
+        ("app/widget.rb", source),
+        ("app/base_model.rb", "class BaseModel < Record::Base\nend\n"),
+        (
+            "Gemfile.lock",
+            "GEM\n  remote: https://rubygems.org/\n  specs:\n    model (1.0.0)\n    record (1.0.0)\n\nDEPENDENCIES\n  record\n",
+        ),
+    ] {
+        fs::create_dir_all(dir.join(path).parent().unwrap()).unwrap();
+        fs::write(dir.join(path), text).unwrap();
+    }
+    commit_all(&dir);
+    for (path, text) in [
+        (
+            "record-1.0.0/lib/record/base.rb",
+            "module Record\n  class Base\n    extend Model::Checks\n  end\nend\n",
+        ),
+        (
+            "model-1.0.0/lib/model/checks.rb",
+            "module Model\n  module Checks\n    def checks(name)\n    end\n  end\nend\n",
+        ),
+    ] {
+        let file = gem_home.join("gems").join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, text).unwrap();
+    }
+
+    // The index lists the checkout once the file is open, and stands at
+    // `rest` until the answer is in.
+    let (shim, listing) = gated_git(&dir);
+    let rest = db.with_file_name("rest.gate");
+    let vars = [
+        ("PATH", shim.to_str().unwrap()),
+        ("GEM_HOME", gem_home.to_str().unwrap()),
+        ("TREKR_TEST_STALL_MS", rest.to_str().unwrap()),
+    ];
+    let mut session = Session::start_with(&db, &dir, &vars);
+    session.initialize(&dir);
+    let uri = uri_of(&dir, "app/widget.rb");
+    session.notify(
+        "textDocument/didOpen",
+        serde_json::json!({"textDocument": {
+            "uri": uri, "languageId": "ruby", "version": 1, "text": source
+        }}),
+    );
+    // Answered from the file alone, so once the open before it is handled.
+    session.request(
+        "textDocument/documentSymbol",
+        serde_json::json!({"textDocument": {"uri": uri}}),
+    );
+    fs::write(&listing, "").unwrap();
+    let definition = session.request(
+        "textDocument/definition",
+        serde_json::json!({
+            "textDocument": {"uri": uri}, "position": {"line": 1, "character": 3}
+        }),
+    );
+    let at = &definition["result"][0];
+    assert!(
+        at["uri"]
+            .as_str()
+            .is_some_and(|uri| uri.ends_with("/model/checks.rb")),
+        "{definition}"
+    );
+    assert_eq!(at["range"]["start"]["line"], 2, "{definition}");
+
+    fs::write(&rest, "").unwrap();
+    session.stop();
+    let _ = fs::remove_dir_all(&dir);
+    let _ = fs::remove_dir_all(&gem_home);
+    let _ = fs::remove_dir_all(&shim);
+}
+
 /// Send a request without waiting for its answer; its id.
 fn send_request(session: &mut Session, method: &str, params: serde_json::Value) -> i64 {
     session.next_id += 1;

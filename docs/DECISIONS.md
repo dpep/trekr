@@ -21486,3 +21486,51 @@ one to three more `possible` sites, and discourse's
 `lower` single caller, its spec's stub now in sight.
 
 Tests: testbed 1293.
+
+## DEC-963 — A first index reads what the open files' classes inherit through
+
+**Decided.** The files a first index reads ahead (DEC-322) also hold those
+the open files' classes and modules inherit through: their superclasses' and
+mixins' files, those files' own, and so on up (`near::ancestors`). The gems
+it reads ahead (DEC-330) also hold those the same climb reaches, going on
+through the gems' own files (`near::gems_inherited`). A superclass or mixin
+no file is named for (`Sidekiq::Worker`, an alias) counts for the gem that
+holds its namespace's file. Each climb reads at most 256 files.
+
+**Why.** Both guesses took one hop, the constants the open file names, and
+a method called on `self` lives anywhere up the chain. `validates` in
+`class Topic < ActiveRecord::Base` is Active Model's: Active Record was read
+ahead, Active Model waited for the last commit. A controller two classes
+below `ActionController::Base` waited for all of actionpack.
+
+**Measured.** `script/first_answer.py`: discourse, 18 gold call sites in
+their own files. For each, a fresh store, a server, the file open, and Go to
+Definition asked for until it gives the method Ruby ran; 0.12.4 and this
+build take turns (macOS, load 20–40).
+
+| | 0.12.4 | now |
+| --- | ---: | ---: |
+| right in the end | 15 | the same 15 |
+| right within 1 s | 5 | 13 |
+| median | 2.1 s | 0.4 s |
+| `validates` in a model | 4.8 s | 0.6 s |
+
+The index ends when it did, about 5 s in both.
+
+**Not covered.** A class only a block names: `params do … validates … end`
+in discourse's service DSL evaluates on `Service::ContractBase`, which the
+file never mentions, and waits for the whole. So does a method Ruby finds on
+an untyped receiver, as before. A file opened once the rest is being written
+still brings its checkout ancestors (DEC-332) but no gems.
+
+**"Cold ready" in COMPARISON.md is the other number**, launch to the end of
+indexing. On a fresh clone it held 1–2 s of git re-reading files: a clone's
+index is written in the same moment as its files, so git compares their
+content on each `status` until one writes the index back, and trekr's never
+does (`--no-optional-locks`). An editor's own git integration does. A
+harness timing a clone runs `git status` in it first.
+
+Tests: `an_inherited_method_is_found_before_the_rest_is_read`
+(tests/lsp_e2e.rs); `climbs_to_the_files_a_class_inherits_through_and_ends_on_a_loop`,
+`names_the_gems_a_class_inherits_through_past_the_one_it_names`,
+`a_mixin_no_file_is_named_for_is_in_its_namespaces_gem` (src/scan/near.rs).

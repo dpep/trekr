@@ -84,7 +84,9 @@ are not.
 `scan/near.rs` guesses which files a few files most likely need — a
 constant's file by the autoloader's convention (`Admin::UserReport` →
 `admin/user_report.rb` under any root, each enclosing scope tried first), and
-the gem whose `lib/` holds it. It only orders a first index (DEC-322).
+the gem whose `lib/` holds it. From the superclasses and mixins it climbs
+on, file by file, through the checkout and into the gems (DEC-963). It only
+orders a first index (DEC-322).
 
 ### `extract/` — bytes in, facts out
 
@@ -1107,8 +1109,9 @@ counted yet" rather than a count of the checkout alone.
 **A first index is written in the order an editor needs it** (DEC-322),
 each step its own commit: the files the language server says are open (a
 path a line on the child's stdin, as the editor opens them) and up to 256
-files their constants most likely live in; the Ruby's stdlib and the gems
-those files name, with the bundle recorded so gems already on this machine
+files their constants most likely live in, and the files their classes
+inherit through; the Ruby's stdlib and the gems those files name or inherit
+through (DEC-963), with the bundle recorded so gems already on this machine
 answer too — the gems are only listed until then, and only those are read
 (DEC-330); the Ruby's signatures; whatever was opened meanwhile; the rest of the checkout, one
 whole write; the rest of the gems. Parts add to the map

@@ -161,6 +161,9 @@ brew unlink trekr   # …verify…   then:   brew link trekr
   `make gold-gem GEM=…`; the other engines are scored by `script/compare.py`
   against the same sites over LSP ([COMPARISON.md](docs/COMPARISON.md)), which
   shows the latest run only — a re-run replaces the tables; git keeps the old.
+- How soon an unindexed checkout answers right is `script/first_answer.py`:
+  two builds taking turns on gold sites, a fresh store each (DEC-963). Run it
+  after touching what a first index reads first. Not in the gate.
 - Cost is `script/resources.py run --bin base=OLD --bin new=NEW --out x.json`:
   instructions, peak footprint and stdout hash per CLI query, an LSP session's
   steady and peak footprint, and the store's bytes, per corpus, interleaved;

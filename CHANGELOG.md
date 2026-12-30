@@ -10,6 +10,14 @@
   and upgrade it for you, turn on **Install and upgrade tools automatically**
   in `/config`; it is off by default.
 
+### Changed
+
+- **The first time an editor opens a project, inherited methods answer
+  sooner.** A first index reads the files and gems the open file's classes
+  inherit through ahead of the rest, so Go to Definition on `validates` in a
+  model or `skip_before_action` in a controller no longer waits for the
+  whole index (DEC-963).
+
 ### Fixed
 
 - On a busy machine, the index an editor starts could miss which files were

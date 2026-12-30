@@ -525,7 +525,7 @@ fn index_first(
     // Marked already, as the claim (`index_all`); with gems, the tree's
     // count waits for their listing (DEC-400 addendum).
     let mut written: HashSet<String> = HashSet::new();
-    let (first, asked) = index_wanted(
+    let (first, open) = index_wanted(
         store,
         root,
         files,
@@ -554,7 +554,13 @@ fn index_first(
                 fresh,
                 known_files,
             } = plan;
-            let named = scan::near::gems_named(&fresh, &asked);
+            let mut named = scan::near::gems_named(&fresh, &open.asked);
+            named.extend(scan::near::gems_inherited(
+                &fresh,
+                open.asked.iter().chain(&open.above).map(|(_, facts)| facts),
+                NEAR,
+                extract::read_file,
+            ));
             let (ahead, rest): (Vec<_>, Vec<_>) = fresh
                 .into_iter()
                 .enumerate()
@@ -671,7 +677,7 @@ fn add_parsed(counts: &mut crate::store::Indexed, part: &crate::store::Indexed) 
 
 /// Write the files the language server asked for since the last call, and
 /// the files they most likely need, as part of the checkout's map; and hand
-/// back what the asked-for files say, for the gems they name. The first call
+/// back what was asked for, for the gems it names. The first call
 /// writes even nothing, so the checkout exists for its gems to belong to.
 #[allow(clippy::too_many_arguments)]
 fn index_wanted(
@@ -683,25 +689,38 @@ fn index_wanted(
     known: &mut Option<Known>,
     pool: &rayon::ThreadPool,
     profile: &mut Option<profile::Profile>,
-) -> anyhow::Result<(crate::store::Indexed, Vec<(String, crate::core::Facts)>)> {
-    let (asked, part) = wanted(root, files, hints, written);
+) -> anyhow::Result<(crate::store::Indexed, Wanted)> {
+    let mut open = wanted(root, files, hints, written);
+    let part = std::mem::take(&mut open.part);
     if part.is_empty() && store.has_checkout(&root.to_string_lossy())? {
-        return Ok((crate::store::Indexed::default(), asked));
+        return Ok((crate::store::Indexed::default(), open));
     }
     let counts = index_files(store, root, &part, 0, true, known, pool, profile)?;
     written.extend(part.into_keys());
-    Ok((counts, asked))
+    Ok((counts, open))
 }
 
-/// The files the language server asked for since the last call, with what
-/// each says, and those and the files they most likely need not yet written.
-/// A file written already, as another's neighbour, still brings its own.
+/// What the language server asked for since the last call.
+#[derive(Default)]
+struct Wanted {
+    /// The files it named, with what each says.
+    asked: Vec<(String, crate::core::Facts)>,
+    /// The checkout's files their classes inherit through (DEC-963).
+    above: Vec<(String, crate::core::Facts)>,
+    /// All of those and the files they most likely need, less the ones
+    /// written already.
+    part: scan::Files,
+}
+
+/// The files the language server asked for since the last call, and those
+/// to write for them. A file written already, as another's neighbour, still
+/// brings its own.
 fn wanted(
     root: &Path,
     files: &scan::Files,
     hints: &crate::background::Hints,
     written: &HashSet<String>,
-) -> (Vec<(String, crate::core::Facts)>, scan::Files) {
+) -> Wanted {
     let asked: Vec<(String, crate::core::Facts)> = hints
         .take(root)
         .into_iter()
@@ -710,17 +729,19 @@ fn wanted(
         .collect();
     // Polled while the bulk write runs: nothing asked must cost nothing.
     if asked.is_empty() {
-        return (asked, scan::Files::new());
+        return Wanted::default();
     }
+    let above = scan::near::ancestors(files, &asked, NEAR, |path| extract::read_file(root, path));
     let near = scan::near::nearby(files, &asked, NEAR);
     let part: scan::Files = asked
         .iter()
         .map(|(path, _)| path)
+        .chain(above.iter().map(|(path, _)| path))
         .chain(&near)
         .filter(|path| !written.contains(*path))
         .filter_map(|path| Some((path.clone(), files.get(path)?.clone())))
         .collect();
-    (asked, part)
+    Wanted { asked, above, part }
 }
 
 /// Sets its flag when dropped — unwinding too, or a scope would wait forever
@@ -755,7 +776,7 @@ fn write_early(
     let mut written = written.clone();
     let mut store: Option<Store> = None;
     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-        let (asked, part) = wanted(root, files, hints, &written);
+        let Wanted { asked, part, .. } = wanted(root, files, hints, &written);
         if part.is_empty() {
             std::thread::sleep(EARLY_POLL);
             continue;
@@ -1866,7 +1887,7 @@ mod tests {
         }
         let hints = crate::background::Hints::sent(&[repo.join("open.rb")]);
         let written = HashSet::from(["open.rb".to_string()]);
-        let (asked, part) = wanted(&repo, &files, &hints, &written);
+        let Wanted { asked, part, .. } = wanted(&repo, &files, &hints, &written);
         assert_eq!(asked.len(), 1);
         assert_eq!(part.keys().collect::<Vec<_>>(), ["lib/kit.rb"]);
     }
