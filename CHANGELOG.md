@@ -10,6 +10,11 @@
   and upgrade it for you, turn on **Install and upgrade tools automatically**
   in `/config`; it is off by default.
 
+### Fixed
+
+- On a busy machine, the index an editor starts could miss which files were
+  already open, and read them with the rest instead of first.
+
 ## 0.12.4 — 2026-12-22
 
 ### Changed

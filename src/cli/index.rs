@@ -210,21 +210,22 @@ fn write_files(
 
 /// Write the checkout and its gems: the part of an index that holds the
 /// write lock, and so the part another writer can make it outwait.
+#[allow(clippy::too_many_arguments)]
 fn index_all(
     store: &mut Store,
     root: &Path,
     files: &scan::Files,
     git_state: i64,
     with_gems: bool,
+    // What the language server or a query wants read first: this index's if
+    // it fills the checkout, the one it waits for's if another does.
+    mut hints: crate::background::Hints,
     jobs: usize,
     profile: &mut Option<profile::Profile>,
 ) -> anyhow::Result<(crate::store::Indexed, GemReport)> {
     let root_str = root.to_string_lossy().into_owned();
     store.wait_as_writer(writer_waiting)?;
     let pool = crate::stack::pool().num_threads(jobs).build()?;
-    // What the language server or a query wants read first: this index's if
-    // it fills the checkout, the one it waits for's if another does.
-    let mut hints = crate::background::Hints::listen(autoindex::spawned_by_trekr());
     // The query that started this index claimed the checkout for it.
     let parent = autoindex::spawned().then(std::os::unix::process::parent_id);
     // A first index — no map yet, or one an index left unfinished — is
@@ -1451,6 +1452,9 @@ pub(super) fn cmd_index(
     }
     let root = named_checkout(path)?;
     let root_str = root.to_string_lossy().into_owned();
+    // Before the scan: what is open is sent at the spawn, and an index that
+    // begins to listen as it begins to write can miss it.
+    let hints = crate::background::Hints::listen(autoindex::spawned_by_trekr());
     stage("asking git which files the checkout holds");
     still_indexing(&root_str);
     // Sampled *before* the scan, deliberately. A fingerprint taken afterwards
@@ -1468,6 +1472,7 @@ pub(super) fn cmd_index(
         &files,
         git_state,
         with_gems,
+        hints,
         jobs,
         &mut profile,
     );
