@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **A first index finishes sooner**: about 7 % on discourse with its gems.
+  The threads that parse now also lay out the database rows, which the one
+  thread that writes them used to do (DEC-964).
+
 ## 0.12.5 — 2026-12-30
 
 ### Added

@@ -21534,3 +21534,43 @@ Tests: `an_inherited_method_is_found_before_the_rest_is_read`
 (tests/lsp_e2e.rs); `climbs_to_the_files_a_class_inherits_through_and_ends_on_a_loop`,
 `names_the_gems_a_class_inherits_through_past_the_one_it_names`,
 `a_mixin_no_file_is_named_for_is_in_its_namespaces_gem` (src/scan/near.rs).
+
+## DEC-964 — The parse lays out a blob's rows; the writer only binds them
+
+**Decided.** What the store writes for a blob is a `store::Rows`: every
+string of every row in one buffer, scopes joined, parameters encoded, calls
+counted by name, both digests taken. `parse_file` makes it on the pool, and
+`insert_facts` binds it. The `Facts` it came from is freed where it was made.
+
+**Why.** A cold index waits on its one writer. Sampled at 1 ms on discourse
+and its gems, 8 jobs (3.6 s on the writer's thread): inserting rows 32 %,
+rebuilding the indexes (DEC-057) 32 %, the tree 7 %, `ANALYZE` 5 %, hashing
+gems 5 %, checkpoints 5 %. The pool was parked for most of the parse phase,
+and **four parse threads finish as soon as eight**. Work moved off the writer
+is wall time; work saved in the parse is not.
+
+**Measured** (macOS, M2, fresh stores, builds taking turns, load 10–14):
+discourse 4.38 → 4.10 s median of 4, best run 4.18 → 3.79; instructions
+−1.6 %, peak unchanged (183–190 MB). rails was too noisy for a median; best
+of 3, 2.74 → 2.27 s. Every stored fact identical on discourse, compared blob
+by blob.
+
+**Measured and not taken** (discourse, medians of 3, against 4.34 s):
+- **`synchronous=OFF`**: 4.35 s. DEC-061 turned it down for a one-file
+  reindex; a cold one gains nothing either, being one commit per step. So a
+  first index built unsynced in a temporary file and renamed over the store
+  is not worth its second code path, and would hide the parts a first index
+  publishes as it goes (DEC-322).
+- **Sorting the rebuilt indexes in memory** 4.42 s; **four sort threads**
+  4.42 s; **a 128 MB page cache** 4.24 s for +26 MB of peak; **keeping the
+  four blob-id indexes through the load** 4.50 s.
+- **Freed pages returned after a second, not at once** (DEC-924): within
+  the noise, +60 MB of peak.
+- **Interning, arenas, or slices of the source in the extractor**: not
+  built. They save parse time, and a cold index does not wait on the parse.
+  Allocation was not among the parse threads' ten largest costs, which are
+  reading files, UTF-8 checks and Prism's lexer.
+
+**Reverses if** the writer stops being what a cold index waits on.
+
+Test: `extraction_matches_its_golden` reads back what `Rows` wrote.

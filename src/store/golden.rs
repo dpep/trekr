@@ -62,7 +62,8 @@ fn stored(files: &[(String, Vec<u8>)]) -> BTreeMap<String, Vec<String>> {
     let store = Store::open_in_memory().expect("an in-memory store");
     for (path, bytes) in files {
         let facts = crate::extract::extract_file(path, bytes);
-        insert_facts(&store.conn, &crate::scan::hash_blob(bytes), &facts).expect("facts insert");
+        insert_facts(&store.conn, &crate::scan::hash_blob(bytes), &facts.into())
+            .expect("facts insert");
     }
     let mut rows: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for table in fact_tables(&store) {

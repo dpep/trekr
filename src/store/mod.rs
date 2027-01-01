@@ -13,19 +13,21 @@ mod gc;
 mod golden;
 mod overlay;
 mod recover;
+mod rows;
 mod schema;
 mod warming;
 
 pub(crate) use gc::Uncompacted;
 pub(crate) use overlay::Overlays;
 pub(crate) use recover::{Kept, in_use, kept, remove_kept};
+pub(crate) use rows::Rows;
 pub(crate) use schema::VERSION;
 pub(crate) use warming::Warming;
 
 use crate::core::*;
 use crate::scan::Files;
 use rusqlite::{Connection, OptionalExtension, Result, params};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Lay down [`schema::LOOSE_BLOB`] where the store lacks it, or lacks its
@@ -679,7 +681,7 @@ impl Store {
         &mut self,
         root: &str,
         files: &Files,
-        facts: impl IntoIterator<Item = (Oid, Facts)>,
+        facts: impl IntoIterator<Item = (Oid, impl Into<Rows>)>,
         git_state: i64,
     ) -> Result<Indexed> {
         self.write_with(root, files, facts, git_state, Mode::Whole)
@@ -693,7 +695,7 @@ impl Store {
         &mut self,
         root: &str,
         files: &Files,
-        facts: impl IntoIterator<Item = (Oid, Facts)>,
+        facts: impl IntoIterator<Item = (Oid, impl Into<Rows>)>,
     ) -> Result<Indexed> {
         self.write_with(root, files, facts, 0, Mode::Part)
     }
@@ -709,7 +711,7 @@ impl Store {
         &mut self,
         root: &str,
         files: &Files,
-        facts: impl IntoIterator<Item = (Oid, Facts)>,
+        facts: impl IntoIterator<Item = (Oid, impl Into<Rows>)>,
         git_state: i64,
     ) -> Result<Indexed> {
         self.write_with(root, files, facts, git_state, Mode::Bulk)
@@ -719,7 +721,7 @@ impl Store {
         &mut self,
         root: &str,
         files: &Files,
-        facts: impl IntoIterator<Item = (Oid, Facts)>,
+        facts: impl IntoIterator<Item = (Oid, impl Into<Rows>)>,
         git_state: i64,
         mode: Mode,
     ) -> Result<Indexed> {
@@ -741,12 +743,12 @@ impl Store {
         }
 
         for (oid, f) in facts {
-            let (oid, f) = (&oid, &f);
+            let rows: Rows = f.into();
             counts.parsed += 1;
-            counts.defs += f.defs.len();
-            counts.refs += f.const_refs.len();
-            counts.calls += f.calls.len();
-            insert_facts(&tx, oid, f)?;
+            counts.defs += rows.found.defs;
+            counts.refs += rows.found.refs;
+            counts.calls += rows.found.calls;
+            insert_facts(&tx, &oid, &rows)?;
         }
         if bulk {
             let started = std::time::Instant::now();
@@ -2281,7 +2283,7 @@ impl Store {
         // `insert_facts` writes the blob row too, so a never-before-seen blob
         // becomes known here exactly as it would during a full index.
         if let Some(facts) = facts {
-            insert_facts(&tx, oid, facts)?;
+            insert_facts(&tx, oid, &facts.into())?;
         }
         let Some((blob_id, digests)) = tx
             .query_row(
@@ -2357,7 +2359,7 @@ impl Store {
         let added = (|| {
             let tx = self.conn.transaction()?;
             Store::check_schema(&tx)?;
-            if let Some(blob_id) = insert_facts(&tx, oid, facts)? {
+            if let Some(blob_id) = insert_facts(&tx, oid, &facts.into())? {
                 loose_blob(&tx)?;
                 tx.execute(
                     "INSERT INTO loose_blob (blob_id, recorded_at) VALUES (?1, unixepoch())",
@@ -3027,7 +3029,7 @@ fn path_hash(path: &str) -> i64 {
 
 /// The blob's new row, or `None` where it was recorded already and keeps
 /// the row it has.
-fn insert_facts(tx: &Connection, oid: &Oid, facts: &Facts) -> Result<Option<i64>> {
+fn insert_facts(tx: &Connection, oid: &Oid, rows: &Rows) -> Result<Option<i64>> {
     // Another process may have recorded these bytes since this one decided
     // they were new. Their facts are a pure function of the bytes, so the row
     // already there is the answer; replacing it would give the blob a new id
@@ -3037,10 +3039,10 @@ fn insert_facts(tx: &Connection, oid: &Oid, facts: &Facts) -> Result<Option<i64>
          VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (oid) DO NOTHING",
         params![
             oid.0,
-            facts.lines as i64,
-            facts.parse_errors as i64,
-            facts.surface() as i64,
-            facts.namespace() as i64,
+            rows.lines,
+            rows.parse_errors,
+            rows.surface,
+            rows.namespace,
             schema::VERSION
         ],
     )?;
@@ -3055,18 +3057,18 @@ fn insert_facts(tx: &Connection, oid: &Oid, facts: &Facts) -> Result<Option<i64>
                           target_line, target_col)
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
     )?;
-    for d in facts.defs.iter().filter(|d| !d.is_group_member()) {
+    for d in &rows.defs {
         def.execute(params![
             blob_id,
-            d.name,
-            d.kind.as_str(),
-            join_nesting(&d.nesting),
+            rows.text(&d.name),
+            d.kind,
+            rows.text(&d.nesting),
             d.singleton as i64,
-            d.visibility.as_str(),
-            encode_params(&d.params),
-            d.via,
-            d.target,
-            d.sig_returns,
+            d.visibility,
+            rows.text(&d.params),
+            rows.text_or_null(&d.via),
+            rows.text_or_null(&d.target),
+            rows.text_or_null(&d.sig_returns),
             d.pos.line,
             d.pos.col,
             d.end_line,
@@ -3079,12 +3081,12 @@ fn insert_facts(tx: &Connection, oid: &Oid, facts: &Facts) -> Result<Option<i64>
         "INSERT INTO ancestry (blob_id, owner, relation, target, line, col)
          VALUES (?1,?2,?3,?4,?5,?6)",
     )?;
-    for a in &facts.ancestry {
+    for a in &rows.ancestry {
         ancestry.execute(params![
             blob_id,
-            join_nesting(&a.owner),
-            a.relation.as_str(),
-            a.target,
+            rows.text(&a.owner),
+            a.relation,
+            rows.text(&a.target),
             a.pos.line,
             a.pos.col,
         ])?;
@@ -3093,11 +3095,11 @@ fn insert_facts(tx: &Connection, oid: &Oid, facts: &Facts) -> Result<Option<i64>
     let mut const_ref = tx.prepare_cached(
         "INSERT INTO const_ref (blob_id, name, nesting, line, col) VALUES (?1,?2,?3,?4,?5)",
     )?;
-    for r in &facts.const_refs {
+    for r in &rows.const_refs {
         const_ref.execute(params![
             blob_id,
-            r.name,
-            join_nesting(&r.nesting),
+            rows.text(&r.name),
+            rows.text(&r.nesting),
             r.pos.line,
             r.pos.col,
         ])?;
@@ -3106,28 +3108,21 @@ fn insert_facts(tx: &Connection, oid: &Oid, facts: &Facts) -> Result<Option<i64>
     let mut body_call = tx.prepare_cached(
         "INSERT INTO body_call (blob_id, name, nesting, args, line) VALUES (?1,?2,?3,?4,?5)",
     )?;
-    for c in &facts.body_calls {
-        let args: Vec<&str> = c.args.iter().map(|a| a.as_deref().unwrap_or("")).collect();
+    for c in &rows.body_calls {
         body_call.execute(params![
             blob_id,
-            c.name,
-            join_nesting(&c.nesting),
-            args.join("\t"),
+            rows.text(&c.name),
+            rows.text(&c.nesting),
+            rows.text(&c.args),
             c.line,
         ])?;
     }
 
-    let mut named: BTreeMap<&str, (i64, i64)> = BTreeMap::new();
-    for c in &facts.calls {
-        let counts = named.entry(c.name.as_str()).or_default();
-        counts.0 += 1;
-        counts.1 += i64::from(c.recv == RecvShape::Symbol);
-    }
     let mut call = tx.prepare_cached(
         "INSERT INTO call_name (blob_id, name, calls, symbols) VALUES (?1,?2,?3,?4)",
     )?;
-    for (name, (calls, symbols)) in named {
-        call.execute(params![blob_id, name, calls, symbols])?;
+    for c in &rows.call_names {
+        call.execute(params![blob_id, rows.text(&c.name), c.calls, c.symbols])?;
     }
     Ok(Some(blob_id))
 }

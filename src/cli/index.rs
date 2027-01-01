@@ -178,7 +178,7 @@ fn write_files(
     // been parsed: the write is single-threaded and most of the cost, so the
     // parse hides behind it instead of running before it.
     let mut received = Received::new(profile.is_some());
-    let (send, parsed) = std::sync::mpsc::sync_channel::<(Oid, extract::Parsed)>(256);
+    let (send, parsed) = std::sync::mpsc::sync_channel::<(Oid, Parsed)>(256);
     let (counts, parse_done) = std::thread::scope(|scope| {
         let parsing = crate::stack::spawn_scoped(scope, move || {
             pool.install(|| {
@@ -419,13 +419,22 @@ fn bulk_load(new: usize, known: usize) -> bool {
     new > 0 && new * 2 >= known
 }
 
+/// One file's facts, as the rows they are stored as, plus what it cost to
+/// produce them, which only `--index --profile` reads.
+struct Parsed {
+    rows: crate::store::Rows,
+    bytes: u64,
+    elapsed: std::time::Duration,
+    path: String,
+}
+
 /// A file read and parsed for the writer, timed for `--profile`.
-fn parse_file(path: &Path) -> Option<extract::Parsed> {
+fn parse_file(path: &Path) -> Option<Parsed> {
     let started = std::time::Instant::now();
     let bytes = scan::read_source(path).ok()?;
-    let facts = extract::extract_file(&path.to_string_lossy(), &bytes);
-    Some(extract::Parsed {
-        facts,
+    let rows = extract::extract_file(&path.to_string_lossy(), &bytes).into();
+    Some(Parsed {
+        rows,
         bytes: bytes.len() as u64,
         elapsed: started.elapsed(),
         path: path.to_string_lossy().into_owned(),
@@ -452,7 +461,7 @@ impl Received {
         }
     }
 
-    fn take(&mut self, oid: Oid, parsed: extract::Parsed) -> (Oid, crate::core::Facts) {
+    fn take(&mut self, oid: Oid, parsed: Parsed) -> (Oid, crate::store::Rows) {
         self.bytes += parsed.bytes;
         if self.profiling {
             self.slow.push(profile::SlowFile {
@@ -462,7 +471,7 @@ impl Received {
             });
         }
         self.fresh.push(oid.clone());
-        (oid, parsed.facts)
+        (oid, parsed.rows)
     }
 
     /// Once the write is in: its phases named, and what it parsed known.
@@ -1202,8 +1211,7 @@ fn index_bundle(
     // Parsed a chunk at a time on the pool, in order, while this thread
     // writes the chunk before: each gem's facts arrive together and in turn.
     let mut received = Received::new(profile.is_some());
-    let (send, parsed) =
-        std::sync::mpsc::sync_channel::<(usize, Oid, extract::Parsed)>(BUNDLE_CHUNK);
+    let (send, parsed) = std::sync::mpsc::sync_channel::<(usize, Oid, Parsed)>(BUNDLE_CHUNK);
     let write = |store: &mut Store| {
         std::thread::scope(|scope| {
             let parsing = crate::stack::spawn_scoped(scope, move || {
