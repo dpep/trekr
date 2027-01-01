@@ -928,18 +928,7 @@ fn parse_status(out: &[u8]) -> (Vec<String>, Vec<String>) {
     (paths, dirs)
 }
 
-/// Every Ruby file under a directory, hashed the way git would.
-///
-/// This is DEC-001's exception, and it earns it: a gem is not a git checkout,
-/// but its bytes never change, so hashing them once per machine is the cheapest
-/// case the blob store has. A project checkout still goes through `scan`,
-/// because git already knows every OID and re-hashing 100k files to learn what
-/// git could have told us is the cost this design exists to avoid.
-pub(crate) fn walk(root: &Path, subdir: &str) -> Files {
-    hash(root, list(root, subdir))
-}
-
-/// `walk`'s paths, without reading a file: what is left out is never read.
+/// Every Ruby file under a directory, none of them read.
 pub(crate) fn list(root: &Path, subdir: &str) -> Vec<String> {
     let mut paths = Vec::new();
     let start = root.join(subdir);
@@ -973,6 +962,12 @@ pub(crate) fn list(root: &Path, subdir: &str) -> Vec<String> {
 
 /// `paths` under `root`, hashed the way git would; one that cannot be read
 /// is left out.
+///
+/// This is DEC-001's exception, and it earns it: a gem is not a git checkout,
+/// but its bytes never change, so hashing them once per machine is the cheapest
+/// case the blob store has. A project checkout still goes through `scan`,
+/// because git already knows every OID and re-hashing 100k files to learn what
+/// git could have told us is the cost this design exists to avoid.
 pub(crate) fn hash(root: &Path, paths: impl IntoIterator<Item = String>) -> Files {
     paths
         .into_iter()
@@ -1091,7 +1086,7 @@ mod tests {
         std::fs::write(temp.join("lib/README.md"), "no\n").unwrap();
         std::fs::write(temp.join("test/c.rb"), "class C; end\n").unwrap();
 
-        let files = walk(&temp, "lib");
+        let files = hash(&temp, list(&temp, "lib"));
         let mut paths: Vec<&String> = files.keys().collect();
         paths.sort();
         assert_eq!(

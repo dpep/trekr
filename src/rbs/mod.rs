@@ -15,6 +15,7 @@ mod stubs;
 
 use crate::gems::stdlib::{RbsGem, Stdlib};
 use crate::store::{Roots, Store};
+use rayon::prelude::*;
 use sha1::{Digest, Sha1};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -160,6 +161,8 @@ pub(crate) fn read(dir: &Path) -> stubs::Signatures {
     let core = rbs_files(&dir.join("core"))
         .into_iter()
         .filter(|path| !path.starts_with(dir.join("core/rubygems")))
+        .collect::<Vec<_>>()
+        .into_par_iter()
         .filter_map(|path| source(&path, None))
         .collect();
     let mut libraries = BTreeMap::new();
@@ -171,7 +174,7 @@ pub(crate) fn read(dir: &Path) -> stubs::Signatures {
         let name = entry.file_name().to_string_lossy().into_owned();
         let library = entry.path();
         let files: Vec<env::Source> = rbs_files(&library)
-            .into_iter()
+            .into_par_iter()
             .filter_map(|path| source(&path, Some(&name)))
             .collect();
         let deps = std::fs::read_dir(&library)
@@ -303,8 +306,11 @@ fn ruby(store: &Store, root: &Path, signatures: &stubs::Signatures) -> anyhow::R
         }
     }
     let libraries = stubs::libraries_of(signatures, &ruby);
-    let unindexed = crate::scan::walk(root, "")
-        .into_keys()
+    // In order: the first file to declare a name says what it is.
+    let mut listed = crate::scan::list(root, "");
+    listed.sort();
+    let unindexed = listed
+        .into_iter()
         .filter(|path| crate::gems::stdlib::skipped(path))
         .filter(|path| {
             libraries
