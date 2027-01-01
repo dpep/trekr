@@ -1092,16 +1092,7 @@ impl Store {
     /// that name: every mention that could be a constant called `leaf`,
     /// for the caller to place.
     pub(crate) fn const_refs_ending(&self, root: &str, leaf: &str) -> Result<Vec<(String, Ref)>> {
-        // Pinned: the planner otherwise walks the checkout's every file.
-        let mut stmt = self.conn.prepare_cached(&format!(
-            "SELECT f.path, r.line, r.col, r.name, r.nesting
-               FROM const_ref r INDEXED BY const_ref_leaf
-               CROSS JOIN file f
-              WHERE {} = ?2
-                AND f.blob_id = r.blob_id
-                AND f.checkout_id = (SELECT id FROM checkout WHERE root = ?1)",
-            schema::LEAF
-        ))?;
+        let mut stmt = self.conn.prepare_cached(&refs_ending())?;
         let rows = stmt.query_map(params![root, leaf], |r| {
             Ok((
                 r.get(3)?,
@@ -2893,6 +2884,28 @@ fn shown(roots: &Roots, rows: impl Iterator<Item = Result<EdgeRow>>) -> Result<V
     Ok(kept)
 }
 
+/// `Store::const_refs_ending`'s query: a name that is the segment whole, then
+/// one that ends in it. Pinned: the planner otherwise walks the checkout's
+/// every file.
+fn refs_ending() -> String {
+    let refs = |index: &str, is: &str| {
+        format!(
+            "SELECT f.path, r.line, r.col, r.name, r.nesting
+               FROM const_ref r INDEXED BY {index}
+               CROSS JOIN file f
+              WHERE {is}
+                AND f.blob_id = r.blob_id
+                AND f.checkout_id = (SELECT id FROM checkout WHERE root = ?1)"
+        )
+    };
+    let scoped = format!("{} AND {} = ?2", schema::SCOPED, schema::LEAF);
+    format!(
+        "{} UNION ALL {}",
+        refs("const_ref_name", "name = ?2"),
+        refs("const_ref_leaf", &scoped)
+    )
+}
+
 /// The fact tables' secondary indexes, dropped for a bulk load (DEC-057).
 fn drop_fact_indexes(conn: &Connection) -> Result<()> {
     for (name, _) in schema::BULK_INDEXES {
@@ -3802,19 +3815,15 @@ mod tests {
         let store = Store::open_in_memory().unwrap();
         let plan: Vec<String> = store
             .conn
-            .prepare(&format!(
-                "EXPLAIN QUERY PLAN SELECT name FROM const_ref WHERE {} = 'C'",
-                schema::LEAF
-            ))
+            .prepare(&format!("EXPLAIN QUERY PLAN {}", refs_ending()))
             .unwrap()
-            .query_map([], |r| r.get(3))
+            .query_map(["/r", "C"], |r| r.get(3))
             .unwrap()
             .collect::<Result<_>>()
             .unwrap();
-        assert!(
-            plan.iter().any(|step| step.contains("const_ref_leaf")),
-            "{plan:?}"
-        );
+        for seek in ["const_ref_name (name=?)", "const_ref_leaf (<expr>=?)"] {
+            assert!(plan.iter().any(|step| step.contains(seek)), "{plan:?}");
+        }
         for (name, leaf) in [
             ("A::B::C", "C"),
             ("::C", "C"),
@@ -3831,6 +3840,31 @@ mod tests {
                 .unwrap();
             assert_eq!(got, leaf, "{name}");
         }
+
+        let mut store = store;
+        let src = "C\n::C\nA::B::C\nC::D\nCC\nA::CC\n";
+        indexed(&mut store, "/r", "a.rb", src);
+        let mut found: Vec<(u32, String)> = store
+            .const_refs_ending("/r", "C")
+            .unwrap()
+            .into_iter()
+            .map(|(name, at)| (at.line, name))
+            .collect();
+        found.sort();
+        let all: Vec<(u32, String)> = store
+            .conn
+            .prepare(&format!(
+                "SELECT line, name FROM const_ref WHERE {} = 'C' ORDER BY line, name",
+                schema::LEAF
+            ))
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_>>()
+            .unwrap();
+        assert_eq!(found, all, "the two indexes together hold every one");
+        assert!(found.iter().any(|(_, name)| name == "A::B::C"), "{found:?}");
+        assert!(found.iter().any(|(_, name)| name == "C"), "{found:?}");
     }
 
     #[test]

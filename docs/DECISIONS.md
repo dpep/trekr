@@ -14643,7 +14643,7 @@ filtered the buffer by the last segment instead, so the editor listed
 them and the CLI did not (testbed 658). Every mention of a constant ends
 in its last segment, so `query::refs::constant_mentions` now asks the
 index for every `const_ref` row ending in it -- one lookup on a new
-expression index, `const_ref_leaf` (store v66) -- and places each
+expression index, `const_ref_leaf` (store v66; partial since DEC-965) -- and places each
 (`placed_name`), as the editor does with a buffer. Definitions are still
 asked by spelling: one written through an ancestor defines a constant of
 its own.
@@ -21574,3 +21574,24 @@ by blob.
 **Reverses if** the writer stops being what a cold index waits on.
 
 Test: `extraction_matches_its_golden` reads back what `Rows` wrote.
+
+## DEC-965 — The last-segment index holds only names that have a scope
+
+**Decided.** `const_ref_leaf` (DEC-648) is partial: `WHERE instr(name, ':')`.
+A name with no scope is its own last segment, so `const_refs_ending` reads
+those through `const_ref_name` and the rest through `const_ref_leaf`, the
+two joined by `UNION ALL`, each pinned to its index. Store version 102.
+
+**Why.** It was a third of the index rebuild (509 of 1,487 ms on discourse
+and its gems): three string functions for each of 415k rows, 71 % of which
+then repeat `const_ref_name`'s entry.
+
+**Measured** (as DEC-964, on top of it): discourse's cold index 4.10 →
+3.84 s median of 4, best run 3.79 → 3.61; rebuild 1,384 → 1,073 ms;
+instructions −3.5 %; store 120.7 → 115.2 MB. rails, best of 3, 2.27 →
+2.11 s. Eight constants' `--refs` (`User`, `Base`, `ActiveRecord::Base`,
+`SiteSetting`, …) are byte-identical at 0–1 % fewer instructions.
+
+**Reverses if** a query needs a last segment's rows in one index's order.
+
+Test: `a_constant_is_found_by_its_last_segment_through_its_index`.

@@ -18,7 +18,7 @@
 ///
 /// The one exception is a table in [`OPTIONAL`]: nothing reads it to answer, so
 /// a store without it is still this version's (DEC-300).
-pub(crate) const VERSION: i64 = 101;
+pub(crate) const VERSION: i64 = 102;
 
 /// The current schema, applied whole to a fresh database. Migrations below
 /// bring an older one up to it; this block is never replayed through them.
@@ -243,7 +243,7 @@ CREATE INDEX def_name       ON def(name);
 CREATE INDEX def_blob       ON def(blob_id);
 CREATE INDEX ancestry_blob  ON ancestry(blob_id);
 CREATE INDEX const_ref_name ON const_ref(name);
-CREATE INDEX const_ref_leaf ON const_ref(replace(name, rtrim(name, replace(name, ':', '')), ''));
+CREATE INDEX const_ref_leaf ON const_ref(replace(name, rtrim(name, replace(name, ':', '')), '')) WHERE instr(name, ':');
 CREATE INDEX const_ref_blob ON const_ref(blob_id);
 CREATE INDEX call_name_name ON call_name(name, blob_id);
 CREATE INDEX body_call_name ON body_call(name);
@@ -268,7 +268,7 @@ pub(crate) const BULK_INDEXES: [(&str, &str); 9] = [
     ),
     (
         "const_ref_leaf",
-        "CREATE INDEX const_ref_leaf ON const_ref(replace(name, rtrim(name, replace(name, ':', '')), ''));",
+        "CREATE INDEX const_ref_leaf ON const_ref(replace(name, rtrim(name, replace(name, ':', '')), '')) WHERE instr(name, ':');",
     ),
     (
         "const_ref_blob",
@@ -293,6 +293,10 @@ pub(crate) const BULK_INDEXES: [(&str, &str); 9] = [
 /// strips back to the last `:`, and that prefix is cut). `const_ref_leaf`
 /// indexes this very expression; a query must spell it the same to use it.
 pub(crate) const LEAF: &str = "replace(name, rtrim(name, replace(name, ':', '')), '')";
+
+/// The rows `const_ref_leaf` holds: a name with no `:` is its own last
+/// segment, which `const_ref_name` finds.
+pub(crate) const SCOPED: &str = "instr(name, ':')";
 
 /// Tables an older schema had and this one does not, dropped with the rest.
 pub(crate) const RETIRED: [&str; 1] = ["call_site"];

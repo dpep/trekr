@@ -4,9 +4,13 @@
 
 ### Changed
 
-- **A first index finishes sooner**: about 7 % on discourse with its gems.
+- **The index rebuilds once, on the first run**: the store's format
+  changed. Nothing to do but let it finish.
+- **A first index finishes sooner**: about 12 % on discourse with its gems.
   The threads that parse now also lay out the database rows, which the one
-  thread that writes them used to do (DEC-964).
+  thread that writes them used to do (DEC-964), and one index covers only
+  the rows that need it, which also makes the store about 4 % smaller
+  (DEC-965).
 
 ## 0.12.5 — 2026-12-30
 
