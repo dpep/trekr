@@ -1117,7 +1117,10 @@ answer too — the gems are only listed until then, and only those are read
 (DEC-330); the Ruby's signatures; whatever was opened meanwhile; the rest of the checkout, one
 whole write; the rest of the gems. Parts add to the map
 (`Store::write_part`) and the last whole write leaves the store a single
-write would have. A reindex of a whole map is one write, as before. A
+write would have. An `--index` someone runs writes the last two steps as one
+transaction, the gems hashed meanwhile, so the fact indexes are built once
+(DEC-966); one a query or an editor started commits the checkout first. A
+reindex of a whole map is one write, as before. A
 file opened while the rest of the checkout is written goes to an early store —
 a copy of the store, cloned by file, with that file and its neighbours — which
 the language server reads until the index removes it (DEC-332). A process that

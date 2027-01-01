@@ -11,6 +11,12 @@
   thread that writes them used to do (DEC-964), and one index covers only
   the rows that need it, which also makes the store about 4 % smaller
   (DEC-965).
+- **A first `trekr --index` run by hand finishes sooner again**, by about a
+  quarter on discourse and a sixth on rails: it reads the gems while it
+  writes the checkout, and builds the database's indexes once, after both
+  (DEC-966). Until it ends, other processes see neither, and one stopped
+  before then starts the checkout over. An index started by an editor or a
+  query still publishes the checkout first.
 
 ## 0.12.5 — 2026-12-30
 

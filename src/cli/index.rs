@@ -629,7 +629,8 @@ fn index_first(
                 .filter(|_| hints.listening)
                 .map(Path::to_path_buf);
             let stop = std::sync::atomic::AtomicBool::new(false);
-            let mut counts = std::thread::scope(|scope| {
+            let rest: Vec<_> = rest.into_iter().map(|(_, gem)| gem).collect();
+            let (mut counts, rest) = std::thread::scope(|scope| {
                 let early = main.as_deref().map(|main| {
                     let (written, stop) = (&written, &stop);
                     crate::stack::spawn_scoped(scope, move || {
@@ -639,7 +640,25 @@ fn index_first(
                 let counts = {
                     let _stop = Stop(&stop);
                     stall_for_tests("TREKR_TEST_STALL_BULK_MS");
-                    index_files(store, root, files, git_state, false, known, pool, profile)
+                    if autoindex::spawned_by_trekr() {
+                        index_files(store, root, files, git_state, false, known, pool, profile)
+                            .map(|counts| (counts, Some(rest)))
+                    } else {
+                        // Nobody waits on the checkout alone (DEC-966).
+                        write_with_gems(
+                            store,
+                            root,
+                            files,
+                            git_state,
+                            rest,
+                            &mut report,
+                            &used,
+                            known,
+                            pool,
+                            profile,
+                        )
+                        .map(|counts| (counts, None))
+                    }
                 };
                 if let Some(early) = early {
                     let _ = early.join();
@@ -647,24 +666,22 @@ fn index_first(
                 counts
             })?;
             add_parsed(&mut counts, &more);
-            store.set_warming(&root_str, files.len() as u64 + theirs, of)?;
-            let rest = hash_gems(
-                rest.into_iter().map(|(_, gem)| gem).collect(),
-                pool,
-                profile,
-            );
-            gem_batch(
-                store,
-                root,
-                &mut report,
-                None,
-                rest,
-                &used,
-                known,
-                pool,
-                profile,
-                |s, _| Ok(s.clear_warming(&root_str)?),
-            )?;
+            if let Some(rest) = rest {
+                store.set_warming(&root_str, files.len() as u64 + theirs, of)?;
+                let rest = hash_gems(rest, pool, profile);
+                gem_batch(
+                    store,
+                    root,
+                    &mut report,
+                    None,
+                    rest,
+                    &used,
+                    known,
+                    pool,
+                    profile,
+                    |s, _| Ok(s.clear_warming(&root_str)?),
+                )?;
+            }
             (counts, report)
         }
     };
@@ -674,6 +691,59 @@ fn index_first(
     }
     add_parsed(&mut counts, &first);
     Ok((counts, gems))
+}
+
+/// The rest of a first index as one transaction, its mark cleared with it:
+/// the checkout, then `gems`, which are hashed while it is written. In bulk,
+/// the fact indexes are built once, after both, where a commit of the
+/// checkout's own builds them twice (DEC-966).
+#[allow(clippy::too_many_arguments)]
+fn write_with_gems(
+    store: &mut Store,
+    root: &Path,
+    files: &scan::Files,
+    git_state: i64,
+    gems: Vec<(PathBuf, Vec<String>)>,
+    report: &mut GemReport,
+    used: &[(String, String)],
+    known: &mut Option<Known>,
+    pool: &rayon::ThreadPool,
+    profile: &mut Option<profile::Profile>,
+) -> anyhow::Result<crate::store::Indexed> {
+    let listed: usize = gems.iter().map(|(_, files)| files.len()).sum();
+    // Threads of their own: the pool's spend the checkout's write blocked,
+    // handing files to the writer.
+    let hashers = crate::stack::pool()
+        .num_threads(pool.current_num_threads().div_ceil(2))
+        .build()?;
+    let counts = std::thread::scope(|scope| {
+        let hashing = crate::stack::spawn_scoped(scope, || hash_gems(gems, &hashers, &mut None));
+        store.batch(|store| {
+            let held = &known_now(store, known, profile)?.oids;
+            let new: HashSet<&Oid> = files.values().filter(|oid| !held.contains(*oid)).collect();
+            let bulk = bulk_load(new.len() + listed, held.len());
+            let load = |store: &mut Store| {
+                let counts =
+                    index_files(store, root, files, git_state, false, known, pool, profile)?;
+                let joined = std::time::Instant::now();
+                let gems = hashing.join().expect("hashing does not panic");
+                if let (Some(profile), true) = (profile.as_mut(), listed > 0) {
+                    profile.phase("gem-hash", joined.elapsed());
+                }
+                let gems = index_bundle(store, gems, known, pool, profile)?;
+                anyhow::Ok((counts, gems))
+            };
+            let (counts, gems) = match bulk {
+                true => store.in_bulk(load)?,
+                false => load(store)?,
+            };
+            record_gems(store, root, report, &gems, used)?;
+            store.clear_warming(&root.to_string_lossy())?;
+            anyhow::Ok(counts)
+        })
+    })?;
+    time_commit(store, profile);
+    Ok(counts)
 }
 
 /// `part`'s parsing, added to a whole write's report of it.
@@ -884,24 +954,43 @@ fn gem_batch(
         if let Some((stdlib, files)) = ruby {
             report.stdlib = Some(index_stdlib(store, stdlib, files, known, pool, profile)?);
         }
-        for counts in index_bundle(store, gems, known, pool, profile)? {
-            report.indexed += 1;
-            report.files += counts.files;
-        }
-        let repo = repo.to_string_lossy();
-        let stdlib_root = report.stdlib.as_ref().map(|s| s.root.clone());
-        store.set_gems_used(&repo, used, stdlib_root.as_deref())?;
-        if let Some(stdlib) = report.stdlib.as_mut() {
-            stdlib.hidden = store.hidden_default_gems(&repo)?;
-        }
+        let gems = index_bundle(store, gems, known, pool, profile)?;
+        record_gems(store, repo, report, &gems, used)?;
         also(store, profile)?;
         anyhow::Ok(())
     })?;
-    if let Some(profile) = profile.as_mut() {
-        // The bundle's one commit, outside every gem's own write.
-        profile.phase("commit", store.take_timing().commit);
+    time_commit(store, profile);
+    Ok(())
+}
+
+/// The gems just written, reported and recorded as the checkout's. After a
+/// bulk load's rebuild: it reads `def` by name.
+fn record_gems(
+    store: &mut Store,
+    repo: &Path,
+    report: &mut GemReport,
+    gems: &[crate::store::Indexed],
+    used: &[(String, String)],
+) -> anyhow::Result<()> {
+    report.indexed += gems.len();
+    report.files += gems.iter().map(|gem| gem.files).sum::<usize>();
+    let repo = repo.to_string_lossy();
+    let stdlib_root = report.stdlib.as_ref().map(|s| s.root.clone());
+    store.set_gems_used(&repo, used, stdlib_root.as_deref())?;
+    if let Some(stdlib) = report.stdlib.as_mut() {
+        stdlib.hidden = store.hidden_default_gems(&repo)?;
     }
     Ok(())
+}
+
+/// What a transaction around several writes spent after them: its one commit,
+/// and the rebuild when they loaded in bulk together.
+fn time_commit(store: &mut Store, profile: &mut Option<profile::Profile>) {
+    let timing = store.take_timing();
+    if let Some(profile) = profile.as_mut() {
+        profile.phase("index-rebuild", timing.rebuild);
+        profile.phase("commit", timing.commit);
+    }
 }
 
 /// What an index reads beyond the checkout — its Ruby's stdlib and the

@@ -908,12 +908,16 @@ impl Store {
     /// gems, loaded in its one transaction (DEC-884). The transaction is
     /// what makes it safe, as the savepoint is for `write_bulk`: a reader
     /// never sees the store without its indexes, and a load that fails
-    /// rolls the drop back with everything else.
+    /// rolls the drop back with everything else. Inside another, it is part
+    /// of that one's load, and the outer rebuilds (DEC-966).
     pub(crate) fn in_bulk<T, E: From<rusqlite::Error>>(
         &mut self,
         load: impl FnOnce(&mut Store) -> std::result::Result<T, E>,
     ) -> std::result::Result<T, E> {
         assert!(!self.autocommit(), "a bulk load runs inside a transaction");
+        if !has_fact_indexes(&self.conn)? {
+            return load(self);
+        }
         drop_fact_indexes(&self.conn)?;
         let loaded = load(self)?;
         let started = std::time::Instant::now();
@@ -2914,6 +2918,15 @@ fn drop_fact_indexes(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Are they there, or is a bulk load under way?
+fn has_fact_indexes(conn: &Connection) -> Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?1)",
+        params![schema::BULK_INDEXES[0].0],
+        |r| r.get(0),
+    )
+}
+
 /// The fact indexes, rebuilt by sorting after a bulk load.
 fn rebuild_fact_indexes(conn: &Connection) -> Result<()> {
     // The sort spills to disk: `temp_store` is MEMORY for queries, and
@@ -3710,6 +3723,38 @@ mod tests {
             "the drop rolled back"
         );
         assert!(!bulk.has_checkout("/gem3").unwrap());
+    }
+
+    /// A checkout and its gems loaded as one: the gems' own bulk load is part
+    /// of it, and the indexes come back once, after both.
+    #[test]
+    fn a_bulk_load_inside_another_leaves_the_indexes_to_it() {
+        let write = |store: &mut Store, root: &str, src: &str| {
+            let (files, facts) = one_file(src);
+            store.write(root, &files, facts, 0).map(drop)
+        };
+        let (app, gem) = ("class A\n  G.go\nend\n", "class G\n  def go; end\nend\n");
+        let mut plain = Store::open_in_memory().unwrap();
+        write(&mut plain, "/app", app).unwrap();
+        write(&mut plain, "/gem", gem).unwrap();
+
+        let mut nested = Store::open_in_memory().unwrap();
+        nested
+            .batch(|store| {
+                store.in_bulk(|store| {
+                    write(store, "/app", app)?;
+                    store.in_bulk(|store| write(store, "/gem", gem))?;
+                    assert!(!has_fact_indexes(&store.conn)?, "the outer rebuilds");
+                    Ok::<(), rusqlite::Error>(())
+                })
+            })
+            .unwrap();
+        assert_eq!(index_names(&plain), index_names(&nested));
+        let t = |s: &Store| s.totals().unwrap();
+        assert_eq!(
+            (t(&plain).defs, t(&plain).calls, t(&plain).const_refs),
+            (t(&nested).defs, t(&nested).calls, t(&nested).const_refs)
+        );
     }
 
     #[test]

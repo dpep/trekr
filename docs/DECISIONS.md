@@ -21595,3 +21595,47 @@ instructions −3.5 %; store 120.7 → 115.2 MB. rails, best of 3, 2.27 →
 **Reverses if** a query needs a last segment's rows in one index's order.
 
 Test: `a_constant_is_found_by_its_last_segment_through_its_index`.
+
+## DEC-966 — A first index run by hand writes the checkout and its gems as one
+
+**Decided.** In an `--index` trekr did not spawn, the last two steps of a
+first index (DEC-322), the rest of the checkout and the rest of the gems, are
+one transaction (`write_with_gems`). In bulk, the fact indexes are dropped
+once and built once, after both: `Store::in_bulk` inside another is part of
+the outer load. The gems are hashed while the checkout is written, on threads
+of their own, because the parse pool's spend that time blocked on the writer.
+
+**Why.** The checkout's commit built the indexes, and the gems' bulk load
+(DEC-884) dropped and built them all again over both. Between the two, the
+writer waited about 0.3 s for the gems to be hashed.
+
+**Measured** (wall, pairs with the order alternating, on a machine other work
+kept at load 20–40, so the ratios say more than the seconds): discourse
+faster in 7 of 7, median ratio 0.75, best run 5.06 → 4.40 s; rails 5 of 5,
+0.84, 3.85 → 3.44 s. Instructions 83.1 → 78.5 G and 47.1 → 44.7 G. The
+indexes' build, 1.0–1.2 → 0.8 s at the quietest. Peak memory within the
+noise. Every stored fact, map and key identical on both. With no core spare,
+the hashing overlap gains nothing.
+
+**The cost.** The checkout is not readable until the gems are in, and an
+index stopped before then keeps only its first parts. An index a query or a
+language server spawned has someone waiting on the checkout, so it commits it
+first, as before.
+
+**Measured and not taken.**
+- **Hashing the gems early in a spawned index too**: the checkout readable at
+  1.85 → 2.14, 1.81 → 1.95 and 1.71 → 1.65 s, and the gems no sooner.
+- **`ANALYZE` while the tree snapshot is built**: the snapshot is published
+  only if no other connection commits meanwhile (`files::Witness`), and
+  `ANALYZE` commits. Without statistics a discourse query took 0.19 s where
+  it takes 0.02, so they are not dropped either.
+- **Dropping the four blob-id indexes** for a rowid range on `blob`: they are
+  0.1 s of a 0.8 s build.
+- **A cheaper `const_ref_leaf` expression**: two thirds of its 0.15 s is the
+  string functions; a stored offset would save about 0.1 s for a column.
+
+**Reverses if** someone running `--index` by hand needs the checkout before
+its gems.
+
+Tests: `a_bulk_load_inside_another_leaves_the_indexes_to_it`, and the CLI
+suite, whose indexes take this path.
